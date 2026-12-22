@@ -1,8 +1,8 @@
-# IPv4 Master
+# Curso de Redes
 
-Aplicativo de estudo e projeto de redes de computadores, alinhado às certificações **CCST Networking** e **CCNA** da Cisco. Ele roda inteiro no navegador, em um único arquivo HTML, sem instalação e sem criar conta.
+Aplicativo de estudo e projeto de redes de computadores, alinhado às certificações **CCST Networking** e **CCNA** da Cisco. Ele roda inteiro no navegador, em um único arquivo HTML, sem instalação e sem criar conta. Antes, o app se chamava IPv4 Master.
 
-**Acesse:** https://brunopessoa89-sudo.github.io/ipv4-master/
+**Acesse:** https://brunopessoa89-sudo.github.io/curso-de-redes/
 
 ## Funcionalidades
 
@@ -24,7 +24,7 @@ Também há tema claro e escuro, e o contraste segue o padrão WCAG AA.
 
 ### Pelo navegador (recomendado)
 
-Abra o endereço https://brunopessoa89-sudo.github.io/ipv4-master/ em um navegador atual (Chrome, Edge, Firefox ou Safari).
+Abra o endereço https://brunopessoa89-sudo.github.io/curso-de-redes/ em um navegador atual (Chrome, Edge, Firefox ou Safari).
 
 ### No seu computador
 
@@ -46,7 +46,7 @@ O registro de MACs evita que dois aparelhos deem o mesmo MAC a equipamentos dife
 1. **Crie o projeto.** Em script.google.com, crie um **Novo projeto** e cole o conteúdo de `apps-script/Code.gs`.
 2. **Cadastre a chave.** Em **Configurações do projeto → Propriedades do script**, adicione a propriedade `CHAVE`, com uma chave de pelo menos 20 caracteres. A chave é gerada no próprio app.
 3. **Publique como App da Web.** Escolha **Executar como: eu** e **Quem tem acesso: qualquer pessoa**.
-4. **Conecte o app.** No IPv4 Master, informe o endereço do App da Web (termina em `/exec`) e a mesma chave.
+4. **Conecte o app.** No Curso de Redes, informe o endereço do App da Web (termina em `/exec`) e a mesma chave.
 
 A chave e o endereço ficam só no seu navegador e nas propriedades do seu script. **Nenhuma credencial vem neste repositório.** Por isso não há arquivo `.env`: o app não usa variáveis de ambiente.
 
