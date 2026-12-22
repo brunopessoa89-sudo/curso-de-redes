@@ -16,7 +16,7 @@ O app tem sete áreas, no menu superior.
 | **Projetista** | Monta o projeto de uma rede passo a passo: endereçamento, equipamentos, topologia e configuração, com auditoria do resultado. A topologia pode ser exportada em SVG ou PNG, ou aberta no draw.io. |
 | **Exercícios** | Questões de sub-redes com correção comentada. |
 | **Flashcards** | Cartões de frente e verso com máscaras de sub-rede e faixas das classes. |
-| **Biblioteca** | Biblioteca técnica de equipamentos (revisão 30, com 48 registros verificados) e a compatibilidade de cada recurso no Packet Tracer e no EVE-NG. O que você acrescentar fica salvo no seu navegador. |
+| **Biblioteca** | Biblioteca técnica de equipamentos (revisão 31, com 48 registros verificados) e a compatibilidade de cada recurso no Packet Tracer e no EVE-NG. O que você acrescentar fica salvo no seu navegador. |
 
 Também há tema claro e escuro, e o contraste segue o padrão WCAG AA.
 
