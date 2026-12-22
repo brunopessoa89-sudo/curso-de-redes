@@ -1,0 +1,28 @@
+# Credenciais e configurações locais: nunca publicar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.clasprc.json
+
+# Backups e exportações da Biblioteca (podem conter dados do usuário)
+biblioteca-backup-*.json
+*.antes*.html
+*.bak
+
+# Arquivos de trabalho e evidências
+*_evidencias/
+*.zip
+*.log
+.playwright-mcp/
+
+# Dependências e builds, se surgirem no futuro
+node_modules/
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
