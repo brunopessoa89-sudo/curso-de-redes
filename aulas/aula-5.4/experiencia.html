@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.passos{display:grid;gap:6px;margin-top:8px;font-size:14px}
+.passos div{padding:6px 8px;border-radius:8px;background:rgba(148,163,184,.15)}
+.bits{font:14px ui-monospace,Consolas,monospace;letter-spacing:1px}.bits b{background:#fde68a;color:#111;padding:0 2px;border-radius:3px}
+.ff{background:#bbf7d0;color:#111;border-radius:3px;padding:0 2px}
+.tipos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const h2=x=>x.toString(16).padStart(2,"0"),b8=x=>x.toString(2).padStart(8,"0");
+function mac(s){const t=String(s).trim().toLowerCase().replace(/[\s:.\-]/g,"");if(!t)return{erro:"Digite um MAC."};if(/[^0-9a-f]/.test(t))return{erro:"Só valem 0–9, a–f e os separadores : - ."};if(t.length!==12)return{erro:`O MAC tem 12 dígitos hexadecimais (48 bits); aqui há ${t.length}.`};return{b:t.match(/../g).map(x=>parseInt(x,16))}}
+function v6(s){s=String(s).trim().toLowerCase().replace(/%.*$/,"").replace(/\/\d+$/,"");if(!s||/[^0-9a-f:]/.test(s)||s.includes(":::"))return null;const d=s.split("::");if(d.length>2)return null;
+ const sp=x=>x===""?[]:x.split(":");const a=sp(d[0]),b=d.length===2?sp(d[1]):[];if([...a,...b].some(g=>!/^[0-9a-f]{1,4}$/.test(g)))return null;
+ const fal=8-a.length-b.length;if(d.length===1&&a.length!==8)return null;if(d.length===2&&fal<1)return null;return [...a,...Array(d.length===2?fal:0).fill("0"),...b].map(g=>parseInt(g,16))}
+function canon(g){let bi=-1,bl=0;for(let i=0;i<8;){if(g[i]===0){let j=i;while(j<8&&g[j]===0)j++;if(j-i>bl&&j-i>1){bi=i;bl=j-i}i=j}else i++}
+ const h=g.map(x=>x.toString(16));return bi<0?h.join(":"):h.slice(0,bi).join(":")+"::"+h.slice(bi+bl).join(":")}
+const bitsHL=x=>{const s=b8(x);return s.slice(0,4)+" "+s.slice(4,6)+"<b>"+s[6]+"</b>"+s[7]};
+/* identificador (4 grupos) a partir de um texto: endereço completo ou só os 64 bits */
+function iid(s){const t=String(s).trim();if(!t)return{erro:"Cole um endereço IPv6 ou um identificador."};let g=v6(t);if(g)return{g:g.slice(4),full:g};
+ const p=t.toLowerCase().replace(/^::/,"");const q=p.split(":");if(q.length===4&&q.every(x=>/^[0-9a-f]{1,4}$/.test(x)))return{g:q.map(x=>parseInt(x,16))};
+ return{erro:"Não entendi. Use um endereço IPv6 completo (com ou sem %índice) ou os 4 grupos do identificador, como 200:5eff:fe00:530a."}}
+function forma(g){if(((g[1]&255)===0xff)&&(g[2]>>8)===0xfe)return"eui";const v=g.filter(x=>x!==0);if(g[0]===0&&g[1]===0&&g[2]===0&&g[3]<=0xffff&&v.length<=1)return"man";if(g[0]===0&&g[1]===0&&g[2]<=0xff)return"man";return"ale"}
+const DES=[["fe80::200:5eff:fe00:530a","eui"],["2001:db8:acad:10::1","man"],["2001:db8:acad:10::10","man"],["2001:db8:acad:10:3c1a:9b2e:71f4:2d0c","ale"],["2001:db8:acad:10:85e2:44a1:c0d7:6b19","ale"],["fe80::230:f2ff:fe36:5135","eui"],["2001:db8:f00d:1:a8bb:ccff:fe00:7000","eui"],["2001:db8:acad:2:27bf:c8b:e057:d2c4","ale"],["fe80::1","man"],["2001:db8:acad:10:0:5eff:fe00:5310","eui"],["fe80::c000:18ff:fe5c:0","eui"],["2001:db8:acad:ffff::2","man"]];
+const NOME={man:"Manual",eui:"EUI-64",ale:"Aleatório"};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const ida=()=>{const m=mac($("mM").value),o=$("mOut");
+  if(m.erro){o.innerHTML=`<span class="ruim">✖ ${esc(m.erro)}</span>`;return}
+  const pv=v6(($("mP").value.trim().replace(/\/64$/,"").replace(/::$/,""))+"::");if(!pv||pv.slice(4).some(x=>x)){o.innerHTML='<span class="ruim">✖ Prefixo inválido.</span> Use um /64, como 2001:db8:acad:10::/64.';return}
+  const b=m.b,f=b[0]^2,i=[(f<<8)|b[1],(b[2]<<8)|0xff,0xfe00|b[3],(b[4]<<8)|b[5]];
+  const lm=b[0]&2?"administrado localmente (bit em 1)":"universal, do fabricante (bit em 0)";
+  o.innerHTML=`<div class="passos">
+<div><b>1. Dividir</b> (OUI | placa): <span class="mono">${b.slice(0,3).map(h2).join(":")} | ${b.slice(3).map(h2).join(":")}</span></div>
+<div><b>2. Inserir ff:fe</b>: <span class="mono">${b.slice(0,3).map(h2).join(":")}:<span class="ff">ff:fe</span>:${b.slice(3).map(h2).join(":")}</span></div>
+<div><b>3. Inverter o 7º bit</b> do primeiro byte: <span class="bits">${h2(b[0])} = ${bitsHL(b[0])}</span> → <span class="bits">${bitsHL(f)} = ${h2(f)}</span><br><span class="muted">No MAC, esse bit dizia: ${lm}. ${b[0]&2?"A inversão o leva a 0.":"A inversão o leva a 1."}</span></div>
+<div><b>Identificador:</b> <span class="mono">${i.map(x=>x.toString(16).padStart(4,"0")).join(":")}</span> → <b class="mono">${i[0]===0?"::"+canon([1,1,1,1,1,...i.slice(1)]).split(":").slice(5).join(":"):i.map(x=>x.toString(16)).join(":")}</b></div></div>
+<p style="margin:8px 0 0"><b>Link-local:</b> <span class="mono">${canon([0xfe80,0,0,0,...i])}</span><br><b>Global:</b> <span class="mono">${canon([...pv.slice(0,4),...i])}</span><br><b>No IOS:</b> <span class="mono">ipv6 address ${canon([...pv.slice(0,4),0,0,0,0])}/64 eui-64</span> → aparece com [EUI]</p>`};
+ $("mM").oninput=ida;$("mP").oninput=ida;document.querySelectorAll("[data-mm]").forEach(b=>b.onclick=()=>{$("mM").value=b.dataset.mm;ida()});ida();
+ const volta=()=>{const r=iid($("vE").value),o=$("vOut");if(r.erro){o.innerHTML=`<span class="ruim">✖ ${esc(r.erro)}</span>`;return}
+  const g=r.g,fm=forma(g),txt=g.map(x=>x.toString(16).padStart(4,"0")).join(":");
+  if(fm!=="eui"){o.innerHTML=`Identificador <span class="mono">${txt}</span>: <b>não</b> tem ff:fe nas posições do meio (bytes 4 e 5). ${fm==="man"?"Parece <b>manual</b>: quase tudo zero, valor curto e fácil de lembrar.":"Parece <b>aleatório</b> (RFC 7217, temporário ou DHCPv6): não dá para tirar o MAC daqui."}`;return}
+  const B=[g[0]>>8,g[0]&255,g[1]>>8,g[2]&255,g[3]>>8,g[3]&255],o0=B[0]^2;const M=[o0,...B.slice(1)];
+  o.innerHTML=`<div class="passos"><div><b>1. Identificador:</b> <span class="mono">${txt.slice(0,7)}<span class="ff">${txt.slice(7,12)}</span>${txt.slice(12)}</span> — ff:fe no meio: é EUI-64.</div>
+<div><b>2. Tirar o ff:fe:</b> <span class="mono">${B.map(h2).join(":")}</span></div>
+<div><b>3. Inverter de novo o 7º bit:</b> <span class="bits">${h2(B[0])} = ${bitsHL(B[0])}</span> → <span class="bits">${bitsHL(o0)} = ${h2(o0)}</span></div>
+<div><b>MAC:</b> <span class="mono">${M.map(h2).join(":")}</span> (no formato Cisco, <span class="mono">${[0,2,4].map(k=>h2(M[k])+h2(M[k+1])).join(".")}</span>) · ${o0&2?"bit U/L em 1 no MAC: administrado localmente":"bit U/L em 0 no MAC: do fabricante"}; OUI <span class="mono">${M.slice(0,3).map(h2).join(":")}</span>.</div></div>`};
+ $("vE").oninput=volta;document.querySelectorAll("[data-vv]").forEach(b=>b.onclick=()=>{$("vE").value=b.dataset.vv;volta()});volta();
+ let at=null,ac=0,tt=0;const sorte=()=>{at=DES[Math.floor(Math.random()*DES.length)];$("dE").textContent=at[0];$("dR").innerHTML=""};
+ $("dT").innerHTML=Object.entries(NOME).map(([k,v])=>`<button class="btn sec" data-fm="${k}">${v}</button>`).join("");
+ $("dT").querySelectorAll("[data-fm]").forEach(b=>b.onclick=()=>{if(!at)return;tt++;const ok=b.dataset.fm===at[1];if(ok)ac++;
+  const pista={eui:"ff:fe no meio do identificador.",man:"identificador curto, quase tudo zero.",ale:"identificador sem padrão e sem ff:fe."}[at[1]];
+  $("dR").innerHTML=`${ok?'<span class="ok">✔ Certo.</span>':`<span class="ruim">✖ É ${NOME[at[1]]}.</span>`} Pista: ${pista}<br><span class="muted">Placar: ${ac}/${tt}.</span>`;at=null});
+ $("dN").onclick=sorte;sorte()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.4 — O identificador de interface: EUI-64 modificado e aleatório",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; complemento citado (Silvério) e saídas de laboratório",
+deck:window.DECK,
+mapa:{centro:["Identificador","64 bits finais"],ramos:[["Manual",["::1, ::10","roteadores","servidores"]],["EUI-64",["MAC ao meio","ff:fe","inverter o 7º bit"]],["No IOS",["link-local automático","eui-64 no comando","[EUI]"]],["Aleatório",["estável RFC 7217","temporário RFC 8981","sem o MAC"]],["Privacidade",["rastreio pelo MAC","RFC 8064","vários endereços é normal"]],["Operação",["fe80::1 fixo","conta de volta","auditoria com hora"]]]},
+anim:{html:`<div class="card"><h2>Do MAC ao endereço</h2>
+<div class="ops"><button class="btn sec" data-mm="00:00:5e:00:53:0a">Exemplo 5.4.1</button><button class="btn sec" data-mm="02:00:5e:00:53:10">Exemplo 5.4.2</button><button class="btn sec" data-mm="c200.185c.0000">Silvério (Cisco)</button><button class="btn sec" data-mm="00-30-F2-36-51-35">PC-B do Lab 5.2</button></div>
+<div class="form"><label for="mM">MAC</label><input id="mM" value="00:00:5e:00:53:0a"><label for="mP">Prefixo /64</label><input id="mP" value="2001:db8:acad:10::/64"></div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>
+<div class="card"><h2>Do endereço ao MAC</h2>
+<div class="ops"><button class="btn sec" data-vv="fe80::230:f2ff:fe36:5135">PC-B (PT)</button><button class="btn sec" data-vv="2001:db8:f00d:1:a8bb:ccff:fe00:7000">IOL (EVE-NG)</button><button class="btn sec" data-vv="2001:db8:acad:2:27bf:c8b:e057:d2c4">DHCPv6 (Lab 5.3)</button><button class="btn sec" data-vv="fe80::4a3b:12ff:9e0c:7a55%12">Windows (Ex. 5.4.3)</button></div>
+<div class="form"><label for="vE">Endereço ou identificador</label><input id="vE" value="fe80::230:f2ff:fe36:5135"></div>
+<div class="reco" id="vOut" aria-live="polite"></div></div>
+<div class="card"><h2>Qual é a forma?</h2><p>Classifique o identificador de: <span class="mono" id="dE" style="font-weight:700"></span></p>
+<div class="tipos" id="dT"></div><div class="ops"><button class="btn" id="dN">Outro endereço</button></div><div class="reco" id="dR" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Os três passos</h2><ol><li>MAC ao meio (OUI | placa)</li><li>ff:fe no meio</li><li>Inverter o 7º bit do primeiro byte (somar ou subtrair 2)</li></ol></div>
+<div class="card"><h2>Primeiro byte depois da inversão</h2><table><tr><th>No MAC</th><th>No identificador</th></tr><tr><td>00</td><td>02</td></tr><tr><td>02</td><td>00</td></tr><tr><td>c2</td><td>c0</td></tr><tr><td>aa</td><td>a8</td></tr><tr><td>xx com o 2º dígito 0, 1, 4, 5, 8, 9, c, d</td><td>soma 2</td></tr><tr><td>xx com o 2º dígito 2, 3, 6, 7, a, b, e, f</td><td>subtrai 2</td></tr></table></div>
+<div class="card"><h2>Formas do identificador</h2><table><tr><th>Forma</th><th>Pista</th><th>Uso</th></tr><tr><td>Manual</td><td>curto (::1)</td><td>roteador, servidor</td></tr><tr><td>EUI-64</td><td>ff:fe no meio</td><td>link-local Cisco, eui-64</td></tr><tr><td>Estável (7217)</td><td>sem padrão, fixo na rede</td><td>endereço "permanente"</td></tr><tr><td>Temporário (8981)</td><td>sem padrão, muda</td><td>conexões de saída</td></tr></table></div>`,
+sim:{titulo:"Simulação: identificadores no dia a dia",intro:"Escolha a melhor resposta.",fim:"O identificador conta de onde veio: leia antes de concluir.",casos:[
+{p:"🖥️ Um notebook mostra dois globais (um deles temporário) e o link-local. O usuário acha que é erro.",o:["É o comportamento normal","Configuração duplicada"],c:0,e:"Estável + temporário."},
+{p:"🧮 Um colega calculou o EUI-64 de 00:00:5e:00:53:0a como 0000:5eff:fe00:530a.",o:["Esqueceu de inverter o 7º bit","Está certo"],c:0,e:"00 → 02."},
+{p:"🔎 Na tabela de vizinhos aparece fe80::230:f2ff:fe36:5135. Que placa é?",o:["MAC 00:30:f2:36:51:35","Não dá para saber"],c:0,e:"Tem ff:fe: conta de volta."},
+{p:"🕵️ Por que os sistemas atuais evitam o MAC no global?",o:["O mesmo identificador em toda rede permite rastrear o aparelho","Porque o MAC é curto demais"],c:0,e:"RFC 8064."},
+{p:"🧾 A auditoria quer saber quem usou um temporário ontem às 14h.",o:["Precisa da tabela de vizinhos ou dos registros do DHCPv6, com hora","O endereço já diz o MAC"],c:0,e:"Temporário não revela o MAC."},
+{p:"🛠️ No roteador, ipv6 address 2001:db8:acad:10::/64 eui-64. Como fica o endereço?",o:["Prefixo + identificador do MAC, marcado [EUI]","2001:db8:acad:10::1"],c:0,e:"O roteador completa."},
+{p:"🔁 Um MAC começa com 02. No identificador, o primeiro byte fica:",o:["00","02"],c:0,e:"Inverter, não pôr em 1."},
+{p:"🌐 Qual forma usar no gateway de uma VLAN?",o:["Manual (::1 e fe80::1)","Temporário"],c:0,e:"Fácil de documentar."}]},
+quiz:[
+{p:"O EUI-64 insere no meio do MAC:",o:["ff:fe","fe:80","ff:ff"],c:0,e:"48 bits do MAC mais 16 bits dão os 64 do identificador."},
+{p:"O bit invertido é o:",o:["7º bit do primeiro byte (U/L)","1º bit","último bit"],c:0,e:"Ele vale 2: inverter é somar ou subtrair 2."},
+{p:"EUI-64 de 00:00:5e:00:53:0a:",o:["200:5eff:fe00:530a","0:5eff:fe00:530a","200:5eff:ff00:530a"],c:0,e:"00 vira 02, e o ff:fe entra no meio."},
+{p:"MAC 02:00:5e:00:53:10 gera o identificador:",o:["::5eff:fe00:5310","200:5eff:fe00:5310","::5eff:fe00:5312"],c:0,e:"02 vira 00: o primeiro grupo fica zero."},
+{p:"No IOS, o endereço criado com eui-64 aparece com a marca:",o:["[EUI]","[AUTO]","[TEN]"],c:0,e:"A marca aparece no show ipv6 interface."},
+{p:"Identificador fixo por rede, sem revelar o MAC:",o:["Aleatório estável (RFC 7217)","Temporário (RFC 8981)","EUI-64"],c:0,e:"O temporário muda com o tempo, e o EUI-64 revela o MAC."},
+{p:"Endereço temporário serve para:",o:["Conexões de saída, por privacidade","Gateways","DAD"],c:0,e:"Gateway e servidor precisam de endereço que não muda."},
+{p:"O %12 em fe80::…%12 é:",o:["O índice da interface","A máscara","O escopo multicast"],c:0,e:"O link-local existe em todo enlace; é preciso dizer por onde sair."},
+{p:"Qual RFC recomenda não derivar o identificador do MAC por padrão?",o:["8064","4291","3587"],c:0,e:"A 4291 define a arquitetura, e a 3587, o formato do global."},
+{p:"Primeiro byte aa vira, no identificador:",o:["a8","ac","aa"],c:0,e:"1010 1010 com o 7º bit invertido é 1010 1000."}],
+flash:[["Identificador de interface","64 bits finais do endereço."],["EUI-64","Formato IEEE de 64 bits."],["Passo 1","MAC ao meio."],["Passo 2","ff:fe no meio."],["Passo 3","Inverter o 7º bit (U/L)."],["7º bit","Vale 2: somar ou subtrair 2."],["U/L no IPv6","1 = universal (invertido)."],["eui-64 no IOS","O roteador completa; [EUI]."],["Sem MAC","Usa o MAC de outra interface."],["RFC 7217","Aleatório estável por rede."],["RFC 8981","Temporário, muda."],["RFC 8064","Não usar o MAC por padrão."],["ff:fe no meio","Sinal de EUI-64."],["Conta de volta","Tirar ff:fe e inverter de novo."],["%índice","Interface de saída do link-local."]],
+pratica:{aba:"Saídas reais",html:`<div class="card"><h2>Prática — identificadores em saídas reais</h2>
+<p class="aviso"><b>Situação:</b> atividade de leitura sobre saídas de laboratórios já executados. Os Labs 5.2 e 5.3 foram aprovados no Packet Tracer 9.0.1 (fichas em <span class="mono">etapa3/fichas/lab-5.2.md</span> e <span class="mono">lab-5.3.md</span>); o Lab 5.1, num Windows 11 real em 09/12/2026. Nada a configurar.</p>
+<ol>
+<li>No Lab 5.2, o PC-A recebeu <span class="mono">2001:DB8:ACAD:1:202:16FF:FE6A:4B89</span> por SLAAC. Qual é a forma do identificador? Qual é o MAC da placa?</li>
+<li>O PC-B ficou com o link-local <span class="mono">FE80::230:F2FF:FE36:5135</span>. Ache o MAC e confira com o DUID do Lab 5.3 (<span class="mono">00010001DD7C01EE0030F2365135</span>).</li>
+<li>No Lab 5.3, o PC-B recebeu <span class="mono">2001:DB8:ACAD:2:27BF:C8B:E057:D2C4</span> do DHCPv6. Dá para tirar o MAC daqui? Por quê?</li>
+<li>No seu computador (<code>ipconfig /all</code> ou <code>ip -6 addr</code>), algum identificador tem ff:fe no meio? (A ficha do Lab 5.1 guardou os endereços anonimizados, então esta é uma conferência sua.)</li>
+</ol>
+<h3>Respostas para conferir</h3><ul><li>1: EUI-64; MAC <span class="mono">00:02:16:6a:4b:89</span>.</li><li>2: <span class="mono">00:30:f2:36:51:35</span>, igual ao fim do DUID.</li><li>3: não; não há ff:fe, o identificador não veio do MAC.</li></ul>
+<h3>Critério de aprovação</h3><p>As três contas certas e a classificação dos identificadores do seu computador.</p></div>`}
+});
+</script>
+</body>
+</html>

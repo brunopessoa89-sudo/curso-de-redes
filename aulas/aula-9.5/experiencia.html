@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:220px}
+.chk{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+tr.cs td{background:rgba(37,99,235,.08)}tr.sc td{background:rgba(217,119,6,.10)}
+.st{font-size:11.5px;white-space:nowrap}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const M32=4294967296,md=v=>((v%M32)+M32)%M32;
+
+/* ---------- 1. Numerar uma conexão ---------- */
+function conexao(x,y,bc,bs,mss,quem,outro){const S=[];let ec="CLOSED",es="LISTEN";
+ const seg=(d,fl,sq,ak,len,a,b)=>{if(a)ec=a;if(b)es=b;S.push({d,fl,sq,ak,len,ec,es})};
+ seg("C→S","SYN",x,null,0,"SYN-SENT",null);
+ seg("S→C","SYN, ACK",y,x+1,0,"ESTABLISHED","SYN-RECEIVED");
+ seg("C→S","ACK",x+1,y+1,0,null,"ESTABLISHED");
+ const parte=(tot,f)=>{for(let o=0;o<tot;o+=mss){const n=Math.min(mss,tot-o);f(o,n,o+n>=tot)}};
+ parte(bc,(o,n,u)=>seg("C→S",u?"PSH, ACK":"ACK",x+1+o,y+1,n));
+ if(bs>0)parte(bs,(o,n,u)=>seg("S→C",u?"PSH, ACK":"ACK",y+1+o,x+1+bc,n));else if(bc>0)seg("S→C","ACK",y+1,x+1+bc,0);
+ const C={d:"C→S",s:x+1+bc,a:y+1+bs},Sv={d:"S→C",s:y+1+bs,a:x+1+bc};
+ const [F,O]=quem==="cliente"?[C,Sv]:[Sv,C],fe=quem==="cliente"?(st,ot)=>[st,ot]:(st,ot)=>[ot,st];
+ const set=(st,ot)=>fe(st,ot);
+ seg(F.d,"FIN, ACK",F.s,F.a,0,...set("FIN-WAIT-1",null));
+ if(outro==="junto"){seg(O.d,"FIN, ACK",O.s,O.a+1,0,...set("TIME-WAIT","LAST-ACK"));S[S.length-1].nota="o outro lado confirma o FIN e fecha no mesmo segmento";seg(F.d,"ACK",F.s+1,O.s+1,0,...set(null,"CLOSED"))}
+ else{seg(O.d,"ACK",O.s,O.a+1,0,...set("FIN-WAIT-2","CLOSE-WAIT"));
+  if(outro==="depois"){seg(O.d,"FIN, ACK",O.s,O.a+1,0,...set(null,"LAST-ACK"));S[S.length-1].nota="a aplicação do outro lado fecha";seg(F.d,"ACK",F.s+1,O.s+1,0,...set("TIME-WAIT","CLOSED"))}
+  else S[S.length-1].nota="a aplicação do outro lado nunca fecha"}
+ return S}
+
+/* ---------- 3. Pedido de conexão sem resposta ---------- */
+function syns(ret,lin,rto,lim){const T=[0];let t=0,r=rto;const total=ret+lin;
+ for(let i=1;i<=total;i++){if(i>lin+1)r*=2;t+=r;if(lim&&t>=lim)return{T,fim:lim,porLim:true};T.push(t)}
+ const fim=t+r*2;return lim&&fim>lim?{T,fim:lim,porLim:true}:{T,fim,porLim:false}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const N=()=>{const o=$("nOut"),x=int($("nX").value,0,M32-1),y=int($("nY").value,0,M32-1),bc=int($("nBc").value,0,1e6),bs=int($("nBs").value,0,1e6),mss=int($("nM").value,1,65495),rel=$("nRel").checked,E=[];
+  if(x===null)E.push("Número inicial do cliente: inteiro de 0 a 4.294.967.295 (32 bits).");if(y===null)E.push("Número inicial do servidor: inteiro de 0 a 4.294.967.295 (32 bits).");
+  if(bc===null)E.push("Bytes do cliente: inteiro de 0 a 1.000.000.");if(bs===null)E.push("Bytes do servidor: inteiro de 0 a 1.000.000.");if(mss===null)E.push("MSS: inteiro de 1 a 65.495 bytes.");
+  if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}
+  const S=conexao(x,y,bc,bs,mss,$("nQ").value,$("nO").value);
+  const vis=(v,lado)=>v===null?"—":fmt(rel?md(v-lado):md(v),0);
+  const lin=S.length>40?[...S.slice(0,20),null,...S.slice(-14)]:S;
+  o.innerHTML=`<div class="tw"><table><tr><th>#</th><th>Sentido</th><th>Flags</th><th>seq</th><th>ack</th><th>Dados</th><th>Cliente · Servidor depois</th></tr>${lin.map((s,i)=>s===null?`<tr><td colspan="7">… ${S.length-34} segmentos de dados omitidos …</td></tr>`:`<tr class="${s.d==="C→S"?"cs":"sc"}"><td>${S.indexOf(s)+1}</td><td>${s.d}</td><td>${s.fl}</td><td class="mono">${vis(s.sq,s.d==="C→S"?x:y)}</td><td class="mono">${vis(s.ak,s.d==="C→S"?y:x)}</td><td>${s.len}</td><td class="st">${s.ec} · ${s.es}${s.nota?`<br><span class="muted">${s.nota}</span>`:""}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0">${S.length} segmentos. ${rel?"Números relativos, como o Wireshark mostra (o SYN de cada lado é 0).":"Números absolutos, módulo 2³²."} ${!rel&&(x+bc+2>=M32||y+bs+2>=M32)?'<span class="med">O contador passou de 4.294.967.295 e voltou ao 0: é normal, as contas são módulo 2³².</span>':""}</p>
+${$("nO").value==="nunca"?`<p class="ruim" style="margin:4px 0 0">O outro lado fica em CLOSE-WAIT indefinidamente: a aplicação não fechou o socket. Quem fechou primeiro fica em FIN-WAIT-2 (no Linux, uma conexão órfã sai dele depois de <span class="mono">tcp_fin_timeout</span>, 60 s por padrão).</p>`:`<p style="margin:4px 0 0">Quem fechou primeiro termina em TIME-WAIT; o outro lado, em CLOSED.</p>`}`};
+ ["nX","nY","nBc","nBs","nM"].forEach(i=>$(i).oninput=N);["nQ","nO","nRel"].forEach(i=>$(i).onchange=N);
+ document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const u=b.dataset.n.split(";");["nX","nY","nBc","nBs","nM","nQ","nO"].forEach((i,k)=>$(i).value=u[k]);$("nRel").checked=u[7]==="1";N()});
+ document.querySelector("[data-n]").click();
+ /* 2 */
+ const O=()=>{const o=$("oOut"),v=$("oV").value,mtu=int($("oM").value,v==="6"?1280:68,65535),sc=$("oSc").value.trim(),ss=$("oSs").value.trim(),E=[];
+  if(mtu===null)E.push(v==="6"?"MTU: de 1280 (mínimo do IPv6) a 65535.":"MTU: de 68 (mínimo do IPv4) a 65535.");
+  const esc=s=>s===""?-1:int(s,0,14);const ec=esc(sc),es=esc(ss);
+  if(ec===null)E.push("Escala do cliente: de 0 a 14, ou vazio se o cliente não envia a opção.");if(es===null)E.push("Escala do servidor: de 0 a 14, ou vazio se o servidor não envia a opção.");
+  if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}
+  const ip=v==="6"?40:20,mss=mtu-ip-20,ts=$("oTc").checked&&$("oTs").checked,sk=$("oKc").checked&&$("oKs").checked,ok=ec>=0&&es>=0;
+  if(mss<=0){o.innerHTML='<span class="ruim">Com esse MTU não sobra espaço para dados TCP.</span>';return}
+  const ef=ts?mss-12:mss,jc=ok?65535*2**es:65535,js=ok?65535*2**ec:65535;
+  o.innerHTML=`<div class="tw"><table><tr><th>Item</th><th>Resultado</th></tr>
+<tr><td>MSS anunciado</td><td><b>${fmt(mss,0)}</b> = ${fmt(mtu,0)} − ${ip} (IPv${v}) − 20 (TCP)</td></tr>
+<tr><td><i>Timestamps</i></td><td>${ts?`em uso: 12 bytes por segmento → MSS efetivo <b>${fmt(ef,0)}</b>`:`${$("oTc").checked||$("oTs").checked?'<span class="med">só um lado anunciou: não são usados</span>':"não anunciados"}; MSS efetivo ${fmt(ef,0)}`}</td></tr>
+<tr><td>Escala de janela</td><td>${ok?`<span class="ok">em uso</span>: o cliente multiplica por 2<sup>${ec}</sup>, o servidor por 2<sup>${es}</sup>`:`<span class="ruim">desligada nos dois sentidos</span>${ec>=0||es>=0?": só um lado enviou a opção":""}`}</td></tr>
+<tr><td>Maior janela que o servidor pode anunciar</td><td>${fmt(jc,0)} bytes${ok?` (65.535 × 2<sup>${es}</sup>)`:""}</td></tr>
+<tr><td>Maior janela que o cliente pode anunciar</td><td>${fmt(js,0)} bytes${ok?` (65.535 × 2<sup>${ec}</sup>)`:""}</td></tr>
+<tr><td>SACK</td><td>${sk?'<span class="ok">permitido nos dois sentidos</span>':'<span class="med">não nos dois sentidos</span>'}</td></tr></table></div>
+${!ok?`<p style="margin:6px 0 0">Com no máximo 65.535 bytes em voo por RTT, a vazão fica limitada a 65.535 × 8 ÷ RTT, qualquer que seja a banda (aula 9.6). No Lab 9.4, com RTT de 100 ms, foram 5,2 Mb/s.</p>`:""}`};
+ ["oM","oSc","oSs"].forEach(i=>$(i).oninput=O);["oV","oTc","oTs","oKc","oKs"].forEach(i=>$(i).onchange=O);
+ document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{const u=b.dataset.o.split(";");$("oV").value=u[0];$("oM").value=u[1];$("oSc").value=u[2];$("oSs").value=u[3];$("oTc").checked=$("oTs").checked=u[4]==="1";$("oKc").checked=$("oKs").checked=u[5]==="1";O()});
+ document.querySelector("[data-o]").click();
+ /* 3 */
+ const P=()=>{const o=$("pOut"),sit=$("pS").value,ret=int($("pR").value,0,15),lin=int($("pL").value,0,15),rto=num($("pT").value,0.2,3),lim=num($("pA").value,0,600),E=[];
+  if(ret===null)E.push("Repetições (tcp_syn_retries): de 0 a 15.");if(lin===null)E.push("Repetições lineares (tcp_syn_linear_timeouts): de 0 a 15.");
+  if(rto===null)E.push("Temporizador inicial: de 0,2 a 3 s.");if(lim===null)E.push("Limite da aplicação: de 0 (sem limite) a 600 s.");
+  if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}
+  if(sit==="aberta"){o.innerHTML=`<p style="margin:0"><span class="ok">SYN → SYN+ACK → ACK:</span> a conexão abre em um RTT. Os parâmetros de repetição nem entram em jogo.</p>`;return}
+  if(sit==="fechada"){o.innerHTML=`<p style="margin:0"><span class="ruim">SYN → RST+ACK:</span> recusa imediata (no Lab 9.2, a resposta veio em 17 µs). O cliente não repete o SYN; a aplicação mostra o erro na hora (curl 8: <span class="mono">Could not connect to server</span>).</p>`;return}
+  const r=syns(ret,lin,rto,lim||0),iv=r.T.slice(1).map((t,i)=>t-r.T[i]);
+  o.innerHTML=`<div class="tw"><table><tr><th>SYN</th><th>Sai em (s)</th><th>Intervalo (s)</th></tr>${r.T.map((t,i)=>`<tr><td>${i?`${i}ª repetição`:"original"}</td><td>${fmt(t,1)}</td><td>${i?fmt(iv[i-1],1):"—"}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0">${r.porLim?`<span class="med">A aplicação desiste em ${fmt(r.fim,1)} s</span>, pelo próprio limite, depois de ${r.T.length} SYN.`:`<span class="ruim">O sistema desiste em ${fmt(r.fim,1)} s</span>: depois da última repetição, espera mais um temporizador dobrado. ${r.T.length} SYN no total.`} A aplicação mostra "tempo esgotado".</p>`};
+ ["pR","pL","pT","pA"].forEach(i=>$(i).oninput=P);$("pS").onchange=P;
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const u=b.dataset.p.split(";");["pS","pR","pL","pT","pA"].forEach((i,k)=>$(i).value=u[k]);P()});
+ document.querySelector("[data-p]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.5 — TCP: conexão, segmento e estados",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · CCST 1.5; estados e opções além do CCNA · Conteúdo da aula, os Labs 9.1 e 9.2 medidos num Ubuntu e os estados observados no Windows",
+deck:window.DECK,
+mapa:{centro:["Conexão TCP"],ramos:[["Cabeçalho",["portas","seq e ack (bytes)","flags","janela","checksum obrigatório","opções até 40 B"]],["Abertura",["SYN · SYN+ACK · ACK","SYN consome 1 número","números imprevisíveis"]],["Opções",["MSS","escala (os dois lados)","SACK","timestamps"]],["Encerramento",["FIN por sentido","RST aborta","FIN consome 1 número"]],["Estados",["LISTEN","ESTABLISHED","CLOSE-WAIT","TIME-WAIT"]],["Diagnóstico",["RST × silêncio","SYN flood","portas efêmeras"]]]},
+anim:{html:`<div class="card"><h2>Numerar uma conexão</h2>
+<div class="form"><label for="nX">Número inicial do cliente (x)</label><input id="nX" inputmode="numeric">
+<label for="nY">Número inicial do servidor (y)</label><input id="nY" inputmode="numeric">
+<label for="nBc">Bytes que o cliente envia</label><input id="nBc" inputmode="numeric">
+<label for="nBs">Bytes que o servidor envia</label><input id="nBs" inputmode="numeric">
+<label for="nM">MSS efetivo (bytes)</label><input id="nM" inputmode="numeric">
+<label for="nQ">Quem fecha primeiro</label><select id="nQ"><option value="cliente">cliente</option><option value="servidor">servidor</option></select>
+<label for="nO">O outro lado</label><select id="nO"><option value="junto">fecha logo (FIN e ACK juntos)</option><option value="depois">confirma e fecha depois</option><option value="nunca">confirma e nunca fecha</option></select></div>
+<div class="chk"><label><input type="checkbox" id="nRel"> Números relativos (como no Wireshark)</label></div>
+<div class="ops"><button class="btn sec" data-n="1000;5000;500;1200;1460;cliente;junto;0">Exemplo 9.5.1</button><button class="btn sec" data-n="1000;5000;500;1200;1460;cliente;junto;1">9.5.1 relativo</button><button class="btn sec" data-n="1000;5000;206;4344;1448;cliente;depois;1">Pedido HTTP, MSS 1448</button><button class="btn sec" data-n="1000;5000;500;1200;1460;servidor;depois;0">Servidor fecha primeiro</button><button class="btn sec" data-n="1000;5000;500;1200;1460;cliente;nunca;0">CLOSE-WAIT preso</button><button class="btn sec" data-n="4294967000;5000;500;1200;1460;cliente;junto;0">Perto da volta do contador</button><button class="btn sec" data-n="1000;5000;0;0;1460;cliente;junto;0">Só abrir e fechar</button></div>
+<div class="reco" id="nOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo: o cliente envia todos os seus dados, o servidor responde, depois vem o encerramento; cada segmento é confirmado pelo seguinte do outro lado, como no Exemplo 9.5.1. Na coluna de estados, o estado do cliente e o do servidor depois de o segmento chegar.</p></div>
+<div class="card"><h2>Opções do SYN</h2>
+<div class="form"><label for="oV">IP</label><select id="oV"><option value="4">IPv4</option><option value="6">IPv6</option></select>
+<label for="oM">MTU do enlace</label><input id="oM" inputmode="numeric">
+<label for="oSc">Escala do cliente (s)</label><input id="oSc" inputmode="numeric" placeholder="vazio = não envia">
+<label for="oSs">Escala do servidor (s)</label><input id="oSs" inputmode="numeric" placeholder="vazio = não envia"></div>
+<div class="chk"><label><input type="checkbox" id="oTc"> <i>Timestamps</i> no cliente</label><label><input type="checkbox" id="oTs"> no servidor</label><label><input type="checkbox" id="oKc"> SACK no cliente</label><label><input type="checkbox" id="oKs"> no servidor</label></div>
+<div class="ops"><button class="btn sec" data-o="4;1500;9;9;1;1">Lab 9.1</button><button class="btn sec" data-o="4;1500;9;;1;1">Lab 9.4, Chamado A</button><button class="btn sec" data-o="6;1500;9;9;1;1">IPv6</button><button class="btn sec" data-o="4;1492;7;7;1;1">MTU 1492</button><button class="btn sec" data-o="4;1500;9;9;0;0">Sem timestamps nem SACK</button></div>
+<div class="reco" id="oOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Cabeçalhos IP sem opções (20 bytes no IPv4, 40 no IPv6) e TCP de 20 bytes. O atalho do Lab 9.4 repete o Chamado A: o cliente envia escala 9, o servidor não envia nenhuma.</p></div>
+<div class="card"><h2>Pedido de conexão sem resposta</h2>
+<div class="form"><label for="pS">A porta está</label><select id="pS"><option value="filtrada">filtrada (o firewall descarta)</option><option value="fechada">fechada (ninguém escuta)</option><option value="aberta">aberta</option></select>
+<label for="pR">tcp_syn_retries</label><input id="pR" inputmode="numeric">
+<label for="pL">tcp_syn_linear_timeouts</label><input id="pL" inputmode="numeric">
+<label for="pT">Temporizador inicial (s)</label><input id="pT" inputmode="decimal">
+<label for="pA">Limite da aplicação (s)</label><input id="pA" inputmode="decimal" placeholder="0 = sem limite"></div>
+<div class="ops"><button class="btn sec" data-p="filtrada;6;4;1;20">Lab 9.2, --connect-timeout 20</button><button class="btn sec" data-p="filtrada;6;4;1;0">Sem limite na aplicação</button><button class="btn sec" data-p="filtrada;6;0;1;0">Sem repetições lineares</button><button class="btn sec" data-p="fechada;6;4;1;0">Porta fechada</button><button class="btn sec" data-p="aberta;6;4;1;0">Porta aberta</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Parâmetros do Linux (documentação ip-sysctl): <span class="mono">tcp_syn_retries</span>, padrão 6, e <span class="mono">tcp_syn_linear_timeouts</span>, padrão 4; temporizador inicial de 1 s. Modelo: as repetições lineares mantêm o intervalo inicial, depois ele dobra; o total de repetições é a soma dos dois parâmetros.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Cabeçalho TCP</h2><div class="tw"><table><tr><th>Campo</th><th>Bits</th></tr><tr><td>Portas de origem e destino</td><td>16 + 16</td></tr><tr><td>Sequência (1º byte)</td><td>32</td></tr><tr><td>ACK (próximo byte esperado)</td><td>32</td></tr><tr><td>Comprimento do cabeçalho (5 a 15 palavras)</td><td>4</td></tr><tr><td>Flags</td><td>8</td></tr><tr><td>Janela</td><td>16</td></tr><tr><td>Checksum (obrigatório)</td><td>16</td></tr><tr><td>Ponteiro de urgência</td><td>16</td></tr><tr><td>Opções</td><td>0 a 40 bytes</td></tr></table></div></div>
+<div class="card"><h2>Opções do SYN</h2><table><tr><td>MSS</td><td>1460 (IPv4) · 1440 (IPv6)</td></tr><tr><td>Escala</td><td>2ˢ, s de 0 a 14; só se os dois enviarem</td></tr><tr><td>SACK permitido</td><td>blocos SACK (9.4)</td></tr><tr><td><i>Timestamps</i></td><td>RTT e PAWS; 12 bytes → MSS efetivo 1448</td></tr></table></div>
+<div class="card"><h2>Estados</h2><table><tr><td>Quem fecha primeiro</td><td>FIN-WAIT-1 → FIN-WAIT-2 → TIME-WAIT</td></tr><tr><td>Quem recebe o FIN</td><td>CLOSE-WAIT → LAST-ACK → CLOSED</td></tr><tr><td>Os dois juntos</td><td>CLOSING</td></tr><tr><td>TIME-WAIT</td><td>2 × MSL; Linux 60 s; Windows: 120 s medido</td></tr></table></div>
+<div class="card"><h2>Números do diagnóstico</h2><table><tr><td>Portas efêmeras (Linux)</td><td>32768 a 60999 = 28.232</td></tr><tr><td>Conexões novas por destino</td><td>≈ 28.232 ÷ 60 ≈ 470/s</td></tr><tr><td>Porta fechada</td><td>RST imediato</td></tr><tr><td>Porta filtrada (Lab 9.2)</td><td>SYN a 1, 1, 1, 1, 1, 2, 4, 8 s</td></tr></table></div>`,
+sim:{titulo:"Simulação: conexões no dia a dia",intro:"Escolha a melhor resposta.",fim:"Os números, as flags e os estados contam a história de cada conexão.",casos:[
+{p:"🔌 O ss mostra centenas de conexões em CLOSE-WAIT no servidor, crescendo.",o:["A aplicação não fecha os sockets","O cliente está atacando o servidor"],c:0,e:"Defeito de software: reporte ao desenvolvimento."},
+{p:"⌛ O cliente demora 20 s e mostra \"tempo esgotado\".",o:["SYN sem resposta: firewall descartando","Porta fechada"],c:0,e:"Fechada daria RST imediato."},
+{p:"📉 O servidor não envia a escala de janela no SYN+ACK.",o:["A escala fica desligada nos dois sentidos","Só o cliente usa a escala"],c:0,e:"Só vale se os dois enviarem."},
+{p:"🧮 Segmento com seq 1001 e 500 bytes. Qual o ACK?",o:["1501","1002"],c:0,e:"seq + bytes."},
+{p:"🚪 Erro \"não foi possível atribuir o endereço\" com milhares de conexões curtas ao banco.",o:["Portas efêmeras esgotadas pelo TIME-WAIT","Banco fora do ar"],c:0,e:"≈ 470 conexões novas/s por destino."},
+{p:"🌊 Milhares de SYN de origens falsas; a fila de conexões pendentes enche.",o:["SYN flood: SYN cookies e filtragem na borda","Aumentar o MSS"],c:0,e:"RFC 4987."},
+{p:"🦈 O Wireshark mostra seq 0 no SYN, mas o número real é outro.",o:["São números relativos","Erro do Wireshark"],c:0,e:"O número absoluto também aparece no detalhe."},
+{p:"📏 MSS de 1460, mas os segmentos de dados têm 1448 bytes.",o:["Os timestamps ocupam 12 bytes","Fragmentação"],c:0,e:"Lab 9.1, com offload desligado."}]},
+quiz:[
+{p:"Tamanho do cabeçalho TCP sem opções:",o:["20 bytes","8 bytes","60 bytes"],c:0,e:"Com opções, chega a 60. Os 8 bytes são do UDP."},
+{p:"O número de sequência indica:",o:["O primeiro byte dos dados do segmento","O número do segmento","O próximo byte esperado"],c:0,e:"O próximo byte esperado é o número de ACK."},
+{p:"O número de ACK indica:",o:["O próximo byte esperado","O último byte enviado","O número de segmentos recebidos"],c:0,e:"É cumulativo: confirma tudo o que veio antes."},
+{p:"Flag que aborta a conexão:",o:["RST","FIN","PSH"],c:0,e:"O FIN encerra de forma ordenada."},
+{p:"ACK do SYN com seq x:",o:["x + 1","x","0"],c:0,e:"O SYN consome um número, mesmo sem dados."},
+{p:"MSS na Ethernet com IPv4:",o:["1460","1500","1480"],c:0,e:"1500 − 20 do IP − 20 do TCP."},
+{p:"A escala de janela vale quando:",o:["Os dois lados a enviam no SYN","Só o cliente envia","O MSS passa de 1460"],c:0,e:"Se um deles não enviar a opção, nenhum dos dois usa escala (RFC 7323)."},
+{p:"Estado de quem recebeu o FIN e ainda não fechou:",o:["CLOSE-WAIT","TIME-WAIT","FIN-WAIT-2"],c:0,e:"Falta a aplicação local fechar o socket."},
+{p:"Quem passa pelo TIME-WAIT:",o:["Quem fecha primeiro","Quem recebe o primeiro FIN","Os dois, sempre"],c:0,e:"Quem recebe o primeiro FIN passa por CLOSE-WAIT e LAST-ACK."},
+{p:"Defesa que não guarda estado até o ACK final:",o:["SYN cookies","TIME-WAIT","Escala de janela"],c:0,e:"O estado vai codificado no número de sequência do SYN+ACK (RFC 4987)."}],
+flash:[["Cabeçalho TCP","20 a 60 bytes."],["seq","Primeiro byte dos dados do segmento."],["ack","Próximo byte esperado."],["SYN","Abre; consome 1 número."],["FIN","Fecha um sentido; consome 1 número."],["RST","Aborta ou recusa na hora."],["Handshake","SYN · SYN+ACK · ACK."],["Número inicial","Imprevisível (RFC 9293)."],["MSS","1460 IPv4 · 1440 IPv6."],["Escala","Só se os dois enviarem."],["MSS efetivo 1448","Timestamps ocupam 12 bytes."],["CLOSE-WAIT","A aplicação local não fechou."],["TIME-WAIT","Quem fecha primeiro; Linux 60 s."],["Porta filtrada","SYN sem resposta → tempo esgotado."],["SYN cookies","Estado no número do SYN+ACK."]],
+pratica:{aba:"Labs 9.1 e 9.2 e estados",html:`<div class="card"><h2>Handshake, números e encerramento</h2>
+<p class="aviso"><b>Medido:</b> Ubuntu 26.04.1 (núcleo 7.0), H1 10.1.1.10 e H2 10.1.1.20 em <i>network namespaces</i>, em 09/12/2026.</p>
+<p><b>Lab 9.1, passos 4, 5 e 7</b>, com a captura <span class="mono">lab91.pcap</span> do download de 50 MB:</p>
+<ol class="passos"><li>Filtro <span class="mono">tcp.flags.syn == 1</span>: no SYN e no SYN+ACK, anote MSS, escala, SACK e <i>timestamps</i>.</li>
+<li>Escolha três segmentos de dados e confira ACK = seq + comprimento.</li>
+<li>No fim, encontre os FIN de cada lado.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Passo</th><th>Resultado</th></tr>
+<tr><td>Opções</td><td>nos dois lados: MSS 1460, escala 9, SACK permitido e <i>timestamps</i></td></tr>
+<tr><td>Números relativos</td><td>SYN com seq 0; ACK do SYN = 1</td></tr>
+<tr><td>ACK = seq + comprimento</td><td>seq 1 com 206 B → ACK 207; seq 207 com 7240 B → ACK 7447; seq 7447 com 7240 B → ACK 14687</td></tr>
+<tr><td>MSS efetivo</td><td>com <i>offload</i> ligado, "segmentos" de 7240 a 65.160 B; desligado (<span class="mono">ethtool -K eth0 tso off gso off gro off</span>), 31.824 segmentos de <b>1448 B</b></td></tr>
+<tr><td>Encerramento</td><td>FIN do H1 no quadro 832 e FIN do H2 no 833</td></tr></table></div></details>
+<h3>Porta filtrada (Lab 9.2, passos 5 e 6)</h3>
+<ol class="passos"><li>No H2: <span class="mono">python3 -m http.server 8081</span> e <span class="mono">sudo iptables -A INPUT -p tcp --dport 8081 -j DROP</span>.</li><li>No H1, com captura: <span class="mono">time curl --connect-timeout 20 http://10.1.1.20:8081/</span>. Com o filtro <span class="mono">tcp.flags.syn == 1</span>, anote os horários dos SYN.</li><li>Remova a regra: <span class="mono">sudo iptables -D INPUT -p tcp --dport 8081 -j DROP</span>.</li></ol>
+<details><summary>Resultado medido</summary><p style="margin:6px 0">Com 20 s: SYN com intervalos de <b>1, 1, 1, 1, 1, 2, 4 e 8 s</b>; <span class="mono">Connection timed out after 20002 milliseconds</span>. Num teste extra, sem o <span class="mono">--connect-timeout</span> (porta 8082 também filtrada), o curl desistiu em <b>135 s</b>.</p>
+<p style="margin:0">No núcleo 7.0, <span class="mono">net.ipv4.tcp_syn_linear_timeouts = 4</span>: as primeiras repetições são lineares. Compare com o atalho "Sem limite na aplicação" da ferramenta "Pedido de conexão sem resposta"; a documentação do núcleo cita 131 s.</p></details></div>
+<div class="card"><h2>Os estados no seu PC</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7, cliente e servidor no mesmo PC (127.0.0.1), em 17/12/2026; estados lidos com <span class="mono">Get-NetTCPConnection</span>.</p>
+<p>Um script abre uma conexão, troca 500 e 1200 bytes, fecha primeiro o cliente e só depois o servidor, e lista os estados em cada etapa.</p>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Etapa</th><th>Servidor (porta 12005)</th><th>Cliente</th></tr>
+<tr><td>Servidor em escuta</td><td>Listen</td><td>—</td></tr><tr><td>Conexão aberta</td><td>Established</td><td>Established</td></tr>
+<tr><td>Cliente fechou; servidor ainda não</td><td><b>CloseWait</b></td><td><b>FinWait2</b></td></tr><tr><td>Servidor fechou também</td><td>(liberado)</td><td><b>TimeWait</b></td></tr></table></div>
+<p style="margin:6px 0 0">Numa segunda rodada, consultando a cada ~3 s, o TIME_WAIT do cliente durou cerca de <b>120 s</b> (ainda presente em 118 s, ausente em 121 s). No Linux, são 60 s.</p></details>
+<details><summary>Desafio</summary><p>No PowerShell, rode <span class="mono">Get-NetTCPConnection -State TimeWait, CloseWait | Measure-Object</span> com o navegador aberto e depois de fechá-lo. No Linux, o equivalente é <span class="mono">ss -tan state time-wait</span>. Explique quem fechou primeiro em cada conexão que você encontrar.</p></details>
+<h3>Critério de aprovação</h3><p>As opções do SYN e três pares seq/ACK anotados e conferidos; a tabela fechada × filtrada com os intervalos dos SYN; e a sequência de estados (CLOSE-WAIT de um lado, FIN-WAIT-2 e depois TIME-WAIT do outro) explicada.</p></div>`}
+});
+</script>
+</body>
+</html>

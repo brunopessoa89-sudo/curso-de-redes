@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:220px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+.dump{font:12.5px ui-monospace,Consolas,monospace;word-break:break-all;margin:4px 0 0}
+tr.ps td{background:rgba(37,99,235,.08)}tr.cb td{background:rgba(217,119,6,.10)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const ipv4=v=>{v=String(v).trim();const p=v.split(".");return p.length===4&&p.every(x=>/^\d{1,3}$/.test(x)&&+x<=255)?p.map(Number):null};
+const hx=n=>"0x"+n.toString(16).toUpperCase().padStart(4,"0");
+const h2=n=>n.toString(16).toUpperCase().padStart(2,"0");
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+
+/* soma em complemento de 1, passo a passo */
+function soma1(ws){let s=0;const P=[];for(const w of ws){const a=s,b=s+w;s=b>0xFFFF?(b&0xFFFF)+1:b;P.push({w,a,b,s,v:b>0xFFFF})}return{P,s,ck:~s&0xFFFF}}
+const palavras=by=>{const w=[];for(let i=0;i<by.length;i+=2)w.push((by[i]<<8)|(by[i+1]||0));return w};
+const bytesTxt=t=>Array.from(new TextEncoder().encode(t));
+
+/* ---------- 1. Montar um datagrama UDP ---------- */
+function monta(si,sp,di,dp,dados,rx){const by=bytesTxt(dados),len=8+by.length;
+ const pseudo=(a,b)=>[(a[0]<<8)|a[1],(a[2]<<8)|a[3],(b[0]<<8)|b[1],(b[2]<<8)|b[3],0x0011,len];
+ const dw=palavras(by),L=[];
+ const ps=pseudo(si,di);["origem (1ª metade)","origem (2ª metade)","destino (1ª metade)","destino (2ª metade)","zero + protocolo 17","comprimento UDP"].forEach((n,i)=>L.push({p:"pseudo",n,w:ps[i]}));
+ [["porta de origem",sp],["porta de destino",dp],["comprimento",len],["checksum (zero na conta)",0]].forEach(([n,w])=>L.push({p:"cab",n,w}));
+ dw.forEach((w,i)=>L.push({p:"dados",n:`dados, palavra ${i+1}${i===dw.length-1&&by.length%2?" (+ byte zero)":""}`,w}));
+ const r=soma1(L.map(x=>x.w)),tx=r.ck===0?0xFFFF:r.ck;
+ const rr=soma1([...pseudo(si,rx),sp,dp,len,tx,...dw]);
+ return{by,len,L,r,tx,rr}}
+
+/* ---------- 3. Tamanho e fragmentação ---------- */
+function frag(d,mtu,p){const L=8+d,tot=20+L;
+ if(tot<=mtu)return{L,tot,k:1,F:[{o:0,n:L,t:tot,mf:0}]};
+ const f=Math.floor((mtu-20)/8)*8,k=Math.ceil(L/f),F=[];
+ for(let i=0;i<k;i++){const n=i<k-1?f:L-f*(k-1);F.push({o:i*f,n,t:20+n,mf:i<k-1?1:0})}
+ return{L,tot,k,F,f}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const M=()=>{const E=[],si=ipv4($("mSi").value),di=ipv4($("mDi").value),rx=ipv4($("mRx").value),sp=int($("mSp").value,0,65535),dp=int($("mDp").value,1,65535),t=$("mD").value;
+  if(!si)E.push("IP de origem: endereço IPv4 (ex.: 10.1.1.10).");if(!di)E.push("IP de destino: endereço IPv4.");if(!rx)E.push("IP de quem recebe: endereço IPv4.");
+  if(sp===null)E.push("Porta de origem: de 0 a 65535.");if(dp===null)E.push("Porta de destino: de 1 a 65535.");if(t.length>120)E.push("Dados: até 120 caracteres nesta ferramenta (o UDP aceita até 65.507 bytes sobre IPv4).");
+  if(E.length){$("mOut").innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const m=monta(si,sp,di,dp,t,rx),ip=a=>a.join("."),cls={pseudo:"ps",cab:"cb",dados:""};
+  const dump=[sp>>8,sp&255,dp>>8,dp&255,m.len>>8,m.len&255,m.tx>>8,m.tx&255,...m.by].map(h2);
+  $("mOut").innerHTML=`<p style="margin:0 0 6px"><b>Cabeçalho:</b> porta de origem ${sp}${sp===0?" (0: o remetente não espera resposta; RFC 768)":""} · porta de destino ${dp} · comprimento <b>${m.len}</b> (8 + ${m.by.length} de dados) · checksum <b class="mono">${hx(m.tx)}</b>${m.r.ck===0?' <span class="med">(a conta deu 0x0000; transmite-se 0xFFFF)</span>':""}.</p>
+<details><summary>A conta, palavra por palavra (${m.L.length} palavras; azul: pseudocabeçalho, não transmitido)</summary><div class="tw"><table><tr><th>Parte</th><th>Palavra</th><th>Soma</th></tr>${m.L.map((x,i)=>`<tr class="${cls[x.p]}"><td>${x.n}</td><td class="mono">${hx(x.w)}</td><td class="mono">${hx(m.r.P[i].s)}${m.r.P[i].v?" (vai-um)":""}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">Soma final <span class="mono">${hx(m.r.s)}</span> → invertendo, <span class="mono">${hx(m.r.ck)}</span>.</p></details>
+<p style="margin:6px 0 0"><b>No fio</b> (cabeçalho UDP + dados, ${8+m.by.length} bytes):</p><p class="dump">${dump.join(" ")}</p>
+<p style="margin:8px 0 0"><b>Receptor ${ip(rx)}:</b> soma o pseudocabeçalho com o <i>próprio</i> endereço, o cabeçalho com o checksum e os dados → <span class="mono">${hx(m.rr.s)}</span>. ${m.rr.s===0xFFFF?'<span class="ok">Deu 0xFFFF: nenhum erro detectado; o datagrama vai para o socket da porta '+dp+".</span>":`<span class="ruim">Não deu 0xFFFF: o datagrama é descartado.</span> Ele chegou a ${ip(rx)}, mas foi montado para ${ip(di)}: é isso que o pseudocabeçalho detecta.`}</p>`};
+ ["mSi","mSp","mDi","mDp","mD","mRx"].forEach(i=>$(i).oninput=M);
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const u=b.dataset.m.split(";");["mSi","mSp","mDi","mDp","mD","mRx"].forEach((i,k)=>$(i).value=u[k]);M()});
+ document.querySelector("[data-m]").click();
+ /* 2 */
+ const C=()=>{const modo=$("cM").value,t=$("cW").value.trim(),rt=$("cR").value.trim(),o=$("cOut");let ws;
+  if(modo==="hex"){const tk=t.split(/[\s,]+/).filter(Boolean);if(!tk.length){o.innerHTML='<span class="ruim">Digite palavras de 16 bits em hexadecimal, separadas por espaço (ex.: 1234 F0F0 0F0F).</span>';return}
+   if(tk.length>32){o.innerHTML='<span class="ruim">Até 32 palavras nesta ferramenta.</span>';return}
+   const bad=tk.find(x=>!/^(0x)?[0-9a-f]{1,4}$/i.test(x));if(bad){o.innerHTML=`<span class="ruim">"${esc(bad)}" não é uma palavra de 16 bits: use de 1 a 4 dígitos hexadecimais (0–9, A–F).</span>`;return}
+   ws=tk.map(x=>parseInt(x.replace(/^0x/i,""),16))}
+  else{if(!t){o.innerHTML='<span class="ruim">Digite um texto (ex.: teste).</span>';return}const by=bytesTxt(t);if(by.length>64){o.innerHTML='<span class="ruim">Até 64 bytes de texto nesta ferramenta.</span>';return}
+   ws=palavras(by);var nota=`Texto em bytes: <span class="mono">${by.map(h2).join(" ")}</span>${by.length%2?" + <b>00</b> (byte zero para completar a última palavra)":""}.`}
+  let rc=null;if(rt){if(!/^(0x)?[0-9a-f]{1,4}$/i.test(rt)){o.innerHTML='<span class="ruim">Checksum recebido: de 1 a 4 dígitos hexadecimais, ou deixe vazio.</span>';return}rc=parseInt(rt.replace(/^0x/i,""),16)}
+  const r=soma1(ws);let h=(nota?`<p style="margin:0 0 6px">${nota}</p>`:"")+`<div class="tw"><table><tr><th>#</th><th>Palavra</th><th>Soma anterior + palavra</th><th>Vai-um volta?</th><th>Soma</th></tr>${r.P.map((x,i)=>`<tr><td>${i+1}</td><td class="mono">${hx(x.w)}</td><td class="mono">${hx(x.a)} + ${hx(x.w)} = 0x${x.b.toString(16).toUpperCase()}</td><td>${x.v?'<span class="med">sim: + 1</span>':"não"}</td><td class="mono">${hx(x.s)}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0"><b>Checksum</b> = complemento de 1 de <span class="mono">${hx(r.s)}</span> = <b class="mono">${hx(r.ck)}</b>.${r.ck===0?' <span class="med">No UDP, transmite-se 0xFFFF: no IPv4, o valor 0 significa "não calculado" (RFC 768).</span>':""}</p>`;
+  if(rc!==null){const v=soma1([...ws,rc]);h+=`<p style="margin:6px 0 0"><b>Receptor:</b> soma das palavras (${hx(r.s)}) + checksum recebido (${hx(rc)}) = <span class="mono">${hx(v.s)}</span>. ${v.s===0xFFFF?(rc===r.ck||rc===0xFFFF&&r.ck===0?'<span class="ok">0xFFFF: nenhum erro detectado.</span>'+(rc===r.ck&&document.getElementById("cNota").textContent?" Mesmo assim, as palavras foram alteradas: os dois erros se compensaram na soma.":""):'<span class="med">0xFFFF: o receptor aceita, mas as palavras não são as que geraram esse checksum. Erros que se compensam na soma passam sem ser notados.</span>'):`<span class="ruim">Não deu 0xFFFF: erro detectado; o datagrama é descartado.</span>`}</p>`}
+  o.innerHTML=h};
+ ["cW","cR"].forEach(i=>$(i).oninput=()=>{$("cNota").textContent="";C()});$("cM").onchange=()=>{$("cNota").textContent="";C()};
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const u=b.dataset.c.split(";");$("cM").value=u[0];$("cW").value=u[1];$("cR").value=u[2];$("cNota").textContent=b.dataset.n||"";C()});
+ document.querySelector("[data-c]").click();
+ /* 3 */
+ const F=()=>{const o=$("fOut"),dv=$("fD").value.trim(),pv=$("fP").value.trim().replace(",","."),mtu=int($("fM").value,68,65535),E=[];
+  const d=/^\d+$/.test(dv)?+dv:null;
+  if(d===null)E.push("Dados: número inteiro de bytes, de 0 a 65507.");else if(d>65507)E.push("Acima de 65.507 bytes não cabe: o campo de comprimento vai até 65.535, e sobre IPv4 sobram 65.535 − 20 − 8 = 65.507 bytes de dados.");
+  if(mtu===null)E.push("MTU: de 68 a 65535 bytes (68 é o mínimo do IPv4, RFC 791).");
+  const p=/^\d+(\.\d+)?$/.test(pv)&&+pv<=100?+pv/100:null;if(p===null)E.push("Perda por pacote: de 0 a 100 (%).");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=frag(d,mtu,p),pk=1-Math.pow(1-p,r.k);
+  let h=`<p style="margin:0 0 6px"><b>UDP:</b> comprimento ${r.L} (8 + ${d}) · <b>pacote IP:</b> ${r.tot} bytes (20 + ${r.L}). Cabem sem fragmentar até <b>${fmt(mtu-28,0)}</b> bytes de dados (MTU − 20 − 8).</p>`;
+  if(r.k===1)h+=`<p style="margin:0"><span class="ok">Cabe em um pacote.</span> Perda do datagrama = perda do pacote = ${fmt(p*100)}%.</p>`;
+  else{h+=`<p style="margin:0 0 6px"><span class="med">Não cabe: o IP divide em ${r.k} fragmentos</span> de até ${r.f} bytes de dados IP cada (múltiplo de 8 que cabe em ${mtu} − 20).</p>
+<div class="tw"><table><tr><th>#</th><th>Deslocamento</th><th>Dados IP</th><th>Pacote</th><th>MF</th></tr>${r.F.slice(0,8).map((x,i)=>`<tr><td>${i+1}</td><td>${x.o} (${x.o/8} × 8)</td><td>${x.n}${i===0?" (inclui os 8 do UDP)":""}</td><td>${x.t}</td><td>${x.mf}</td></tr>`).join("")}${r.k>8?`<tr><td colspan="5">… mais ${r.k-8} fragmentos; o último leva ${r.F[r.k-1].n} bytes, com MF = 0</td></tr>`:""}</table></div>
+<p style="margin:6px 0 0">Só o 1º fragmento leva o cabeçalho UDP, com as portas. O receptor só entrega o datagrama se receber <b>todos</b>: com ${fmt(p*100)}% de perda por pacote, o datagrama se perde com probabilidade 1 − (1 − ${fmt(p,4)})<sup>${r.k}</sup> = <b>${fmt(pk*100)}%</b>${p>0?`, ${fmt(pk/p,1)} vezes a de um pacote`:""}.</p>`}
+  o.innerHTML=h};
+ ["fD","fM","fP"].forEach(i=>$(i).oninput=F);
+ document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const u=b.dataset.f.split(";");$("fD").value=u[0];$("fM").value=u[1];$("fP").value=u[2];F()});
+ document.querySelector("[data-f]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.2 — UDP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · CCST 1.5 · Conteúdo da aula e o UDP do Lab 9.3 medido num Ubuntu",
+deck:window.DECK,
+mapa:{centro:["UDP"],ramos:[["Cabeçalho",["8 bytes","portas de 16 bits","comprimento ≥ 8","checksum"]],["Checksum",["pseudocabeçalho","complemento de 1","receptor: 0xFFFF","0 → transmite 0xFFFF"]],["IPv4 × IPv6",["IPv4: opcional","IPv6: obrigatório","exceção: túneis"]],["Por que usar",["sem handshake","sem estado","pouca sobrecarga","sem retransmissão"]],["A aplicação assume",["perda e ordem","MTU","congestionamento"]],["Usos",["DNS 53 (e TCP 53)","DHCP 67/68","NTP 123","RTP","QUIC 443/UDP"]]]},
+anim:{html:`<div class="card"><h2>Montar um datagrama UDP</h2>
+<div class="form"><label for="mSi">IP de origem</label><input id="mSi" spellcheck="false">
+<label for="mSp">Porta de origem</label><input id="mSp" inputmode="numeric">
+<label for="mDi">IP de destino</label><input id="mDi" spellcheck="false">
+<label for="mDp">Porta de destino</label><input id="mDp" inputmode="numeric">
+<label for="mD">Dados (texto)</label><input id="mD" spellcheck="false" autocomplete="off">
+<label for="mRx">IP de quem recebe</label><input id="mRx" spellcheck="false"></div>
+<div class="ops"><button class="btn sec" data-m="10.1.1.10;40000;10.1.1.20;9999;teste;10.1.1.20">"teste" para a 9999</button><button class="btn sec" data-m="10.1.1.10;40000;10.1.1.20;9999;redes!;10.1.1.20">Número par de bytes</button><button class="btn sec" data-m="10.1.1.10;40000;10.1.1.20;9999;;10.1.1.20">Sem dados</button><button class="btn sec" data-m="10.1.1.10;0;10.1.1.20;514;alerta;10.1.1.20">Porta de origem 0</button><button class="btn sec" data-m="10.1.1.10;40000;10.1.1.20;9999;teste;10.1.1.21">Host errado</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Endereços dos Labs 9.1 a 9.3; a porta de origem 40000 é ilustrativa.</p></div>
+<div class="card"><h2>Checksum passo a passo</h2>
+<div class="form"><label for="cM">Entrada</label><select id="cM"><option value="hex">palavras hexadecimais</option><option value="texto">texto</option></select>
+<label for="cW">Palavras ou texto</label><input id="cW" spellcheck="false" autocomplete="off">
+<label for="cR">Checksum recebido</label><input id="cR" spellcheck="false" placeholder="opcional, ex.: EDCB"></div>
+<div class="ops"><button class="btn sec" data-c="hex;1234 F0F0 0F0F;">Exemplo 9.2.1</button><button class="btn sec" data-c="hex;1234 F0F0 0F0F;EDCB">Verificar 9.2.1</button><button class="btn sec" data-c="hex;1234 F0F0 0F0E;EDCB" data-n="O último bit da 3ª palavra mudou de 1 para 0.">Um bit trocado</button><button class="btn sec" data-c="hex;1235 F0F0 0F0E;EDCB" data-n="Dois bits trocados: 0x1234 virou 0x1235 e 0x0F0F virou 0x0F0E. Um soma 1, o outro tira 1.">Erros que se compensam</button><button class="btn sec" data-c="hex;F0F0 0F0F;">A conta dá zero</button><button class="btn sec" data-c="texto;teste;">Texto com bytes ímpares</button></div>
+<p class="muted" id="cNota" style="margin:6px 0 0"></p>
+<div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>Tamanho e fragmentação</h2>
+<div class="form"><label for="fD">Dados UDP (bytes)</label><input id="fD" inputmode="numeric">
+<label for="fM">MTU do caminho</label><input id="fM" inputmode="numeric">
+<label for="fP">Perda por pacote (%)</label><input id="fP" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-f="1472;1500;1">Cabe exato</button><button class="btn sec" data-f="1473;1500;1">Um byte a mais</button><button class="btn sec" data-f="512;1500;1">DNS clássico</button><button class="btn sec" data-f="8000;1500;1">8.000 bytes</button><button class="btn sec" data-f="1000;576;1">MTU 576</button><button class="btn sec" data-f="65507;1500;1">Máximo</button></div>
+<div class="reco" id="fOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">IPv4 sem opções (cabeçalho de 20 bytes). A conta supõe perdas independentes entre os pacotes.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Cabeçalho UDP</h2><div class="tw"><table><tr><th>Campo</th><th>Bits</th><th>Observação</th></tr><tr><td>Porta de origem</td><td>16</td><td>0 = sem resposta esperada</td></tr><tr><td>Porta de destino</td><td>16</td><td>escolhe o socket</td></tr><tr><td>Comprimento</td><td>16</td><td>cabeçalho + dados; mínimo 8</td></tr><tr><td>Checksum</td><td>16</td><td>com pseudocabeçalho</td></tr></table></div></div>
+<div class="card"><h2>Pseudocabeçalho IPv4 (12 bytes)</h2><table><tr><td>IP de origem</td><td>4 bytes</td></tr><tr><td>IP de destino</td><td>4 bytes</td></tr><tr><td>zero · protocolo 17</td><td>1 + 1 byte</td></tr><tr><td>comprimento UDP</td><td>2 bytes</td></tr></table></div>
+<div class="card"><h2>Limites</h2><table><tr><td>Comprimento máximo</td><td>65.535 bytes</td></tr><tr><td>Dados sobre IPv4</td><td>65.507 bytes</td></tr><tr><td>Sem fragmentar, MTU 1500</td><td>1.472 bytes de dados</td></tr><tr><td>DNS sem EDNS(0)</td><td>512 bytes</td></tr></table></div>
+<div class="card"><h2>Checksum</h2><table><tr><td>IPv4</td><td>opcional; 0 = não calculado; conta 0 → envia 0xFFFF</td></tr><tr><td>IPv6</td><td>obrigatório (RFC 8200)</td></tr><tr><td>Receptor</td><td>soma com o checksum = 0xFFFF</td></tr></table></div>
+<div class="card"><h2>Portas UDP</h2><p class="mono">DNS 53 · DHCP 67/68 · TFTP 69 · NTP 123 · SNMP 161/162 · syslog 514 · QUIC 443</p></div>`,
+sim:{titulo:"Simulação: UDP no dia a dia",intro:"Escolha a melhor resposta.",fim:"O UDP entrega rápido e sem garantias; a aplicação decide o resto.",casos:[
+{p:"🔥 O firewall libera só UDP 53, e algumas consultas DNS falham.",o:["Falta TCP 53 para respostas grandes","O DNS não usa UDP"],c:0,e:"Resposta truncada (TC) é repetida por TCP."},
+{p:"🦈 O Wireshark marca checksum UDP errado nos pacotes que o PC envia.",o:["Checksum offload: a placa calcula depois","Placa de rede com defeito"],c:0,e:"A captura vê o pacote antes da placa."},
+{p:"📞 Voz picota: retransmitir os pacotes perdidos ajuda?",o:["Não: chegariam tarde demais","Sim, sempre"],c:0,e:"Por isso a voz usa UDP com RTP."},
+{p:"📦 A aplicação manda datagramas de 8.000 bytes num caminho com 1% de perda.",o:["A perda do datagrama passa de 5%","A perda continua 1%"],c:0,e:"6 fragmentos: perdeu um, perdeu tudo."},
+{p:"🌐 Um host recebe um datagrama montado para outro endereço.",o:["O checksum com pseudocabeçalho não fecha","O UDP não tem como perceber"],c:0,e:"O receptor usa o próprio endereço na conta."},
+{p:"🧮 No IPv6, a aplicação quer desligar o checksum UDP.",o:["Não pode: é obrigatório","Pode, como no IPv4"],c:0,e:"Exceção só para túneis (RFC 6935)."},
+{p:"📈 Um fluxo UDP de vídeo não reduz a taxa quando há perda.",o:["Toma a banda dos fluxos TCP","Não afeta ninguém"],c:0,e:"RFC 8085: a aplicação deve reagir."},
+{p:"🚀 Por que o QUIC roda sobre UDP, e não como transporte novo?",o:["Firewalls e NATs já deixam o UDP passar","O UDP é mais confiável"],c:0,e:"A confiabilidade vem do próprio QUIC."}]},
+quiz:[
+{p:"Tamanho do cabeçalho UDP:",o:["8 bytes","20 bytes","4 bytes"],c:0,e:"Quatro campos de 2 bytes. Os 20 bytes são do TCP sem opções."},
+{p:"Valor mínimo do campo comprimento:",o:["8","0","20"],c:0,e:"O campo conta o cabeçalho; sem dados, sobram 8 bytes."},
+{p:"Entra no pseudocabeçalho:",o:["Endereços IP de origem e destino","Endereços MAC","Número de sequência"],c:0,e:"Junto com o protocolo e o comprimento UDP."},
+{p:"Número do protocolo UDP no IP:",o:["17","6","1"],c:0,e:"6 é o TCP, e 1, o ICMP."},
+{p:"Soma no receptor sem erro:",o:["0xFFFF","0x0000","O próprio checksum"],c:0,e:"A soma com o próprio complemento dá todos os bits em 1."},
+{p:"Checksum UDP no IPv6:",o:["Obrigatório","Opcional","Inexistente"],c:0,e:"O cabeçalho IPv6 não tem checksum próprio (RFC 8200)."},
+{p:"Conta do checksum deu 0x0000. O UDP transmite:",o:["0xFFFF","0x0000","Nada"],c:0,e:"No IPv4, o 0 no campo já significa \"não calculado\"."},
+{p:"Dados UDP máximos sobre IPv4:",o:["65.507 bytes","65.535 bytes","1.472 bytes"],c:0,e:"65.535 menos 20 do IP e 8 do UDP."},
+{p:"Resposta DNS que não cabe no UDP:",o:["Truncada; o cliente repete por TCP","Fragmentada sempre","Descartada sem aviso"],c:0,e:"Vem com o bit TC; por isso, o TCP 53 também precisa passar."},
+{p:"Recomenda o comportamento de quem usa UDP:",o:["RFC 8085","RFC 768","RFC 1071"],c:0,e:"A 768 define o UDP, e a 1071, a conta do checksum."}],
+flash:[["UDP","IP + portas + checksum."],["Cabeçalho","8 bytes, 4 campos de 16 bits."],["Comprimento","Cabeçalho + dados; mínimo 8."],["Pseudocabeçalho","IPs, protocolo 17 e comprimento; só para a conta."],["Complemento de 1","O vai-um volta ao bit menos significativo."],["Verificação","Soma com o checksum = 0xFFFF."],["Checksum 0","IPv4: não calculado."],["Conta deu 0","Transmite 0xFFFF."],["IPv6","Checksum UDP obrigatório."],["65.507","Máximo de dados sobre IPv4."],["Fragmentação","Perdeu um fragmento, perdeu o datagrama."],["RFC 8085","Perda, tamanho e congestionamento: com a aplicação."],["DNS","UDP 53 e TCP 53."],["QUIC","Transporte confiável sobre UDP."],["Checksum offload","A placa calcula depois da captura."]],
+pratica:{aba:"Lab 9.3 (UDP) e Trilha Python",html:`<div class="card"><h2>UDP sem controle de taxa</h2>
+<p class="aviso"><b>Medido:</b> Ubuntu 26.04.1 (núcleo 7.0), H1 10.1.1.10 e H2 10.1.1.20 em <i>network namespaces</i> ligados por veth, em 09/12/2026.</p>
+<p><b>Lab 9.3, passo 4.</b> Com o cenário 5 ativo (atraso de 50 ms e 1% de perda na saída do H1):</p>
+<ol><li>No H2: <span class="mono">iperf3 -s</span>.</li>
+<li>No H1: <span class="mono">iperf3 -c 10.1.1.20 -u -b 50M -t 10</span>.</li>
+<li>Leia o relatório do servidor: taxa, datagramas perdidos e <i>jitter</i>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Medida</th><th>Resultado</th></tr>
+<tr><td>Taxa enviada</td><td>50,0 Mb/s: a mesma pedida, apesar da perda</td></tr>
+<tr><td>Perdidos</td><td>447 de 43.163 datagramas (cerca de 1%, a perda configurada)</td></tr>
+<tr><td><i>Jitter</i></td><td>0,075 ms</td></tr></table></div>
+<p style="margin:6px 0 0">Nos mesmos 50 ms e 1% de perda, o TCP ficou entre 3,3 e 4,0 Mb/s: ele reduz a taxa ao perceber a perda; o UDP, não.</p></details>
+<h3>Trilha Python: a função de checksum</h3>
+<p>A Trilha Python do Módulo 9 traz a função <span class="mono">checksum16</span>. Rode-a com as palavras do Exemplo 9.2.1 e compare com a ferramenta "Checksum passo a passo":</p>
+<pre class="cfg">print(hex(checksum16([0x1234, 0xF0F0, 0x0F0F])))   # 0xedcb</pre>
+<details><summary>Desafio</summary><p>Mude uma palavra para 0x0F0E e calcule a verificação do receptor: <span class="mono">checksum16([0x1234, 0xF0F0, 0x0F0E, 0xEDCB])</span>. O resultado é o complemento da soma; se for diferente de 0, o erro foi detectado. Depois, troque também 0x1234 por 0x1235 e explique por que o resultado volta a 0.</p></details>
+<h3>Critério de aprovação</h3><p>A taxa, a perda e o <i>jitter</i> do UDP anotados ao lado do resultado do TCP no mesmo cenário, com uma frase sobre quem reduz a taxa; e o checksum do Exemplo 9.2.1 conferido no Python, com a explicação do caso que passa sem ser detectado.</p></div>`}
+});
+</script>
+</body>
+</html>

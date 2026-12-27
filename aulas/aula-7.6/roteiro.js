@@ -1,0 +1,22 @@
+/* Roteiro da videoaula 7.6: uma lista de frases por slide. É a legenda e, por ferramentas/falado.cjs, o texto da narração.
+   Mudou uma frase? O áudio daquele slide precisa ser gerado de novo. */
+(function(r){const R=[
+["Olá! Uma rede tem dois roteadores. Um queima, e tudo para, embora o segundo estivesse ligado.","Nesta aula, você vai entender o gateway virtual e os papéis do HSRP.","Vai configurar, verificar, e cuidar também da saída para fora e da volta depois da falha."],
+["O problema é simples.","Cada computador tem um gateway só: aqui, o endereço do GW1.","Se o GW1 desliga, o gateway some.","O GW2 está pronto, mas ninguém sabe dele."],
+["Pense no telefone da recepção: todos ligam para o mesmo número.","Uma pessoa atende, e outra, ao lado, escuta se ela continua ali.","Se a primeira sai, a segunda atende o mesmo número. Ninguém troca a agenda.","O limite: a troca leva um tempo, e o que foi enviado nesse intervalo se perde."],
+["O HSRP faz isso com um grupo.","O grupo tem um endereço IP e um endereço MAC virtuais, e os computadores usam esse gateway.","O GW1 está ativo e responde por eles; o GW2 está de reserva."],
+["Por que os computadores não mudam nada?","Eles guardam o MAC virtual na tabela ARP.","O novo ativo assume o mesmo IP e o mesmo MAC.","Depois, envia um ARP gratuito, e os switches aprendem a nova porta.","Só um cuidado: o DHCP precisa entregar o endereço virtual, e não o real."],
+["Existem duas versões.","A segunda tem mais grupos e outro formato de MAC, que termina com o número do grupo em hexadecimal.","Ela também usa outro grupo multicast e suporta IPv6.","As duas não conversam entre si: use a mesma nos dois roteadores."],
+["Quem fica ativo?","A maior prioridade, e o padrão é cem. No empate, o maior IP.","Se o melhor roteador cai e volta, ele não retoma o papel: a preempção vem desligada.","Com o comando preempt, ele retoma, desde que a prioridade seja maior.","Empate não tira ninguém do lugar."],
+["O tempo da troca depende da falha.","Se a interface é desligada por comando, o ativo avisa, e o reserva assume na hora.","Se o roteador some sem avisar, o reserva espera até dez segundos.","Os cumprimentos saem a cada três segundos, e a espera conta desde o último."],
+["Esta é a configuração do GW1.","No GW2, muda só o endereço real. Versão, grupo e IP virtual são os mesmos.","Ele fica com a prioridade padrão e também recebe o preempt.","O IP virtual precisa ser um endereço livre."],
+["Para verificar, um comando resume tudo.","A prioridade é a atual, e o P indica preempção configurada.","A palavra local diz que este roteador é o ativo. E confira também o outro lado."],
+["Mas há um ponto cego: o HSRP só vigia a rede local.","Se o enlace de saída do GW1 cai, ele continua ativo, sem ter para onde mandar.","O rastreamento tira pontos da prioridade: de cento e dez para noventa.","Como noventa é menor que cem, o GW2 assume."],
+["São duas partes: o objeto rastreado e o decremento.","Tirar cinco ou dez não basta: sobra mais ou dá empate.","Tirar vinte resolve, desde que o GW2 tenha preempt.","No Packet Tracer, o decremento é sempre dez; por isso, use uma prioridade entre cento e um e cento e nove."],
+["E a volta pode ser pior que a queda.","O GW1 retoma o papel antes de reaprender as rotas. No laboratório, foram cerca de dezessete segundos sem saída.","O recurso para isso é atrasar a preempção; aqui, conferimos o comando, mas não medimos o efeito.","Escolha um tempo maior que a convergência medida na sua rede."],
+["Três boas práticas.","O ativo da VLAN deve ser também a raiz do spanning tree.","Com várias VLANs, divida os papéis entre os dois roteadores.","E use portfast nas portas dos gateways, para eles se ouvirem logo depois de voltar."],
+["Do sintoma à causa.","Os dois ativos: os cumprimentos não se encontram. Veja grupo, versão e VLAN.","O enlace caiu e nada mudou: decremento pequeno, ou falta o preempt.","O principal voltou e ficou de reserva: é o padrão.","Sem saída logo depois da volta: falta o atraso."],
+["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
+["Vamos recapitular.","O gateway virtual tem um IP e um MAC do grupo.","A maior prioridade fica ativa.","A preempção vem desligada.","O rastreamento cuida da saída, e o atraso cuida da volta.","Na próxima aula, o padrão aberto: o VRRP. Até lá!"]
+];
+if(typeof module!=="undefined")module.exports={R};else r.ROTEIRO={R}})(this);

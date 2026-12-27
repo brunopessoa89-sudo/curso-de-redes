@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.2 · Experiência multimídia · Camadas OSI e TCP/IP</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2430;--tx2:#4a5568;--bd:#dde2ea;--pri:#1f5fbf;--pri2:#e7effb;--ok:#1d7a46;--okb:#e5f4ec;--er:#b42318;--erb:#fdecea;
+--c7:#7c3aed;--c6:#a855f7;--c5:#d946ef;--c4:#ea580c;--c3:#0891b2;--c2:#16a34a;--c1:#475569}
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]){--bg:#12161d;--card:#1b212b;--tx:#e6eaf0;--tx2:#a9b3c1;--bd:#2c3542;--pri:#7fb0ff;--pri2:#1d2b44;--ok:#6fd39b;--okb:#163325;--er:#ff8a80;--erb:#3a1c1a}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:18px 20px 8px;max-width:1080px;margin:auto}h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--tx2);font-size:14px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--bd)}nav div{max-width:1080px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:8px 16px}
+nav button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--pri);border-color:var(--pri);color:#fff}
+main{max-width:1080px;margin:auto;padding:16px 20px 60px}section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:14px}
+h2{font-size:19px;margin:0 0 10px}h3{font-size:16px;margin:14px 0 6px}.muted{color:var(--tx2);font-size:14px}
+.btn{border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}.btn.sec{background:transparent;color:var(--pri)}.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* slides */
+.slide{min-height:330px;display:flex;flex-direction:column;justify-content:center}.slide h2{font-size:24px}.slide ul{margin:6px 0;padding-left:20px}.slide li{margin:6px 0}
+.dots{display:flex;gap:6px;margin-left:auto}.dots i{width:8px;height:8px;border-radius:50%;background:var(--bd)}.dots i.on{background:var(--pri)}
+/* camadas */
+.pilha{display:grid;gap:6px}.cam{display:grid;grid-template-columns:150px 1fr;border-radius:8px;overflow:hidden;border:1px solid var(--bd)}
+.cam b{color:#fff;padding:8px 10px;font-size:14px}.cam span{padding:8px 10px;font-size:14px;background:var(--card)}
+/* animação */
+.anim{font-family:ui-monospace,Consolas,monospace;font-size:14px}.linha{display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;margin:6px 0}
+.bloco{display:inline-block;padding:6px 8px;border-radius:6px;color:#fff;margin-right:3px;transition:all .35s}.bloco.novo{outline:3px solid #facc15}
+.dados{background:var(--c7)}.tcp{background:var(--c4)}.ip{background:var(--c3)}.eth{background:var(--c2)}.fcs{background:var(--c2);opacity:.8}.bits{background:var(--c1)}
+.tam{font-size:13px;color:var(--tx2);text-align:right}
+.linha>div{display:flex;align-items:flex-end;flex-wrap:nowrap;gap:3px;overflow-x:auto;padding-bottom:2px}.linha>div>*{flex:none}
+@media (max-width:820px){.linha{grid-template-columns:96px 1fr 52px;gap:6px}.linha .bloco{padding:4px 5px;font-size:12px}.grupo{padding:16px 3px 3px}}.linha .bloco{margin:0}
+.grupo{display:inline-flex;align-items:flex-end;gap:3px;border:2px dashed var(--tx2);border-radius:8px;padding:18px 4px 4px;position:relative}
+.grupo::before{content:attr(data-nome);position:absolute;top:1px;left:6px;font:600 11px system-ui,sans-serif;color:var(--tx2)}
+.unid{font:600 12px system-ui,sans-serif;color:var(--tx2);display:block}.formula{font:600 13px ui-monospace,Consolas,monospace;background:var(--pri2);border-radius:6px;padding:6px 10px;display:inline-block;margin:4px 0}
+/* infográfico */
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--bd);padding:8px;text-align:left;vertical-align:top}th{background:var(--pri2)}
+.ig{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.ig .card{margin:0;border-left:6px solid}.ig h3{margin-top:0}
+/* quiz/sim */
+.op{display:block;width:100%;text-align:left;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;padding:10px 12px;margin:6px 0;font:inherit;cursor:pointer}
+.op.certa{background:var(--okb);border-color:var(--ok)}.op.errada{background:var(--erb);border-color:var(--er)}
+.fb{margin-top:8px;padding:10px;border-radius:8px;font-size:14px}.fb.ok{background:var(--okb)}.fb.no{background:var(--erb)}
+/* flashcards */
+.flash{perspective:900px;height:220px;cursor:pointer;margin:10px 0}.flash>div{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.flash.vira>div{transform:rotateY(180deg)}.face{position:absolute;inset:0;backface-visibility:hidden;border-radius:12px;border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:18px;background:var(--card)}
+.face.v{transform:rotateY(180deg);background:var(--pri2);font-size:16px}
+svg text{fill:var(--tx);font:13px system-ui,sans-serif}svg .ln{stroke:var(--bd);stroke-width:2}
+code{background:var(--pri2);padding:1px 5px;border-radius:4px;font-size:14px}pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow-x:auto;font-size:13px}
+.aviso{border-left:4px solid #d97706;background:rgba(217,119,6,.08);padding:10px 12px;border-radius:6px;font-size:14px}
+.fig{overflow-x:auto;margin:12px 0}.fig svg{display:block;width:100%;height:auto;min-width:700px}#mapa,#mapa2{min-width:820px}#s-mapa .card{overflow-x:auto}
+</style>
+<link rel="stylesheet" href="../_motor/deck.css">
+<style>.tela .fig{margin:0}@media(min-width:641px){.tela .fig{overflow:visible}.tela .fig svg{min-width:0}}</style>
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+</head>
+<body>
+<header>
+<h1>Aula 1.2 — Modelos em camadas: OSI, TCP/IP e encapsulamento</h1>
+<p>Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Aula, simuladores, laboratórios e chamados de NOC</p>
+</header>
+<nav><div role="tablist" id="abas"></div></nav>
+<main id="conteudo">
+
+<section id="s-deck" data-nome="1 · Videoaula e slides"></section>
+<script>/* preenchida antes de o resto da página ligar as abas */</script>
+
+<section id="s-mapa" data-nome="2 · Mapa mental">
+ <div class="card"><h2>Mapa mental da aula</h2><p class="muted">Passe o mouse ou toque em um ramo para destacar.</p>
+ <svg id="mapa" viewBox="0 0 1100 600" width="100%" role="img" aria-label="Mapa mental da aula 1.2"></svg></div>
+ <div class="card"><h2>Mapa mental do diagnóstico</h2><p class="muted">Da camada ao comando e à falha típica.</p><svg id="mapa2" viewBox="0 0 1100 600" width="100%" role="img" aria-label="Mapa mental do diagnóstico por camadas"></svg></div>
+</section>
+
+<section id="s-anim" data-nome="3 · Animação">
+ <div class="card"><h2>Animação: encapsulamento passo a passo</h2>
+ <p class="muted">Uma aplicação envia 1460 bytes por TCP sobre IPv4 e Ethernet (Exemplo 1.2.1). Cada camada pega a unidade inteira da camada de cima (contorno tracejado) e acrescenta o seu cabeçalho, destacado em amarelo.</p>
+ <div class="row" style="margin:10px 0"><button class="btn" id="aProx">Próximo passo ▶</button><button class="btn sec" id="aAuto">▶ Reproduzir</button><button class="btn sec" id="aZero">↺ Recomeçar</button>
+ <label class="muted"><input type="checkbox" id="aUdp"> Mensagem pequena (50 B por UDP)</label></div>
+ <div class="anim" id="anim"></div><p id="encTxt" style="font-size:15px"></p></div>
+ <div class="card"><h2>Animação: o que muda a cada salto</h2><p class="muted">PC → R1 → R2 → servidor (Exemplo 1.2.2). TTL inicial ilustrativo.</p>
+ <div class="row" style="margin:10px 0"><button class="btn" id="hProx">Próximo salto ▶</button><button class="btn sec" id="hZero">↺ Recomeçar</button></div>
+ <svg viewBox="0 0 900 170" width="100%" id="saltos"></svg><table id="hTab"><thead><tr><th>Trecho</th><th>MAC origem → destino</th><th>IP origem → destino</th><th>TTL</th></tr></thead><tbody></tbody></table>
+ <p><b>Regra:</b> o MAC muda a cada salto; o IP se mantém; o TTL cai 1 em cada roteador.</p></div>
+</section>
+
+<section id="s-info" data-nome="4 · Infográfico">
+ <div class="card"><h2>As sete camadas num só quadro</h2><div id="sete"></div></div>
+ <div class="card"><h2>OSI e TCP/IP lado a lado</h2><div class="fig" data-des="comparacao"></div></div>
+ <div class="card"><h2>Cada camada no dia a dia</h2><div class="ig" id="ig"></div></div>
+ <div class="card"><h2>Quem processa o quê</h2><table><thead><tr><th>Equipamento</th><th>Até a camada</th><th>Decide com base em</th></tr></thead><tbody>
+ <tr><td>Hub ou repetidor (obsoleto)</td><td>1</td><td>Nada: repete o sinal</td></tr><tr><td>Switch</td><td>2</td><td>Endereço MAC de destino</td></tr>
+ <tr><td>Roteador</td><td>3</td><td>Endereço IP de destino</td></tr><tr><td>Switch de camada 3</td><td>2 e 3</td><td>MAC dentro da VLAN; IP entre VLANs</td></tr>
+ <tr><td>Firewall, balanceador, proxy</td><td>3 a 7</td><td>Endereços, portas, conteúdo</td></tr><tr><td>Sistema final</td><td>Todas</td><td>—</td></tr></tbody></table></div>
+ <div class="card"><h2>Até onde cada equipamento lê</h2><div class="fig" data-des="alcance"></div></div>
+ <div class="card"><h2>Os equipamentos numa rede de empresa</h2><div class="fig" data-des="empresa"></div></div>
+ <div class="card"><h2>Unidade de dados de cada camada</h2><div class="pilha" id="pdu"></div></div>
+ <div class="card"><h2>Fluxograma: para quem vai o quadro?</h2><div class="fig" data-des="fluxo"></div></div>
+</section>
+
+<section id="s-sim" data-nome="5 · Simulação">
+ <div class="card"><h2>Simulação: chamados no NOC</h2><p class="muted">Leia o chamado e escolha a camada mais provável para começar a investigação. Lembre: sintoma é pista, não diagnóstico (Aula 1.8).</p><div id="sim"></div></div>
+</section>
+
+<section id="s-quiz" data-nome="6 · Questionário">
+ <div class="card"><h2>Questionário</h2><div id="quiz"></div></div>
+</section>
+
+<section id="s-flash" data-nome="7 · Flashcards">
+ <div class="card"><h2>Flashcards</h2><p class="muted">Clique no cartão (ou espaço) para virar. Marque se acertou: os que você errar voltam para o fim da pilha.</p>
+ <div class="flash" id="flash" tabindex="0"><div><div class="face" id="fF"></div><div class="face v" id="fV"></div></div></div>
+ <div class="row"><button class="btn sec" id="fErr">✗ Errei</button><button class="btn" id="fOk">✓ Acertei</button><span class="muted" id="fNum"></span></div></div>
+</section>
+
+<section id="s-lab" data-nome="8 · Laboratório">
+ <div class="card"><h2>Laboratório no Cisco Packet Tracer: ver as camadas de um pacote</h2>
+ <p class="aviso"><b>Situação:</b> roteiro executado no Cisco Packet Tracer 9.2.0. Os valores medidos estão no fim desta página. <a href="labs/lab-1.2-0-camadas-de-um-pacote.pkt" download>Baixar o laboratório montado (.pkt)</a></p>
+ <h3>Objetivo</h3><p>Ver, no modo Simulação, os cabeçalhos de cada camada de um pedido HTTP e confirmar a regra da aula: o MAC muda a cada salto, o IP se mantém e o TTL cai 1 no roteador.</p>
+ <h3>Topologia</h3>
+ <div class="fig" id="labtopo"></div>
+ <h3>Equipamentos e endereçamento</h3>
+ <div class="fig"><table><thead><tr><th>Equipamento</th><th>Interface</th><th>Endereço</th><th>Gateway</th></tr></thead><tbody>
+ <tr><td>PC0</td><td>FastEthernet0</td><td>192.168.10.10/24</td><td>192.168.10.1</td></tr>
+ <tr><td>Switch0 (2960)</td><td>Fa0/1 (PC0), Fa0/2 (Router0)</td><td>—</td><td>—</td></tr>
+ <tr><td>Router0 (ISR4331)</td><td>G0/0/0 (LAN)</td><td>192.168.10.1/24</td><td>—</td></tr>
+ <tr><td></td><td>G0/0/1 (servidor)</td><td>192.168.20.1/24</td><td>—</td></tr>
+ <tr><td>Server0</td><td>FastEthernet0</td><td>192.168.20.10/24</td><td>192.168.20.1</td></tr></tbody></table></div>
+ <h3>Configuração do roteador</h3>
+<pre>enable
+configure terminal
+interface GigabitEthernet0/0/0
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+interface GigabitEthernet0/0/1
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+end</pre>
+ <p class="muted"><code>no shutdown</code> liga a interface (no roteador elas vêm desligadas). O roteador conhece as duas redes por estarem diretamente conectadas, então não precisa de rota.</p>
+ <h3>Passos</h3><ol>
+ <li>Monte a topologia e configure PC0 e Server0 (Desktop → IP Configuration). No Server0, confira que o serviço HTTP está ligado (Services → HTTP).</li>
+ <li>Teste: no PC0, Command Prompt → <code>ping 192.168.20.10</code>. Esperado: respostas.</li>
+ <li>Entre no modo <b>Simulation</b> (canto inferior direito). Em Edit Filters, deixe só HTTP, TCP, ARP e DNS.</li>
+ <li>No PC0, Desktop → Web Browser → <code>http://192.168.20.10</code> → Go. Clique em <b>Capture/Forward</b> passo a passo.</li>
+ <li>Clique no envelope no trecho PC0 → Switch0 e abra a aba <b>OSI Model</b>: veja as camadas usadas. Abra <b>Outbound PDU Details</b>: anote MAC de origem/destino, IP de origem/destino e TTL.</li>
+ <li>Repita no trecho Router0 → Server0 e compare.</li></ol>
+ <h3>Resultado esperado</h3><ul><li>MAC: muda entre os trechos (PC0 → Router0 no 1º; Router0 → Server0 no 2º).</li><li>IP: 192.168.10.10 → 192.168.20.10 nos dois trechos.</li><li>TTL: 1 a menos no segundo trecho.</li><li>O Switch0 encaminha sem mexer no IP (camada 2).</li></ul>
+ <h3>Falha simulada e troubleshooting</h3>
+ <p>Apague o gateway do PC0 e repita o <code>ping</code>. Esperado: falha. Pergunta: em que camada está o problema, e por que o PC0 ainda consegue pingar <code>192.168.10.1</code>? (Resposta: camada 3 — sem gateway, o PC não sabe para quem entregar pacotes de outra rede; a rede local continua funcionando.)</p>
+ <h3>Critérios de aprovação</h3><ul><li>Print das abas OSI Model nos dois trechos.</li><li>Tabela preenchida com MAC, IP e TTL dos dois trechos, batendo com a regra.</li><li>Resposta correta da falha simulada.</li></ul>
+ <div id="lab0med"></div>
+ </div>
+</section>
+</main>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script src="desenhos.js"></script>
+<script src="evid.js"></script>
+<script>
+const mostraAula=window.AULA?AulaAvulsa(window.AULA):()=>{};
+const CAM=[["7. Aplicação","--c7","Atende o programa que a pessoa usa","O navegador pedindo uma página; o nome do site traduzido em IP (DNS)","O site responde com erro; o nome “não é encontrado”, mas o site abre pelo IP"],
+["6. Apresentação","--c6","Formato comum; cifra e comprime","O cadeado do navegador; uma foto JPEG que abre igual em qualquer aparelho","Alerta de “conexão não segura”; arquivo que chega, mas não abre"],
+["5. Sessão","--c5","Mantém a conversa do começo ao fim","Continuar logado no banco ao trocar de página; videochamada até alguém desligar","Ser desconectado no meio da operação e ter de entrar de novo"],
+["4. Transporte","--c4","Entrega ao programa certo (porta); TCP garante tudo e na ordem","Mensagens, música e e-mail ao mesmo tempo sem misturar; download completo (TCP); chamada de vídeo (UDP)","Download que trava; conexão recusada porque nenhum programa atende a porta"],
+["3. Rede","--c3","Endereço IP e caminho entre redes","O IP que o roteador de casa dá ao celular; o caminho até o servidor em outra cidade","“Conectado, sem internet”; ping para endereço externo sem resposta"],
+["2. Enlace","--c2","Entrega ao vizinho no mesmo trecho, pelo MAC","O celular conversando com o roteador pelo Wi-Fi; o notebook no switch por cabo","Não associa ao Wi-Fi; dois aparelhos no mesmo switch não se enxergam"],
+["1. Física","--c1","Bits viram sinal: elétrico, luz, rádio","Cabo encaixado com luz acesa; a fibra da operadora; sinal de Wi-Fi","Cabo solto e luz apagada; Wi-Fi fraco num cômodo distante"]];
+const cor=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const $=id=>document.getElementById(id);
+/* apresentação nova */
+let dk=null;$("s-deck").innerHTML=DeckHTML(window.DECK)+(window.AULA?`<details class="card aula"><summary>Texto do professor (${AULA.length} partes)</summary>${AULA.map(a=>`<div class="sec"><h3>${a.t}</h3>${a.html}</div>`).join("")}</details>`:"");
+/* abas */
+const secs=[...document.querySelectorAll("section")];
+secs.forEach((s,i)=>{const b=document.createElement("button");b.textContent=s.dataset.nome;b.setAttribute("role","tab");b.onclick=()=>abre(i);$("abas").appendChild(b)});
+function abre(i){secs.forEach((s,j)=>s.classList.toggle("on",i===j));[...$("abas").children].forEach((b,j)=>b.setAttribute("aria-selected",i===j));scrollTo(0,0);if(dk&&secs[i].id!=="s-deck")dk.para();history.replaceState(null,"","#"+secs[i].id)}
+abre(Math.max(0,secs.findIndex(s=>"#"+s.id===location.hash)));
+/* slides: ver telas.js. Chegar ao último conta no progresso da aula */
+dk=window.DECK_API=DeckLiga(window.DECK,$("s-deck"));new MutationObserver(()=>{if(dk.estado().i===DECK.telas.length-1)window.marca?.("slides")}).observe($("dkTela"),{childList:true});
+/* mapa mental */
+const mapaMental=(idM,R,c1,c2,pal=["--c7","--c6","--c5","--c4","--c3","--c2","--c1","--pri"])=>{const s=$(idM),cx=550,cy=300;let h="";
+ R.forEach((r,i)=>{const a=i/R.length*2*Math.PI-Math.PI/2,x=cx+Math.cos(a)*215,y=cy+Math.sin(a)*185,c=cor(pal[i]);
+  h+=`<g class="ramo" data-i="${i}"><line class="ln" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"/>`;
+  r[1].forEach((f,j)=>{const b=a+(j-1)*.2,fx=cx+Math.cos(b)*(j===1?400:370),fy=cy+Math.sin(b)*(j===1?275:255);h+=`<line class="ln" x1="${x}" y1="${y}" x2="${fx}" y2="${fy}"/><text x="${fx}" y="${fy}" text-anchor="${Math.cos(b)>.2?"start":Math.cos(b)<-.2?"end":"middle"}" dy="4">${f}</text>`});
+  h+=`<rect x="${x-78}" y="${y-17}" width="156" height="34" rx="17" fill="${c}"/><text x="${x}" y="${y}" dy="4" text-anchor="middle" style="fill:#fff;font-weight:600">${r[0]}</text></g>`});
+ h+=`<circle cx="${cx}" cy="${cy}" r="62" fill="${cor("--pri")}"/><text x="${cx}" y="${cy-6}" text-anchor="middle" style="fill:#fff;font-weight:700;font-size:15px">${c1}</text><text x="${cx}" y="${cy+14}" text-anchor="middle" style="fill:#fff;font-size:12px">${c2}</text>`;
+ s.innerHTML=h;s.querySelectorAll(".ramo").forEach(g=>{g.addEventListener("mouseenter",()=>s.querySelectorAll(".ramo").forEach(o=>o.style.opacity=o===g?1:.25));g.addEventListener("click",()=>s.querySelectorAll(".ramo").forEach(o=>o.style.opacity=o===g?1:.25))});
+ s.addEventListener("mouseleave",()=>s.querySelectorAll(".ramo").forEach(o=>o.style.opacity=1))};
+mapaMental("mapa",[["Por que camadas",["serviço à de cima","trocar tecnologia","dividir o problema"]],["Modelo OSI",["7 camadas","referência","linguagem do diagnóstico"]],["Pilha TCP/IP",["5 camadas no curso","a que funciona","aplicação = 7+6+5"]],["Encapsulamento",["cabeçalho por camada","FCS no enlace","desencapsular no destino"]],["PDUs",["mensagem","segmento / datagrama","pacote · quadro · bits"]],["Equipamentos",["hub: 1","switch: 2 (MAC)","roteador: 3 (IP)"]],["A cada salto",["MAC muda","IP fica","TTL − 1"]],["Sobrecarga",["MTU 1500 B","1460→1518: 96,2%","50 B UDP: ≈52%"]]],"Camadas","OSI e TCP/IP");
+mapaMental("mapa2",[["1 · Física",["há sinal?","show interfaces status","cabo, porta desligada"]],["2 · Enlace",["VLAN certa?","show vlan brief · arp -a","VLAN, trunk"]],["3 · Rede",["há caminho?","ping · tracert","IP, gateway, rota"]],["4 · Transporte",["a porta abre?","telnet <ip> 80","serviço, filtro"]],["7 · Aplicação",["nome e página?","nslookup","DNS, programa"]],["Quantos afetados?",["um: porta dele","um setor: VLAN","todos: enlace comum"]]].map(([a,b])=>[a,b.map(t=>t.replace("<","&lt;"))]),"Diagnóstico","por camadas",["--c1","--c2","--c3","--c4","--c7","--pri"]);
+/* animação de encapsulamento */
+let ap=0,at=null;
+/* Cada camada embrulha a unidade inteira da camada de cima (contorno tracejado com o nome dela). */
+function passos(){const u=$("aUdp").checked,d=u?50:1460,t=u?8:20,n=u?"UDP":"TCP",seg=u?"datagrama UDP":"segmento",efi=(d/(d+t+38)*100).toFixed(1).replace(".",",");
+ const B=(c,txt,novo)=>`<span class="bloco ${c}${novo?" novo":""}">${txt}</span>`,G=(nome,html)=>`<span class="grupo" data-nome="${nome}">${html}</span>`;
+ const dados=B("dados","dados "+d+" B"),segm=nv=>B("tcp",n+" "+t,nv)+G("dados",dados),pac=nv=>B("ip","IPv4 20",nv)+G(seg,segm(false));
+ return[
+ {c:"Aplicação",u:"Dados",h:()=>dados,f:"DADOS",t:d,x:`A aplicação cria a informação a transmitir: ${d} bytes de dados.`},
+ {c:"Transporte",u:u?"Datagrama UDP":"Segmento",h:nv=>segm(nv),f:`CABEÇALHO ${n} + DADOS`,t:d+t,x:`O ${n} põe ${t} B de cabeçalho na frente dos dados, com as portas de origem e destino${u?"":" e os números de sequência"}: ${d+t} B.`},
+ {c:"Rede",u:"Pacote (datagrama IP)",h:nv=>pac(nv),f:`CABEÇALHO IP + ${seg.toUpperCase()}`,t:d+t+20,x:`O IPv4 põe 20 B com os IPs de origem e destino na frente do ${seg} inteiro, sem abri-lo: ${d+t+20} B${u?"":" — cabe exatamente no MTU de 1500 B"}.`},
+ {c:"Enlace",u:"Quadro",h:nv=>B("eth","Eth 14",nv)+G("pacote",pac(false))+B("fcs","FCS 4",nv),f:"CABEÇALHO ETHERNET + PACOTE + TRAILER (FCS)",t:d+t+38,x:`A Ethernet põe 14 B na frente (MACs e tipo) e 4 B de trailer no fim (FCS, a verificação de erros): quadro de ${d+t+38} B. Eficiência: ${d} ÷ ${d+t+38} ≈ ${efi}%.`},
+ {c:"Física",u:"Bits",h:()=>B("bits","0101100101…"),f:"010101010101…",t:d+t+38,x:"O quadro vira sinal elétrico, óptico ou de rádio. No fio ainda entram preâmbulo e intervalo entre quadros (Módulo 2)."}]}
+function desenha(){const P=passos();if(ap>=4)window.marca?.("anim");$("anim").innerHTML=P.slice(0,ap+1).map((p,i)=>`<div class="linha"><b>${p.c}<span class="unid">${p.u}</span></b><div>${p.h(i===ap&&i>0&&i<4)}</div><div class="tam">${p.t} B</div></div>`).join("");
+ $("encTxt").innerHTML=`<span class="formula">${P[ap].f}</span><br>${P[ap].x}`;$("aProx").disabled=ap>=4}
+$("aProx").onclick=()=>{if(ap<4){ap++;desenha()}};$("aZero").onclick=()=>{clearInterval(at);at=null;$("aAuto").textContent="▶ Reproduzir";ap=0;desenha()};
+$("aAuto").onclick=()=>{if(at){clearInterval(at);at=null;$("aAuto").textContent="▶ Reproduzir";return}if(ap>=4)ap=0;desenha();$("aAuto").textContent="⏸ Pausar";at=setInterval(()=>{if(ap>=4){clearInterval(at);at=null;$("aAuto").textContent="▶ Reproduzir";return}ap++;desenha()},2200)};
+$("aUdp").onchange=()=>{ap=0;desenha()};desenha();
+/* saltos */
+const NO=[["PC",60],["R1",330],["R2",600],["Servidor",840]],SA=[["PC → R1","PC → R1",64],["R1 → R2","R1 → R2",63],["R2 → servidor","R2 → servidor",62]];let hp=-1;
+function saltos(){let g="";for(let i=0;i<3;i++)g+=`<line x1="${NO[i][1]}" y1="70" x2="${NO[i+1][1]}" y2="70" stroke="${i===hp?cor("--pri"):cor("--bd")}" stroke-width="${i===hp?5:3}"/>`;
+ NO.forEach(n=>g+=`<rect x="${n[1]-45}" y="48" width="90" height="44" rx="8" fill="${cor("--card")}" stroke="${cor("--tx2")}"/><text x="${n[1]}" y="75" text-anchor="middle">${n[0]}</text>`);
+ if(hp>=0){const x=(NO[hp][1]+NO[hp+1][1])/2;g+=`<g><rect x="${x-80}" y="104" width="160" height="56" rx="6" fill="${cor("--pri2")}"/><text x="${x}" y="122" text-anchor="middle">MAC: ${SA[hp][1]}</text><text x="${x}" y="138" text-anchor="middle">IP: PC → servidor</text><text x="${x}" y="154" text-anchor="middle">TTL ${SA[hp][2]}</text></g>`}
+ $("saltos").innerHTML=g;$("hTab").tBodies[0].innerHTML=SA.slice(0,hp+1).map(s=>`<tr><td>${s[0]}</td><td><b>${s[1]}</b></td><td>PC → servidor</td><td>${s[2]}</td></tr>`).join("");$("hProx").disabled=hp>=2}
+$("hProx").onclick=()=>{if(hp<2){hp++;saltos()}};$("hZero").onclick=()=>{hp=-1;saltos()};saltos();
+/* infográfico */
+$("ig").innerHTML=CAM.map(c=>`<div class="card" style="border-left-color:var(${c[1]})"><h3>${c[0]}</h3><p style="margin:4px 0"><b>Faz:</b> ${c[2]}.</p><p style="margin:4px 0"><b>No dia a dia:</b> ${c[3]}.</p><p style="margin:4px 0" class="muted"><b>Quando falha:</b> ${c[4]}.</p></div>`).join("");
+$("pdu").innerHTML=[["Aplicação","--c7","Mensagem (ou dados)"],["Transporte","--c4","Segmento (TCP) ou datagrama (UDP)"],["Rede","--c3","Datagrama IP (ou pacote)"],["Enlace","--c2","Quadro"],["Física","--c1","Bits"]].map(p=>`<div class="cam"><b style="background:var(${p[1]})">${p[0]}</b><span>${p[2]}</span></div>`).join("");
+/* perguntas genéricas */
+function perguntas(el,Q,fim){let i=0,pts=0;function q(){if(i>=Q.length){el.innerHTML=`<p style="font-size:18px"><b>${pts} de ${Q.length}</b> certas.</p>${fim(pts)}<button class="btn" id="${el.id}R">Refazer</button>`;$(el.id+"R").onclick=()=>{i=0;pts=0;q()};return}
+ const ord=Q[i].o.map((_,k)=>k);for(let k=ord.length-1;k>0;k--){const r=Math.floor(Math.random()*(k+1));[ord[k],ord[r]]=[ord[r],ord[k]]}
+ const x={p:Q[i].p,e:Q[i].e,o:ord.map(k=>Q[i].o[k]),c:ord.indexOf(Q[i].c)};el.innerHTML=`<p class="muted">${i+1} de ${Q.length}</p><p style="font-size:17px">${x.p}</p>${x.o.map((o,j)=>`<button class="op" data-j="${j}">${o}</button>`).join("")}<div id="${el.id}F"></div>`;
+ el.querySelectorAll(".op").forEach(b=>b.onclick=()=>{const j=+b.dataset.j;el.querySelectorAll(".op").forEach(o=>{o.disabled=true;if(+o.dataset.j===x.c)o.classList.add("certa")});if(j===x.c)pts++;else b.classList.add("errada");
+  $(el.id+"F").innerHTML=`<div class="fb ${j===x.c?"ok":"no"}">${j===x.c?"✓ Certo. ":"✗ Não. "}${x.e}</div><p><button class="btn" id="${el.id}N">${i<Q.length-1?"Próxima ▶":"Ver resultado"}</button></p>`;$(el.id+"N").onclick=()=>{i++;q()}})}q()}
+perguntas($("quiz"),[
+{p:"Um switch de camada 2 decide para qual porta mandar o quadro com base em:",o:["Endereço IP de destino","Endereço MAC de destino","Porta TCP de destino","Nome do site"],c:1,e:"O switch encaminha pelo MAC; ele não lê o IP para decidir."},
+{p:"Na pilha TCP/IP, as camadas 5, 6 e 7 do OSI correspondem a:",o:["Transporte","Rede","Aplicação","Enlace"],c:2,e:"Sessão, apresentação e aplicação do OSI ficam todas na camada de aplicação do TCP/IP."},
+{p:"Qual é a unidade de dados da camada de enlace?",o:["Segmento","Pacote","Quadro","Bits"],c:2,e:"Enlace → quadro. Transporte → segmento/datagrama; rede → datagrama IP (pacote); física → bits."},
+{p:"Um pacote passa por dois roteadores. O que muda a cada salto?",o:["IP de destino","IP de origem","Os MACs de origem e destino","Nada"],c:2,e:"O MAC muda a cada salto; o IP se mantém (salvo NAT); o TTL cai 1 em cada roteador."},
+{p:"1460 B de dados por TCP sobre IPv4 e Ethernet formam um quadro de:",o:["1480 B","1500 B","1518 B","1538 B"],c:2,e:"1460 + 20 (TCP) + 20 (IPv4) + 14 (Ethernet) + 4 (FCS) = 1518 B."},
+{p:"O celular mostra “Conectado, sem internet”. Por onde começar?",o:["Camada 1: o cabo","Camada 3: endereço, gateway, rota","Camada 6: certificado","Camada 7: o site"],c:1,e:"O Wi-Fi está associado (camadas 1 e 2 funcionando); o aparelho não alcança outras redes: típico de camada 3."},
+{p:"O que o TLS representa no dia a dia?",o:["O sinal do Wi-Fi","O cadeado do navegador","O endereço IP","A porta do switch"],c:1,e:"O TLS cifra a conexão; o cadeado indica isso. No OSI, faz o papel da apresentação."},
+{p:"O hub trabalha até qual camada?",o:["1","2","3","4"],c:0,e:"O hub (obsoleto) só repete o sinal: camada 1."},
+{p:"Por que o celular recebe música e mensagens ao mesmo tempo sem misturar?",o:["Por causa do MAC","Por causa das portas (transporte)","Por causa do TTL","Por causa do FCS"],c:1,e:"Cada programa tem a sua porta; a camada de transporte entrega ao programa certo."},
+{p:"Mensagens pequenas (50 B por UDP) têm eficiência de cerca de:",o:["96%","75%","52%","10%"],c:2,e:"50 ÷ (50+8+20+14+4 = 96) ≈ 52%: os cabeçalhos pesam muito em mensagens pequenas."}],
+p=>(window.marca?.("quiz",p*10),`<p class="muted">${p>=8?"Ótimo domínio da aula.":p>=6?"Bom. Revise os flashcards dos itens que errou.":"Volte aos slides e à animação antes de refazer."}</p>`));
+perguntas($("sim"),[
+{p:"🎫 <b>Chamado 1:</b> “Meu computador no 3º andar está sem rede. A luz da porta do switch está apagada.”",o:["Camada 1","Camada 3","Camada 7"],c:0,e:"Luz apagada indica falta de sinal: cabo solto ou rompido, porta desligada. Comece pela camada 1."},
+{p:"🎫 <b>Chamado 2:</b> “O sistema web abre pelo endereço IP, mas pelo nome dá ‘servidor não encontrado’.”",o:["Camada 2","Camada 3","Camada 7 (DNS)"],c:2,e:"Se abre pelo IP, rede e transporte funcionam. A falha está na tradução do nome: DNS, camada de aplicação."},
+{p:"🎫 <b>Chamado 3:</b> “Estou no Wi-Fi, com sinal cheio, mas aparece ‘Conectado, sem internet’. O ping para 8.8.8.8 falha.”",o:["Camada 1","Camada 3","Camada 6"],c:1,e:"Associação ok (1 e 2). Sem alcançar outra rede: confira IP, gateway e rota — camada 3."},
+{p:"🎫 <b>Chamado 4:</b> “O navegador mostra ‘conexão não segura’ ao abrir o portal.”",o:["Camada 2","Camada 4","Camada 6 (TLS/certificado)"],c:2,e:"Alerta de certificado é do TLS, que faz o papel da apresentação."},
+{p:"🎫 <b>Chamado 5:</b> “Dois PCs ligados no mesmo switch, na mesma rede, não se pingam. Cabos ok, luzes acesas.”",o:["Camada 2","Camada 4","Camada 7"],c:0,e:"Mesmo trecho, sinal ok: investigue a entrega local — VLAN da porta, MAC, ARP (camada 2). O Módulo 3 aprofunda."},
+{p:"🎫 <b>Chamado 6:</b> “O servidor responde ao ping, mas o sistema dá ‘conexão recusada’.”",o:["Camada 1","Camada 3","Camada 4"],c:2,e:"O IP responde, então a rede funciona. ‘Conexão recusada’ indica que nenhum programa atende aquela porta: transporte."}],
+p=>(window.marca?.("rapidos"),`<p class="muted">Em um NOC, começar pela camada certa encurta o diagnóstico. A Aula 1.8 mostra o método completo.</p>`));
+/* flashcards */
+let FC=[["O que faz a camada 3 (rede)?","Dá o endereço IP e escolhe o caminho entre redes diferentes."],["O que faz a camada 2 (enlace)?","Entrega ao vizinho no mesmo trecho (cabo, switch, Wi-Fi), pelo MAC."],["O que faz a camada 4 (transporte)?","Entrega ao programa certo (porta); no TCP, garante que tudo chegue e na ordem."],["PDU da camada de enlace?","Quadro."],["PDU da camada de transporte?","Segmento (TCP) ou datagrama (UDP)."],["Tamanho do cabeçalho TCP sem opções?","20 bytes (RFC 9293)."],["Tamanho do cabeçalho UDP?","8 bytes (RFC 768)."],["Cabeçalho IPv4 e IPv6 sem opções?","IPv4: 20 B (RFC 791). IPv6: 40 B (RFC 8200)."],["Cabeçalho Ethernet?","14 bytes de cabeçalho + 4 bytes de FCS (IEEE 802.3)."],["MTU Ethernet padrão?","1500 bytes."],["O que muda a cada salto?","Os MACs de origem e destino. O IP se mantém; o TTL cai 1."],["Switch decide por…?","Endereço MAC de destino."],["Roteador decide por…?","Endereço IP de destino."],["O que é desencapsulamento?","No destino, cada camada lê e retira o seu cabeçalho e entrega o resto à de cima."],["Por que estudar o OSI se a Internet usa TCP/IP?","Os números das camadas do OSI são a linguagem comum do diagnóstico."],["Qual campo do quadro Ethernet diz que dentro há IPv4?","O campo Tipo, com o valor 0x0800."],["Protocolo 6 e protocolo 17 no cabeçalho IPv4?","6 = TCP. 17 = UDP."],["O destino está em outra rede. De quem é o MAC de destino do quadro?","Do gateway. O IP de destino continua sendo o do servidor."],["“Conexão recusada” e “tempo esgotado”: qual a diferença?","Recusada: o servidor respondeu que nada atende a porta. Esgotado: ninguém respondeu; pode ser filtro, rota ou servidor desligado."],["As três mensagens que abrem uma conexão TCP?","SYN, SYN-ACK e ACK."],["notconnect e disabled em show interfaces status?","notconnect: sem sinal do outro lado. disabled: porta desligada por configuração."],["Quanto a etiqueta 802.1Q acrescenta ao quadro?","4 bytes: o quadro máximo vai de 1518 para 1522 B."],["Doze clientes do mesmo divisor óptico caíram juntos. Onde olhar?","Camada 1, na fibra comum a todos, antes do divisor."]],fi=0;
+function fc(){$("flash").classList.remove("vira");$("fF").textContent=FC[fi][0];$("fV").textContent=FC[fi][1];$("fNum").textContent=`Cartão ${fi+1} de ${FC.length}`}
+$("flash").onclick=()=>$("flash").classList.toggle("vira");$("flash").onkeydown=e=>{if(e.key===" "){e.preventDefault();$("flash").click()}};
+$("fOk").onclick=()=>{fi=(fi+1)%FC.length;fc()};$("fErr").onclick=()=>{FC.push(FC.splice(fi,1)[0]);if(fi>=FC.length)fi=0;fc()};fc();
+/* topologia do lab: desenho no padrão aprovado (desenhos.js) */
+$("labtopo").innerHTML=DES.lab0;
+</script>
+<script src="simuladores.js"></script>
+<script src="praticas.js"></script>
+<script src="extras.js"></script>
+</body>
+</html>

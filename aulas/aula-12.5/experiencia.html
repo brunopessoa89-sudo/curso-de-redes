@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.cola{width:100%;box-sizing:border-box;min-height:230px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ip=s=>{const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim());if(!m||m.slice(1).some(x=>+x>255))return null;return((+m[1]*256+ +m[2])*256+ +m[3])*256+ +m[4]};
+const txt=v=>[24,16,8,0].map(k=>v>>>k&255).join(".");
+const casaIp=(v,a)=>(((v^a.a)&~a.w)>>>0)===0;
+
+/* ---------- leitor de ACL IPv4 do IOS (subconjunto) ---------- */
+const PN={www:80,domain:53,bootps:67,bootpc:68,ftp:21,"ftp-data":20,telnet:23,smtp:25,tftp:69,ntp:123,snmp:161,syslog:514,pop3:110};
+const IC={echo:["echo"],"echo-reply":["echo-reply"],unreachable:["unreachable","packet-too-big"],"packet-too-big":["packet-too-big"],"time-exceeded":["time-exceeded"],"ttl-exceeded":["time-exceeded"]};
+const porta=s=>s in PN?PN[s]:/^\d{1,5}$/.test(s||"")&&+s<65536?+s:null;
+function leLinha(T,pad){let i=0;const E=m=>{throw m},ac=T[i++];if(ac!=="permit"&&ac!=="deny")E("comece por permit ou deny");
+ const end=()=>{const x=T[i++];if(x==="any")return{a:0,w:4294967295};if(x==="host"){const v=ip(T[i++]);return v===null?E("depois de host, falta um IPv4 válido"):{a:v,w:0}}const v=ip(x);if(v===null)E(x===undefined?"a linha está incompleta":"endereço inválido");const w=T[i]!==undefined?ip(T[i]):null;if(w===null){if(pad&&(T[i]===undefined||T[i]==="log"))return{a:v,w:0};E("falta a máscara curinga")}i++;return{a:v,w}};
+ const prt=()=>{const o=T[i];if(!["eq","neq","lt","gt","range"].includes(o))return null;i++;const a=porta(T[i]);if(a===null)E(`porta inválida depois de ${o}`);i++;if(o==="range"){const b=porta(T[i++]);if(b===null||b<a)E("range pede a menor e a maior porta");return{t:p=>p>=a&&p<=b}}if(o==="eq"){const L=[a];while(T[i]!==undefined&&porta(T[i])!==null)L.push(porta(T[i++]));return{t:p=>L.includes(p)}}return{t:{neq:p=>p!==a,lt:p=>p<a,gt:p=>p>a}[o]}};
+ const r={ac,pr:"ip",s:null,d:{a:0,w:4294967295},sp:null,dp:null,est:false,ic:null,log:false};
+ if(pad)r.s=end();else{r.pr=T[i++];if(!["ip","tcp","udp","icmp"].includes(r.pr))E("protocolo: use ip, tcp, udp ou icmp");const tp=r.pr==="tcp"||r.pr==="udp";r.s=end();if(tp)r.sp=prt();r.d=end();if(tp)r.dp=prt()}
+ for(;i<T.length;i++){const x=T[i];if(x==="log")r.log=true;else if(x==="established"&&r.pr==="tcp")r.est=true;else if(r.pr==="icmp"&&x in IC&&!r.ic)r.ic=IC[x];else E(`não entendi "${x}"`)}
+ return r}
+function leAcl(t){const R=[],er=[];let pad=null,n=0;t.split(/\r?\n/).forEach((l,k)=>{let s=l.trim().replace(/^\S+?(\([^)]*\))?#\s*/,"").replace(/\s+/g," ").toLowerCase();if(!s||s[0]==="!"||/^(remark|interface|ip access-group|exit|end)\b/.test(s))return;
+  let m=/^ip access-list (standard|extended) \S+$/.exec(s);if(m){pad=m[1]==="standard";return}
+  let p=pad;m=/^access-list (\d+) (.+)$/.exec(s);if(m){const N=+m[1];p=N<100||(N>=1300&&N<2000);if(!p&&!(N<200||(N>=2000&&N<2700))){er.push([k+1,"número fora das faixas de ACL"]);return}s=m[2];if(/^remark\b/.test(s))return}
+  let q=null;m=/^(\d+) (.+)$/.exec(s);if(m){q=+m[1];s=m[2];if(/^remark\b/.test(s))return}
+  const T=s.split(" ");if(p===null)p=!["ip","tcp","udp","icmp"].includes(T[1]);
+  try{const r=leLinha(T,p);r.n=q||n+10;if(R.some(x=>x.n===r.n))throw`já existe uma linha ${r.n}`;n=Math.max(n,r.n);r.tx=s;R.push(r)}catch(e){if(typeof e!=="string")throw e;er.push([k+1,e])}});
+ R.sort((a,b)=>a.n-b.n);return{R,er}}
+const casa=(r,k)=>(r.pr==="ip"||r.pr===k.pr)&&casaIp(k.s,r.s)&&casaIp(k.d,r.d)&&(!r.sp||r.sp.t(k.sp))&&(!r.dp||r.dp.t(k.dp))&&(!r.est||k.ack)&&(!r.ic||r.ic.includes(k.ic));
+const decide=(R,k)=>R.find(r=>casa(r,k))||null;
+/* a linha i cobre a j por inteiro? */
+const cobEnd=(x,y)=>((y.w&~x.w)>>>0)===0&&(((x.a^y.a)&~x.w)>>>0)===0;
+function cobPor(x,y){if(!x)return true;for(let p=0;p<65536;p++)if((!y||y.t(p))&&!x.t(p))return false;return true}
+const cobre=(x,y)=>(x.pr==="ip"||x.pr===y.pr)&&cobEnd(x.s,y.s)&&cobEnd(x.d,y.d)&&(!x.est||y.est)&&(!x.ic||(y.ic&&y.ic.every(t=>x.ic.includes(t))))&&cobPor(x.sp,y.sp)&&cobPor(x.dp,y.dp);
+const mortas=R=>R.flatMap((r,j)=>{const x=R.slice(0,j).find(q=>cobre(q,r));return x?[[r.n,x.n]]:[]});
+
+/* ---------- desafio: política P0 a P5 do Exemplo 12.5.3 ---------- */
+const K=(pr,s,d,o={})=>({pr,s:ip(s),d:ip(d),sp:50000,dp:0,ack:false,ic:null,...o});
+const DES=[["P0: pedido de DHCP",K("udp","0.0.0.0","255.255.255.255",{sp:68,dp:67}),1],["P1: HTTP de um PC ao SRV-WEB",K("tcp","10.1.1.20","10.3.3.10",{dp:80}),1],["P1: HTTPS de um PC ao SRV-WEB",K("tcp","10.1.1.77","10.3.3.10",{dp:443}),1],["P1: SSH de um PC ao SRV-WEB",K("tcp","10.1.1.20","10.3.3.10",{dp:22}),0],["P2: SSH do PC-ADM ao SRV-GER",K("tcp","10.1.1.10","10.3.3.20",{dp:22}),1],["P2: HTTPS do PC-ADM ao SRV-GER",K("tcp","10.1.1.10","10.3.3.20",{dp:443}),1],["P2: HTTPS de outro PC ao SRV-GER",K("tcp","10.1.1.20","10.3.3.20",{dp:443}),0],["P3: ping de um PC à LAN-B",K("icmp","10.1.1.20","10.3.3.20",{ic:"echo"}),1],["P4: outro tráfego para a LAN-B",K("udp","10.1.1.20","10.3.3.30",{dp:161}),0],["P5: HTTPS de um PC à Internet",K("tcp","10.1.1.20","198.51.100.1",{dp:443}),1],["Origem falsa, fora da LAN-A",K("tcp","172.16.5.5","198.51.100.1",{dp:443}),0]];
+const A1=`ip access-list extended LAN-A-ENTRADA
+ permit udp any eq bootpc any eq bootps
+ permit tcp 10.1.1.0 0.0.0.255 host 10.3.3.10 eq www
+ permit tcp 10.1.1.0 0.0.0.255 host 10.3.3.10 eq 443
+ permit tcp host 10.1.1.10 host 10.3.3.20 eq 22
+ permit tcp host 10.1.1.10 host 10.3.3.20 eq 443
+ permit icmp 10.1.1.0 0.0.0.255 10.3.3.0 0.0.0.255 echo
+ deny ip 10.1.1.0 0.0.0.255 10.3.3.0 0.0.0.255 log
+ permit ip 10.1.1.0 0.0.0.255 any`,A2=`ip access-list extended ORDEM-ERRADA
+ permit ip 10.1.1.0 0.0.0.255 any
+ deny tcp 10.1.1.0 0.0.0.255 host 10.3.3.20 eq 443`,A3=`access-list 10 deny host 10.1.1.20`;
+
+/* ---------- faixa ---------- */
+function faixa(a,b){const L=[];while(a<=b){let t=1;while(a%(t*2)===0&&a+t*2-1<=b&&t<4294967296)t*=2;L.push([a,t]);a+=t}return L}
+
+/* ---------- borda ---------- */
+const BORDA=["permit tcp any host 203.0.113.2 eq 8080","permit tcp any any established","permit icmp any any echo-reply","permit icmp any any packet-too-big","permit icmp any any time-exceeded","permit icmp any any unreachable"],FIXA="permit udp host 192.0.2.10 eq domain any",FIM="deny ip any any log";
+const X=(pr,s,o)=>K(pr,s,"203.0.113.2",o);
+const CB=[["Resposta de um site que eu abri",X("tcp","198.51.100.80",{sp:443,dp:51000,ack:true}),"Traz ACK, e established deixa passar."],["Resposta do ping que eu fiz",X("icmp","192.0.2.10",{ic:"echo-reply"}),"É echo-reply."],["Resposta do meu servidor DNS",X("udp","192.0.2.10",{sp:53,dp:52000}),""],["Visita ao site publicado, porta 8080",X("tcp","198.51.100.9",{sp:40000,dp:8080}),"É a publicação permitida."],["Estranho abre SSH para dentro",X("tcp","198.51.100.9",{sp:40000,dp:22}),"É um SYN, sem ACK."],["Estranho forja um ACK para a porta 22",X("tcp","198.51.100.9",{sp:40000,dp:22,ack:true}),"A lista acredita no sinal. O destino recusa, mas a sondagem entrou."],["Estranho finge ser o DNS e mira a porta 161",X("udp","192.0.2.10",{sp:53,dp:161}),""],["Aviso de pacote grande demais",X("icmp","198.51.100.1",{ic:"packet-too-big"}),"Sem ele, conexões travam."]];
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");
+ const quadro=()=>{const P=$("kP").value,tu=P==="tcp"||P==="udp";$("kS").disabled=$("kD").disabled=!tu;$("kA").disabled=P!=="tcp";$("kI").disabled=P!=="icmp"};
+ const R1=()=>{quadro();const o=$("lOut"),{R,er:E}=leAcl($("lT").value),s=ip($("kO").value),d=ip($("kE").value),P=$("kP").value,tu=P==="tcp"||P==="udp",sp=porta($("kS").value.trim()),dp=porta($("kD").value.trim()),M=E.map(e=>`Linha ${e[0]} do texto: ${esc(e[1])}.`);if(s===null||d===null)M.push("Pacote: informe origem e destino em IPv4.");if(tu&&(sp===null||dp===null))M.push("Pacote: portas de 0 a 65535.");if(!R.length&&!E.length)M.push("Escreva ao menos uma linha.");if(M.length){o.innerHTML=er(M);return}
+  const k={pr:P,s,d,sp,dp,ack:P==="tcp"&&$("kA").value==="1",ic:P==="icmp"?$("kI").value:null},h=decide(R,k),W=mortas(R);o.innerHTML=`<div class="tw"><table>${R.map(r=>`<tr><td>${r.n}</td><td class="mono">${h===r?`<b>${esc(r.tx)}</b>`:esc(r.tx)}</td><td>${h===r?`<span class="${r.ac==="permit"?"ok":"ruim"}">decidiu</span>`:!h||r.n<h.n?"não casa":"não lida"}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">${h?`<span class="${h.ac==="permit"?"ok":"ruim"}">${h.ac==="permit"?"Passa":"Barrado"}</span> pela linha ${h.n}.`:`<span class="ruim">Barrado</span> pelo deny implícito: nenhuma linha casou.`}</p>${W.map(w=>`<p style="margin:6px 0 0"><span class="med">Linha ${w[0]} morta:</span> a linha ${w[1]} já decide tudo o que ela pegaria.</p>`).join("")}${R.some(r=>r.ac==="permit")?"":`<p style="margin:6px 0 0"><span class="med">Só há deny:</span> esta lista barra tudo.</p>`}`};
+ $("lT").oninput=R1;["kO","kE","kS","kD"].forEach(i=>$(i).oninput=R1);["kP","kA","kI"].forEach(i=>$(i).onchange=R1);
+ const põe=(t,p)=>{$("lT").value=t;["kP","kO","kS","kE","kD","kA","kI"].forEach((i,n)=>$(i).value=p[n]);R1()};const PL=[[A1,["tcp","10.1.1.20","50000","10.3.3.20","443","0","echo"]],[A2,["tcp","10.1.1.20","50000","10.3.3.20","443","0","echo"]],[A3,["icmp","10.1.1.30","0","10.3.3.20","0","0","echo"]]];document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("dOut").innerHTML="";põe(...PL[+b.dataset.l])});document.querySelector("[data-l]").click();
+ $("dBt").onclick=()=>{const{R,er:E}=leAcl($("lT").value),o=$("dOut");if(E.length||!R.length){o.innerHTML=er([E.length?"Corrija os erros da lista primeiro.":"Escreva ao menos uma linha."]);return}const L=DES.map(x=>{const h=decide(R,x[1]),p=h&&h.ac==="permit"?1:0;return[x[0],x[2],p,p===x[2]]}),c=L.filter(x=>x[3]).length;o.innerHTML=`<p style="margin:0"><span class="${c===L.length?"ok":"med"}">${c} de ${L.length} testes certos.</span></p><ul class="lis">${L.map(x=>`<li><span class="${x[3]?"ok":"ruim"}">${x[3]?"certo":"errado"}</span> ${x[0]}: ${x[2]?"passa":"barrado"}${x[3]?"":`, e devia ${x[1]?"passar":"ser barrado"}`}.</li>`).join("")}</ul>`};
+ const R2=()=>{const a=ip($("bA").value),w=ip($("bW").value),q=ip($("bQ").value),o=$("bOut");if([a,w,q].includes(null)){o.innerHTML=er(["Informe três valores no formato de IPv4."]);return}const ok=casaIp(q,{a,w}),B=v=>[24,16,8,0].map(k=>(v>>>k&255).toString(2).padStart(8,"0")).join("."),m=(((q^a)&~w)>>>0).toString(2).padStart(32,"0"),cont=((w+1)&w)>>>0===0||w===4294967295,n=w.toString(2).split("1").length-1;let j=0;const mar=[...B(q)].map(c=>c==="."?".":m[j++]==="1"?`<span class="ruim">${c}</span>`:c).join("");
+  o.innerHTML=`<p class="mono" style="margin:0">linha&nbsp;&nbsp; ${B(a)}<br>curinga ${B(w)}<br>pacote&nbsp; ${mar}</p><p style="margin:6px 0 0"><span class="${ok?"ok":"ruim"}">${ok?"Casa.":"Não casa."}</span> ${ok?"Todos os bits sob 0 na curinga são iguais.":"Os bits em vermelho deviam ser iguais."} A linha pega ${(2**n).toLocaleString("pt-BR")} endereço(s)${cont?`, de ${txt((a&~w)>>>0)} a ${txt((a|w)>>>0)}`:", que não formam uma faixa única"}.</p>`};
+ ["bA","bW","bQ"].forEach(i=>$(i).oninput=R2);const PB=[["10.20.32.0","0.0.15.255","10.20.47.9"],["10.20.32.0","0.0.15.255","10.20.48.1"],["10.0.12.0","0.0.1.3","10.0.13.2"],["10.1.1.0","255.255.255.0","10.1.1.20"]];document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const p=PB[+b.dataset.b];["bA","bW","bQ"].forEach((i,k)=>$(i).value=p[k]);R2()});document.querySelector("[data-b]").click();
+ const R3=()=>{const a=ip($("fA").value),b=ip($("fB").value),o=$("fOut");if(a===null||b===null||b<a){o.innerHTML=er([a===null||b===null?"Informe dois endereços IPv4.":"O último deve ser maior ou igual ao primeiro."]);return}const L=faixa(a,b);o.innerHTML=`<p style="margin:0"><b>${L.length}</b> linha(s), sem pegar nenhum endereço a mais:</p><p class="mono" style="margin:6px 0 0">${L.map(([x,t])=>t===4294967296?"any":t===1?`host ${txt(x)}`:`${txt(x)} ${txt(t-1)}`).join("<br>")}</p>`};
+ ["fA","fB"].forEach(i=>$(i).oninput=R3);const PF=[["10.10.0.0","10.10.7.255"],["10.1.1.10","10.1.1.20"],["192.168.1.1","192.168.1.254"]];document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const p=PF[+b.dataset.f];$("fA").value=p[0];$("fB").value=p[1];R3()});document.querySelector("[data-f]").click();
+ const LUG={r1i:["10.1.1."],r1o:[],r3o:["B"],r3i:[]};
+ const R4=()=>{const p=$("oT").value==="p",g=$("oL").value,R=leAcl(p?"access-list 10 deny host 10.1.1.20\naccess-list 10 permit any":"ip access-list extended X\ndeny ip host 10.1.1.20 10.3.3.0 0.0.0.255\npermit ip any any").R,B=K("tcp","10.1.1.20","10.3.3.20",{dp:443}),I=K("tcp","10.1.1.20","198.51.100.1",{dp:443});const pass=(k,lan)=>{const ve=g==="r1i"||(g==="r3o"&&lan);if(!ve)return true;const h=decide(R,k);return!!h&&h.ac==="permit"};const b=pass(B,1),i=pass(I,0);$("oOut").innerHTML=`<p style="margin:0">PC-A2 → LAN-B: <span class="${b?"ruim":"ok"}">${b?"passa":"barrado"}</span>. PC-A2 → Internet: <span class="${i?"ok":"ruim"}">${i?"passa":"barrado"}</span>.</p><p style="margin:6px 0 0">${!b&&i?p?"<b>Pedido atendido.</b> A lista padrão fica perto do destino.":g==="r1i"?"<b>Pedido atendido,</b> e o pacote é barrado logo na origem.":"<b>Pedido atendido,</b> mas o pacote atravessou a rede à toa.":!b?"<b>Barrou demais.</b> A lista padrão só olha a origem, e tudo do PC passa por aqui.":"<b>Não fez nada.</b> O tráfego do PC para a LAN-B não passa por essa interface nesse sentido."}</p>`};$("oT").onchange=$("oL").onchange=R4;R4();
+ const R5=()=>{const c=CB[+$("eC").value],fx=$("eF").checked,R=leAcl([...BORDA,...(fx?[FIXA]:[]),FIM].join("\n")).R,h=decide(R,c[1]),p=h.ac==="permit",u=c[1].pr==="udp";$("eOut").innerHTML=`<p style="margin:0"><span class="${p?"ok":"ruim"}">${p?"Passa":"Barrado"}</span> por: <span class="mono">${esc(h.tx)}</span></p><p style="margin:6px 0 0">${u?p?+$("eC").value===6?"A liberação do DNS abriu esta porta: a lista não sabe se houve pergunta.":"Agora o DNS funciona, mas a lista confia em quem disser que é ele.":+$("eC").value===6?"Sem a liberação, o disfarce não adianta.":"O UDP não tem established: a resposta honesta também é barrada.":c[2]}</p>`};$("eC").onchange=$("eF").onchange=R5;$("eC").value="2";R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.5 — Listas de controle de acesso IPv4",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCNA 4.6 · CCST 6.1",
+deck:window.DECK,
+mapa:{centro:["ACL","IPv4"],ramos:[["Ler",["de cima para baixo","a primeira decide","deny implícito"]],["Escrever",["curinga","host e any","portas"]],["Tipo",["padrão: origem","estendida: tudo","nomeada"]],["Aplicar",["in ou out","padrão no destino","estendida na origem"]],["Cuidar",["DHCP","ICMP","sua sessão SSH"]],["Provar",["contadores","log","os dois lados"]]]},
+anim:{html:`<div class="card"><h2>A lista ao vivo</h2>
+<textarea id="lT" class="cola" spellcheck="false" aria-label="Linhas da ACL"></textarea>
+<h3>O pacote</h3><div class="form"><label for="kP">Protocolo</label>${op("kP",["tcp","udp","icmp"].map(x=>[x,x]))}${ci("kO","Origem")}${ci("kS","Porta de origem")}${ci("kE","Destino")}${ci("kD","Porta de destino")}<label for="kA">Sinal do TCP</label>${op("kA",[["0","SYN: abrindo"],["1","ACK: respondendo"]])}<label for="kI">Tipo de ICMP</label>${op("kI",["echo","echo-reply","unreachable","packet-too-big","time-exceeded"].map(x=>[x,x]))}</div>
+${bt("l",["Política da LAN-A","Ordem errada","Só um deny"])}<div class="reco" id="lOut" aria-live="polite"></div>
+<div class="ops"><button class="btn" id="dBt">Conferir com a política P0 a P5</button></div><div id="dOut" class="reco" aria-live="polite"></div></div>
+<div class="card"><h2>Esta linha casa?</h2>
+<div class="form">${ci("bA","Endereço da linha")}${ci("bW","Máscara curinga")}${ci("bQ","Endereço do pacote")}</div>
+${bt("b",["Dentro da /20","Fora da /20","Curinga com buraco","Máscara no lugar da curinga"])}<div class="reco" id="bOut" aria-live="polite"></div></div>
+<div class="card"><h2>Da faixa às linhas</h2>
+<div class="form">${ci("fA","Primeiro endereço")}${ci("fB","Último endereço")}</div>
+${bt("f",["Alinhada","Torta","Sem as pontas"])}<div class="reco" id="fOut" aria-live="polite"></div></div>
+<div class="card"><h2>Onde colocar?</h2><p>Pedido: o PC-A2 (10.1.1.20) não pode acessar a LAN-B, mas continua com a Internet.</p>
+<div class="form"><label for="oT">Tipo</label>${op("oT",[["p","padrão: nega a origem"],["e","estendida: nega para a LAN-B"]])}<label for="oL">Lugar</label>${op("oL",[["r1i","R1, porta da LAN-A, in"],["r1o","R1, porta da LAN-A, out"],["r3o","R3, porta da LAN-B, out"],["r3i","R3, porta da LAN-B, in"]])}</div><div class="reco" id="oOut" aria-live="polite"></div></div>
+<div class="card"><h2>A fronteira sem memória</h2>
+<div class="form"><label for="eC">Chega de fora</label>${op("eC",CB.map((x,i)=>[i,x[0]]))}</div><label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="eF"> Liberar respostas do DNS (origem 192.0.2.10, porta 53)</label><div class="reco" id="eOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Numeração</h2><table><tr><td>Padrão</td><td>1–99 e 1300–1999</td></tr><tr><td>Estendida</td><td>100–199 e 2000–2699</td></tr></table></div>
+<div class="card"><h2>Operadores de porta</h2><table><tr><td>eq</td><td>igual</td></tr><tr><td>neq</td><td>diferente</td></tr><tr><td>lt, gt</td><td>menor, maior</td></tr><tr><td>range</td><td>da primeira à última</td></tr></table></div>
+<div class="card"><h2>Nomes de portas no IOS</h2><table><tr><td>www</td><td>80</td></tr><tr><td>domain</td><td>53</td></tr><tr><td>bootps, bootpc</td><td>67, 68</td></tr><tr><td>tftp</td><td>69</td></tr><tr><td>ntp</td><td>123</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td>ip access-group</td><td>aplica na interface</td></tr><tr><td>access-class</td><td>aplica nas vty</td></tr><tr><td>show access-lists</td><td>linhas e contadores</td></tr><tr><td>show ip interface</td><td>qual lista, em que sentido</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados com ACL",intro:"Escolha a melhor decisão.",fim:"Ache a linha que decidiu antes de mexer.",casos:[
+{p:"📶 Depois da ACL, PCs ligados continuam bem, mas os novos não ganham IP.",o:["Permitir o DHCP no topo","Trocar o servidor DHCP"],c:0,e:"O pedido sai de 0.0.0.0, fora da rede permitida."},
+{p:"🚫 Você criou só \"deny host 10.1.1.20\", e todos pararam.",o:["Acrescentar um permit depois","Apagar o deny implícito"],c:0,e:"O deny implícito não se apaga; ele se antecipa."},
+{p:"🔎 O deny da porta 443 está com contador zero, e o tráfego passa.",o:["Procurar um permit mais amplo acima","Repetir o deny no fim"],c:0,e:"Uma linha anterior já decidiu."},
+{p:"🌍 A ACL de borda parou o DNS, mas não a web.",o:["Usar firewall com estado","Pôr established no UDP"],c:0,e:"O UDP não tem esse sinal."},
+{p:"🛰️ Você vai aplicar uma ACL num roteador distante.",o:["Agendar reload in 10 antes","Aplicar e torcer"],c:0,e:"Se você se trancar, ele volta sozinho."},
+{p:"🧱 O auditor pede para bloquear todo o ICMP na borda.",o:["Manter os tipos essenciais e explicar","Bloquear tudo"],c:0,e:"Sem packet-too-big, conexões travam."},
+{p:"✏️ Falta uma linha entre a 30 e a 40.",o:["Escrever a linha com o número 35","Apagar a lista e refazer"],c:0,e:"Apagar deixaria a interface sem filtro por um tempo."},
+{p:"↔️ A lista que limita a LAN está como out na porta da LAN.",o:["Trocar para in","Inverter todas as linhas"],c:0,e:"O que a LAN envia entra no roteador."}]},
+quiz:[
+{p:"Se nenhuma linha casar, o pacote:",o:["É barrado","Passa","Volta à origem"],c:0,e:"É o deny implícito, que não aparece na configuração."},
+{p:"A curinga de uma /26 é:",o:["0.0.0.63","0.0.0.192","0.0.0.26"],c:0,e:"A máscara termina em 192; 255 − 192 = 63."},
+{p:"A ACL padrão examina:",o:["Só a origem","Só o destino","Origem e porta"],c:0,e:"Por isso, ela fica perto do destino."},
+{p:"A ACL estendida fica:",o:["Perto da origem","Perto do destino","Só na borda"],c:0,e:"Como é precisa, descarta cedo e poupa a rede."},
+{p:"host 10.1.1.10 equivale a:",o:["10.1.1.10 0.0.0.0","10.1.1.10 255.255.255.255","10.1.1.0 0.0.0.255"],c:0,e:"Todos os bits em zero: tudo precisa ser igual."},
+{p:"established verifica:",o:["ACK ou RST","A senha","A tabela de conexões"],c:0,e:"Quem forja esse sinal também passa. A ACL não guarda conexões."},
+{p:"Para aplicar numa interface:",o:["ip access-group","access-class","ip access-list"],c:0,e:"O access-class é das linhas vty; o ip access-list cria a lista."},
+{p:"O número 120 é de uma ACL:",o:["Estendida","Padrão","IPv6"],c:0,e:"Estendidas: 100 a 199 e 2000 a 2699."},
+{p:"Uma ACL de saída filtra o tráfego gerado pelo roteador?",o:["Não","Sim, sempre","Só o ICMP"],c:0,e:"Ela só vê o que atravessa o roteador."},
+{p:"Por interface, sentido e protocolo, cabe:",o:["Uma ACL","Duas ACLs","Quantas quiser"],c:0,e:"Aplicar a segunda substitui a primeira."}],
+flash:[["ACL","Lista lida de cima para baixo."],["ACE","Uma linha da lista."],["Deny implícito","Barra o que nenhuma linha pegou."],["Curinga","0 confere; 1 ignora."],["host","Curinga 0.0.0.0."],["any","Qualquer endereço."],["ACL padrão","Só olha a origem."],["ACL estendida","Origem, destino, protocolo e portas."],["in","O que entra no roteador."],["out","O que sai dele."],["established","TCP com ACK ou RST."],["log","Registra o pacote que casou."],["remark","Comentário na lista."],["Linha morta","Nunca é alcançada."],["reload in 10","Volta atrás se você se trancar."]],
+pratica:{aba:"Desafio e lab",html:`<div class="card"><h2>1. Desafio na página</h2>
+<p>Na aba Animação, apague a lista e escreva a sua, sem copiar, para esta política:</p>
+<ul class="lis"><li>P0: o DHCP funciona;</li><li>P1: a LAN-A (10.1.1.0/24) acessa o SRV-WEB (10.3.3.10) só nas portas 80 e 443;</li><li>P2: só o PC-ADM (10.1.1.10) acessa o SRV-GER (10.3.3.20), por SSH e HTTPS;</li><li>P3: a LAN-A faz ping para a LAN-B (10.3.3.0/24);</li><li>P4: o resto da LAN-A para a LAN-B é barrado;</li><li>P5: a LAN-A acessa os demais destinos.</li></ul>
+<p>Clique em "Conferir com a política". Só termina com 11 de 11, e sem linhas mortas.</p></div>
+<div class="card"><h2>2. No laboratório (Lab 12.2)</h2>
+<ol class="passos"><li>Aplique a sua lista na entrada da G0/0 do R1.</li><li>Zere os contadores. No Packet Tracer 9.0.1, é <code>clear access-list counters</code>, sem o <code>ip</code>.</li><li>Faça um teste por regra, um de cada vez, e anote qual contador subiu.</li><li>Insira a linha 35 e remova-a.</li><li>Ponha a ACL padrão no lugar errado e veja a Internet cair. Depois, recoloque a lista original.</li></ol>
+<p>O Packet Tracer 9.0.1 recusa a palavra <code>log</code>: use os contadores. O 9.2.0 aceita em linhas <code>ip</code> de ACL estendida nomeada.</p></div>
+<div class="card"><h2>3. No papel</h2>
+<p>a) Curinga de 172.16.64.0/19? b) Quantas linhas cobrem de 10.1.1.10 a 10.1.1.20, sem sobrar nenhum? c) Um SSH para 10.3.3.1, uma interface do R3, é barrado pela P4; para 10.0.13.2, outra interface do mesmo R3, passa. Por quê?</p>
+<details><summary>Gabarito</summary><p>a) 0.0.31.255. b) Quatro: 10.1.1.10 com 0.0.0.1, 10.1.1.12 com 0.0.0.3, 10.1.1.16 com 0.0.0.3 e host 10.1.1.20. c) A lista decide pelo endereço, e não pelo equipamento: 10.0.13.2 está fora da LAN-B. Proteja o acesso ao roteador com access-class.</p></details>
+<h3>Critério de aprovação</h3><p>Desafio completo, uma tabela com regra, teste e contador, e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

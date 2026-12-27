@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form select{width:100%;max-width:320px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.pt input,.pt select{width:100%;box-sizing:border-box;max-width:130px;font-size:13px}
+.pt td:first-child{white-space:nowrap}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const ip4=s=>{const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);return m&&m.slice(1).every(x=>+x<=255)?s.trim():null};
+
+/* ---------- 1. Por que não ficam vizinhos? ---------- */
+const CAMPOS=["A","H","D","M","U","K","P","R"],AUT={nenhuma:"nenhuma",md5a:"MD5, chave A",md5b:"MD5, chave B"};
+function viz(c){const[a,b]=c.s,R=[],N=[];let e3="FULL",e4="FULL";
+ if(c.l==="l2"){R.push('<span class="ruim">Sem comunicação no enlace:</span> o ping ao vizinho falha. Volte ao passo 1 (cabo, interface, endereço).');return{e3:"nenhum vizinho",e4:"nenhum vizinho",R,N}}
+ if(a.P||b.P){R.push(`<span class="ruim">Interface passiva no ${a.P&&b.P?"R3 e no R4":a.P?"R3":"R4"}:</span> ela não envia hellos, então nenhum vizinho se forma. Veja em <span class="mono">show ip protocols</span> ("Passive Interface(s)").`);
+  if((a.P&&!b.P)||(b.P&&!a.P))N.push('Medido no Lab 7.5 (PT): os vizinhos caíram no mesmo segundo com "Interface down or detached".');return{e3:"nenhum vizinho",e4:"nenhum vizinho",R,N}}
+ if(a.A!==b.A)R.push(`<b>Área</b> diferente (${a.A} × ${b.A}).`);
+ if(a.H!==b.H)R.push(`<b>Hello</b> diferente (${a.H} × ${b.H} s).`);
+ if(a.D!==b.D)R.push(`<b>Dead</b> diferente (${a.D} × ${b.D} s).`);
+ if(a.M!==b.M){if(c.t==="bc")R.push(`<b>Máscara</b> diferente (/${a.M} × /${b.M}) num enlace broadcast.`);else N.push(`Máscaras diferentes (/${a.M} × /${b.M}), mas o enlace é ponto a ponto: pela RFC 2328 (10.5), a máscara não é conferida nele. A vizinhança forma, mas a configuração continua errada; não medido no curso.`)}
+ if(a.K!==b.K)R.push(`<b>Autenticação</b> diferente (${AUT[a.K]} × ${AUT[b.K]}).`);
+ if(a.R===b.R)R.push(`<b>RID duplicado</b> (${a.R} nos dois): comum quando a configuração foi copiada.`);
+ const nM=R.length;if(nM){R.unshift('<span class="ruim">Os hellos são descartados:</span>');R.push('Compare com <span class="mono">show ip ospf interface</span> nas <b>duas</b> pontas (o RID aparece em <span class="mono">show ip protocols</span>); o <span class="mono">debug ip ospf hello</span> diz o motivo (no IOS; não existe no PT 9.0.1).');
+  if(a.H===10&&b.H===5){N.push(nM===1&&b.D===40?'Medido no Lab 7.5 (PT): R4 com "Hello 5, Dead 40"; a vizinhança caiu cerca de 30 s depois, com "Dead timer expired".':nM===2&&a.D===40&&b.D===20?'Medido no EVE-NG (outro enlace): "Mismatched hello parameters … Dead R 20 C 40, Hello R 5 C 10".':"")}
+  return{e3:"nenhum vizinho",e4:"nenhum vizinho",R,N:N.filter(Boolean)}}
+ if(c.l==="r4in"){R.push('<span class="ruim">Hello num sentido só:</span> o R3 recebe os hellos do R4, mas eles não listam o R3 (o R4 nunca ouviu o R3). O R3 mostra o R4 em INIT; o R4 não mostra ninguém. Procure a ACL que descarta o protocolo IP 89 na entrada do R4.');return{e3:"R4 em INIT",e4:"nenhum vizinho",R,N}}
+ if(a.U!==b.U){const m=a.U<b.U?3:4;e3=m===3?"EXSTART":"EXCHANGE";e4=m===4?"EXSTART":"EXCHANGE";
+  R.push(`<span class="ruim">MTU diferente (${a.U} × ${b.U}):</span> os hellos passam, mas o R${m} (MTU menor) rejeita os DBDs com MTU maior que o seu (RFC 2328, 10.6). Ele fica em EXSTART; o outro avança até EXCHANGE e para. Iguale o MTU no lado que estiver errado.`);
+  if(Math.min(a.U,b.U)===1400&&Math.max(a.U,b.U)===1500)N.push('Medido noutro enlace: no EVE-NG (IOL 15.5, <span class="mono">ip mtu 1400</span> + <span class="mono">clear ip ospf process</span>), o vizinho de MTU 1500 mostrou EXCHANGE/BDR e o debug repetia "has smaller interface MTU". No PT, só <span class="mono">mtu 1400</span> (e não <span class="mono">ip mtu</span>) causou o EXSTART.');
+  return{e3:"R4 em "+e3,e4:"R3 em "+e4,R,N}}
+ R.push('<span class="ok">Tudo coincide:</span> a vizinhança chega a FULL. Se a rota ainda não aparece, siga para o banco de dados e a tabela (passos 5 e 6).');
+ return{e3:"R4 em FULL",e4:"R3 em FULL",R,N}}
+
+/* ---------- 2. Leitor de logs e depuração ---------- */
+function leLinha(l){let m;
+ if(m=l.match(/%OSPF-5-ADJCHG:\s*Process\s+(\d+),\s*Nbr\s+(\S+)\s+on\s+(\S+)\s+from\s+(\S+)\s+to\s+(\S+),\s*(.+)$/i)){const[,p,n,i,de,pa,mo]=m;let x=`Processo ${p}: o vizinho de RID <span class="mono">${esc(n)}</span>, na ${esc(i)}, passou de ${esc(de)} para <b>${esc(pa)}</b>. `;
+  if(/Dead timer expired/i.test(mo))x+='<span class="ruim">Motivo: o dead expirou.</span> Os hellos pararam de chegar ou deixaram de ser aceitos (hello/dead, área, autenticação diferentes; filtro; enlace num sentido só). Compare <span class="mono">show ip ospf interface</span> nas duas pontas.';
+  else if(/Interface down or detached/i.test(mo))x+='<span class="ruim">Motivo: a interface caiu ou saiu do OSPF.</span> Confira <span class="mono">show ip interface brief</span> e se ela ficou passiva (<span class="mono">show ip protocols</span>). No Lab 7.5, foi um <span class="mono">passive-interface</span> na interface errada.';
+  else if(/Loading Done/i.test(mo))x+='<span class="ok">Sincronização concluída:</span> a vizinhança está completa.';
+  else x+=`Motivo registrado: <span class="mono">${esc(mo)}</span>. Consulte a documentação da plataforma.`;
+  if(/^EXSTART$/i.test(de)&&/^DOWN$/i.test(pa))x+=' Cair de EXSTART repetidamente é típico de MTU diferente (Lab 7.5, PT).';
+  return x}
+ if(m=l.match(/Mismatched hello parameters from\s+(\S+)/i))return`<span class="ruim">Hellos recusados</span> do vizinho <span class="mono">${esc(m[1])}</span>: hello ou dead diferentes. A linha seguinte do debug diz quais.`;
+ if(m=l.match(/Dead R\s+(\d+)\s+C\s+(\d+),\s*Hello R\s+(\d+)\s+C\s+(\d+)/i)){const D=[];if(m[1]!==m[2])D.push(`dead ${m[1]} recebido × ${m[2]} configurado`);if(m[3]!==m[4])D.push(`hello ${m[3]} recebido × ${m[4]} configurado`);
+  return`R = recebido do vizinho; C = configurado aqui. ${D.length?'<span class="ruim">Diferem:</span> '+D.join("; ")+". Iguale no lado que fugiu do padrão.":'<span class="med">Os valores coincidem:</span> o motivo da recusa está em outro parâmetro.'}`}
+ if(m=l.match(/Nbr\s+(\S+)\s+has smaller interface MTU/i))return`<span class="ruim">MTU diferente:</span> o vizinho <span class="mono">${esc(m[1])}</span> tem MTU menor. Este roteador fica em EXCHANGE, e ele, em EXSTART. Medido no EVE-NG (Lab 7.5).`;
+ if(m=l.match(/Rcv DBD from\s+(\S+).*?mtu\s+(\d+)\s+state\s+(\w+)/i))return`DBD recebido de <span class="mono">${esc(m[1])}</span> anunciando MTU <b>${m[2]}</b>, com a vizinhança em ${esc(m[3])}. Compare com o MTU desta interface (<span class="mono">show ip interface</span>).`;
+ if(m=l.match(/%HSRP-\d-STATECHANGE:\s*(\S+)\s+Grp\s+(\d+)\s+state\s+(\w+)\s*->\s*(\w+)/i))return`HSRP, grupo ${m[2]} na ${esc(m[1])}: ${esc(m[3])} → <b>${esc(m[4])}</b>. ${/active/i.test(m[4])?"Este roteador assumiu o gateway. Confira o outro: se ele também está Active, os hellos não se encontram.":"Este roteador deixou de ser o ativo. Procure a causa: rastreamento, prioridade, preempção ou falha."}`;
+ if(m=l.match(/%VRRP-\d-STATECHANGE:\s*(\S+)\s+Grp\s+(\d+)\s+state\s+(\w+)\s*->\s*(\w+)/i))return`VRRP, grupo ${m[2]} na ${esc(m[1])}: ${esc(m[3])} → <b>${esc(m[4])}</b>. ${/master/i.test(m[4])?"Este roteador assumiu o gateway. Se o outro também está Master, os anúncios não se encontram.":"Este roteador deixou de ser o master."}`;
+ if(m=l.match(/%IP-4-DUPADDR:\s*Duplicate address\s+(\S+)/i))return`<span class="ruim">IP duplicado:</span> ${esc(m[1])} está em dois equipamentos. No Lab 7.4, apareceu com HSRP num roteador e VRRP no outro para o mesmo IP virtual (aula 7.7).`;
+ if(m=l.match(/Passive Interface\(s\):\s*(.*)$/i))return`Interfaces passivas: ${m[1].trim()?`<span class="mono">${esc(m[1].trim())}</span>`:"as das linhas seguintes"}. Nenhum vizinho se forma por elas. Se for o enlace entre roteadores, está errado.`;
+ if(/% Subnet not in table/i.test(l))return'<span class="ruim">A rede não está na tabela deste roteador.</span> Confira os vizinhos e o banco de dados (<span class="mono">show ip ospf database</span>) e quem deveria anunciá-la.';
+ if(m=l.match(/MTU is\s+(\d+)\s+bytes/i))return`MTU da interface: <b>${m[1]}</b> bytes. Compare com o do vizinho; se diferirem, a vizinhança trava em EXSTART/EXCHANGE.`;
+ if(/OSPF adjacency events debugging is on/i.test(l))return'Depuração ligada. Desligue com <span class="mono">undebug all</span>. No PT 9.0.1, ela não mostrou mensagens.';
+ if(/^%\s*Invalid input/i.test(l))return'O comando não existe nesta plataforma. No PT 9.0.1, <span class="mono">debug ip ospf hello</span> dá esse erro.';
+ return null}
+function leitor(t){const L=t.split(/\n/).map(x=>x.trim()).filter(Boolean);if(!L.length)return null;
+ return L.map(l=>{const r=leLinha(l);return`<li><span class="mono">${esc(l.length>110?l.slice(0,110)+"…":l)}</span><br>${r||'<span class="med">Linha não reconhecida.</span> Para saídas de <span class="mono">show ip ospf neighbor</span> e <span class="mono">interface</span>, use o leitor da aula 7.4.'}</li>`}).join("")}
+
+/* ---------- 3. Os chamados do Lab 7.5 ---------- */
+const CH={
+A:{s:'"A LAN-D sumiu para todo mundo."',cmd:[
+ ["R3: show ip ospf neighbor","Só aparece <span class=\"mono\">2.2.2.2 FULL/BDR</span>. O R4 sumiu. (O R1 também, por causa da falha do chamado C, aplicada ao mesmo tempo.)"],
+ ["R3: ping 10.0.34.2","4 de 5. O primeiro se perde no ARP. O enlace e o IP estão bons."],
+ ["R3: show ip ospf interface (para o R4)","<span class=\"mono\">Hello 10, Dead 40</span>"],
+ ["R4: show ip ospf interface g0/0","<span class=\"mono\">Hello 5, Dead 40</span>. No IOS, o dead iria a 20 sozinho."],
+ ["R4: log","<span class=\"mono\">Nbr 3.3.3.3 … FULL to DOWN, Neighbor Down: Dead timer expired</span>, cerca de 30 s depois da mudança."],
+ ["R3: debug ip ospf adj","<span class=\"mono\">OSPF adjacency events debugging is on</span>, e nenhuma mensagem em 15 s. No PT, o debug não ajuda."]],
+ op:["Hello diferente no R4","MTU diferente","Interface passiva","Problema no cabo"],c:0,
+ fix:"No R4, <span class=\"mono\">no ip ospf hello-interval</span>. Medido: <span class=\"mono\">LOADING to FULL</span> cerca de 15 s depois, e o R3 voltou a ter <span class=\"mono\">O 10.4.4.0 [110/1100]</span>."},
+B:{s:'"O R2 aparece travado nos vizinhos, e a saída para a Internet parou."',cmd:[
+ ["R2: show ip ospf neighbor","O vizinho aparece em <span class=\"mono\">EXSTART/DR</span>."],
+ ["R3: log","Alterna <span class=\"mono\">EXSTART to DOWN</span> e <span class=\"mono\">DOWN to DOWN</span> a cada 5 s."],
+ ["R2: show ip interface g0/0","<span class=\"mono\">MTU is 1400 bytes</span>"],
+ ["R3: show ip route 0.0.0.0","Depois de cerca de 1 min, ainda <span class=\"mono\">O*E2 0.0.0.0/0 [110/1] via 10.0.123.2</span>; o ping a 198.51.100.1 deu 4 de 5. No PT, a Internet não parou: só a vizinhança travou."]],
+ op:["MTU diferente no R2","Hello diferente","RID duplicado","Área diferente"],c:0,
+ fix:"No R2, <span class=\"mono\">no mtu</span> (e <span class=\"mono\">no ip mtu</span>, se houver). Medido: <span class=\"mono\">LOADING to FULL</span> no mesmo segundo."},
+C:{s:'"A LAN-A não alcança nada fora dela."',cmd:[
+ ["R1: show ip ospf neighbor","Vazio."],
+ ["R1: show ip route ospf","Vazio."],
+ ["R1: log","Os dois vizinhos caíram no mesmo segundo: <span class=\"mono\">Interface down or detached</span>."],
+ ["R1: show ip protocols","<span class=\"mono\">Passive Interface(s): GigabitEthernet0/0</span>. A G0/1 não aparece mais."],
+ ["R2: show ip route 10.1.1.0","<span class=\"mono\">% Subnet not in table</span>"]],
+ op:["Interface passiva errada no R1","Área diferente no R1","MTU diferente","ACL no R2"],c:0,
+ fix:"No R1, <span class=\"mono\">no passive-interface g0/0</span> e <span class=\"mono\">passive-interface g0/1</span>. Medido: R2 e R3 em FULL em cerca de 10 s, e a tabela do R1 igual à linha de base."}};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const V=()=>{const o=$("nOut"),E=[],s=[3,4].map(n=>{const g=k=>$("n"+k+n).value;
+   const x={A:int(g("A"),0,4294967295),H:int(g("H"),1,65535),D:int(g("D"),1,65535),M:int(g("M"),8,31),U:int(g("U"),68,9216),K:g("K"),P:$("nP"+n).checked,R:ip4(g("R"))};
+   if(x.A===null)E.push(`R${n}: área de 0 a 4294967295.`);if(x.H===null)E.push(`R${n}: hello de 1 a 65535 s.`);if(x.D===null)E.push(`R${n}: dead de 1 a 65535 s.`);if(x.M===null)E.push(`R${n}: máscara de /8 a /31.`);if(x.U===null)E.push(`R${n}: MTU de 68 a 9216.`);
+   if(!x.R||x.R==="0.0.0.0")E.push(`R${n}: RID no formato de endereço IPv4, diferente de 0.0.0.0.`);
+   if(x.H!==null&&x.D!==null&&x.D<=x.H)E.push(`R${n}: o dead precisa ser maior que o hello (normalmente 4 ×).`);return x});
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=viz({s,t:$("nT").value,l:$("nL").value});
+  o.innerHTML=`<div class="tw"><table><tr><th>show ip ospf neighbor no R3</th><th>no R4</th></tr><tr><td><b>${r.e3}</b></td><td><b>${r.e4}</b></td></tr></table></div><p style="margin:8px 0 0">${r.R.join(" ")}</p>${r.N.length?`<p class="muted" style="margin:6px 0 0">${r.N.join("<br>")}</p>`:""}`};
+ document.querySelectorAll("#nTab input,#nTab select,#nT,#nL").forEach(i=>{i.oninput=V;i.onchange=V});
+ const ORD=[];[3,4].forEach(n=>CAMPOS.forEach(k=>ORD.push("n"+k+n)));
+ document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const v=b.dataset.n.split(",");ORD.forEach((id,k)=>{const e=$(id);if(e.type==="checkbox")e.checked=v[k]==="1";else e.value=v[k]});$("nT").value=v[16];$("nL").value=v[17];V()});
+ document.querySelector("[data-n]").click();
+ const LE=()=>{const t=$("lT").value,r=leitor(t);$("lOut").innerHTML=r?`<ul style="margin:0;padding-left:18px">${r}</ul>`:'<span class="med">Cole uma ou mais linhas de log ou de debug.</span>'};
+ $("lT").oninput=LE;
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lT").value=b.dataset.l.split("|").join("\n");LE()});
+ document.querySelector("[data-l]").click();
+ let usados=new Set();
+ const K=()=>{const c=CH[$("kC").value];usados=new Set();
+  $("kS").innerHTML=`<b>Chamado:</b> ${c.s}`;
+  $("kB").innerHTML=c.cmd.map((x,i)=>`<button class="btn sec" data-k="${i}">${esc(x[0])}</button>`).join("");
+  $("kR").innerHTML='<option value="">Escolha a causa…</option>'+c.op.map((x,i)=>`<option value="${i}">${x}</option>`).join("");
+  $("kOut").innerHTML='<span class="muted">Rode os comandos na ordem do roteiro. As saídas são as do Packet Tracer 9.0.1 no Lab 7.5 (04/12/2026).</span>';
+  document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const i=+b.dataset.k;usados.add(i);b.disabled=true;$("kOut").innerHTML+=`<p style="margin:6px 0 0"><span class="mono">${esc(c.cmd[i][0])}</span> → ${c.cmd[i][1]}</p>`})};
+ $("kC").onchange=K;
+ $("kOk").onclick=()=>{const c=CH[$("kC").value],v=$("kR").value;
+  if(v===""){$("kOut").innerHTML+='<p class="med" style="margin:6px 0 0">Escolha uma causa antes de conferir.</p>';return}
+  if(!usados.size){$("kOut").innerHTML+='<p class="med" style="margin:6px 0 0">Rode pelo menos um comando: causa sem evidência é palpite.</p>';return}
+  $("kOut").innerHTML+=+v===c.c?`<p style="margin:6px 0 0"><span class="ok">Certo</span>, com ${usados.size} de ${c.cmd.length} comandos. <b>Correção:</b> ${c.fix}</p>`:`<p style="margin:6px 0 0"><span class="ruim">Não é isso.</span> Volte às saídas: qual parâmetro aparece diferente?</p>`};
+ $("kRe").onclick=K;K()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.8 — Troubleshooting de OSPF e de FHRP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 2.4, 3.3 e 3.4 · Conteúdo da aula; medições do Lab 7.5 (Packet Tracer e EVE-NG) e do Lab 7.4",
+deck:window.DECK,
+mapa:{centro:["Troubleshooting","OSPF e FHRP"],ramos:[["Enlace",["ip interface brief","ping ao vizinho"]],["Interface",["no OSPF?","passiva?"]],["Vizinhança",["ausente","Init","ExStart / Exchange"]],["Parâmetros",["área, hello/dead","máscara, autenticação","RID, MTU"]],["Rotas",["banco de dados","AD menor","custos"]],["FHRP",["dois ativos","ativo errado","gateway dos hosts"]]]},
+anim:{html:`<div class="card"><h2>Por que não ficam vizinhos?</h2>
+<p class="muted" style="margin:0">Enlace R3–R4 do Lab 7.1. Mude uma ponta e veja o que cada roteador mostraria.</p>
+<div class="tw"><table class="pt" id="nTab"><tr><th></th><th>R3</th><th>R4</th></tr>
+<tr><td><label for="nA3">Área</label></td><td><input id="nA3" inputmode="numeric"></td><td><input id="nA4" inputmode="numeric" aria-label="Área do R4"></td></tr>
+<tr><td><label for="nH3">Hello (s)</label></td><td><input id="nH3" inputmode="numeric"></td><td><input id="nH4" inputmode="numeric" aria-label="Hello do R4"></td></tr>
+<tr><td><label for="nD3">Dead (s)</label></td><td><input id="nD3" inputmode="numeric"></td><td><input id="nD4" inputmode="numeric" aria-label="Dead do R4"></td></tr>
+<tr><td><label for="nM3">Máscara (/n)</label></td><td><input id="nM3" inputmode="numeric"></td><td><input id="nM4" inputmode="numeric" aria-label="Máscara do R4"></td></tr>
+<tr><td><label for="nU3">MTU</label></td><td><input id="nU3" inputmode="numeric"></td><td><input id="nU4" inputmode="numeric" aria-label="MTU do R4"></td></tr>
+<tr><td><label for="nK3">Autenticação</label></td><td><select id="nK3"><option value="nenhuma">nenhuma</option><option value="md5a">MD5, chave A</option><option value="md5b">MD5, chave B</option></select></td><td><select id="nK4" aria-label="Autenticação do R4"><option value="nenhuma">nenhuma</option><option value="md5a">MD5, chave A</option><option value="md5b">MD5, chave B</option></select></td></tr>
+<tr><td><label for="nP3">Passiva</label></td><td><input id="nP3" type="checkbox"></td><td><input id="nP4" type="checkbox" aria-label="R4 passiva"></td></tr>
+<tr><td><label for="nR3">RID</label></td><td><input id="nR3"></td><td><input id="nR4" aria-label="RID do R4"></td></tr></table></div>
+<div class="form"><label for="nT">Tipo do enlace</label><select id="nT"><option value="p2p">Ponto a ponto (como no Lab 7.1)</option><option value="bc">Broadcast</option></select>
+<label for="nL">Camadas de baixo</label><select id="nL"><option value="ok">Ping ao vizinho funciona</option><option value="r4in">ACL no R4 descarta o OSPF (IP 89) de entrada</option><option value="l2">Ping ao vizinho falha</option></select></div>
+<div class="ops"><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,10,40,30,1500,nenhuma,0,4.4.4.4,p2p,ok">Lab 7.1: tudo certo</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,5,40,30,1500,nenhuma,0,4.4.4.4,p2p,ok">Falha 1 no PT</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,5,20,30,1500,nenhuma,0,4.4.4.4,p2p,ok">Falha 1 no IOS</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,10,40,30,1400,nenhuma,0,4.4.4.4,p2p,ok">MTU 1400 no R4</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,1,3.3.3.3,0,10,40,30,1500,nenhuma,0,4.4.4.4,p2p,ok">R3 passiva</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,1,10,40,30,1500,nenhuma,0,4.4.4.4,p2p,ok">Área 1 no R4</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,10,40,24,1500,nenhuma,0,4.4.4.4,p2p,ok">Máscara /24, ponto a ponto</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,10,40,24,1500,nenhuma,0,4.4.4.4,bc,ok">Máscara /24, broadcast</button><button class="btn sec" data-n="0,10,40,30,1500,md5a,0,3.3.3.3,0,10,40,30,1500,nenhuma,0,4.4.4.4,p2p,ok">Autenticação num lado</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,10,40,30,1500,nenhuma,0,3.3.3.3,p2p,ok">RID copiado</button><button class="btn sec" data-n="0,10,40,30,1500,nenhuma,0,3.3.3.3,0,10,40,30,1500,nenhuma,0,4.4.4.4,p2p,r4in">ACL no R4</button></div>
+<div class="reco" id="nOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Regras da RFC 2328 (10.5 e 10.6) e do roteiro da aula. As linhas "medido" vêm do Lab 7.5 e de testes no EVE-NG.</p></div>
+<div class="card"><h2>Leitor de logs e depuração</h2>
+<div class="form"><label for="lT">Linhas</label><textarea id="lT" rows="5" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-l="%OSPF-5-ADJCHG: Process 1, Nbr 3.3.3.3 on GigabitEthernet0/0 from FULL to DOWN, Neighbor Down: Dead timer expired">Dead timer (Lab 7.5)</button><button class="btn sec" data-l="OSPF-1 HELLO Et0/2: Mismatched hello parameters from 10.0.13.2|Dead R 20 C 40, Hello R 5 C 10">Hello diferente (EVE-NG)</button><button class="btn sec" data-l="Nbr 203.0.113.2 has smaller interface MTU|MTU is 1400 bytes">MTU (EVE-NG e PT)</button><button class="btn sec" data-l="%OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/0 from FULL to DOWN, Neighbor Down: Interface down or detached|Passive Interface(s): GigabitEthernet0/0|% Subnet not in table">Passiva (Lab 7.5)</button><button class="btn sec" data-l="%OSPF-5-ADJCHG: Process 1, Nbr 3.3.3.3 on GigabitEthernet0/0 from LOADING to FULL, Loading Done">Volta ao FULL</button><button class="btn sec" data-l="%IP-4-DUPADDR: Duplicate address 10.10.10.1 on Ethernet0/0, sourced by 0000.5e00.010a">IP duplicado (Lab 7.4)</button></div>
+<div class="reco" id="lOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">As linhas de ADJCHG dos botões completam no formato do IOS o que a ficha do Lab 7.5 registrou; as de debug e o DUPADDR são as registradas.</p></div>
+<div class="card"><h2>Os chamados do Lab 7.5</h2>
+<div class="form"><label for="kC">Chamado</label><select id="kC"><option value="A">A: a LAN-D sumiu</option><option value="B">B: o R2 travado</option><option value="C">C: a LAN-A isolada</option></select></div>
+<p id="kS" style="margin:8px 0 0"></p>
+<div class="ops" id="kB"></div>
+<div class="form"><label for="kR">Causa</label><select id="kR"></select></div>
+<div class="ops"><button class="btn" id="kOk">Conferir</button><button class="btn sec" id="kRe">Recomeçar</button></div>
+<div class="reco" id="kOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Roteiro OSPF</h2><table><tr><td>1</td><td class="mono">show ip interface brief · ping</td></tr><tr><td>2</td><td class="mono">show ip ospf interface brief · show ip protocols</td></tr><tr><td>3</td><td class="mono">show ip ospf neighbor</td></tr><tr><td>4</td><td class="mono">show ip ospf interface &lt;if&gt; (duas pontas)</td></tr><tr><td>5</td><td class="mono">show ip ospf database</td></tr><tr><td>6</td><td class="mono">show ip route ospf</td></tr></table></div>
+<div class="card"><h2>Estado × causa</h2><table><tr><td>Ausente</td><td>passiva; parâmetros; ACL; RID duplicado</td></tr><tr><td>Init</td><td>hello num sentido só</td></tr><tr><td>ExStart/Exchange</td><td>MTU</td></tr><tr><td>2-Way</td><td>normal entre DROTHERs</td></tr><tr><td>FULL sem rota</td><td>rede não anunciada; AD menor</td></tr></table></div>
+<div class="card"><h2>Roteiro FHRP</h2><table><tr><td class="mono">show standby brief</td><td>nos dois</td></tr><tr><td>Dois ativos</td><td>grupo, versão, VLAN, filtro</td></tr><tr><td>Ativo errado</td><td>prioridade, preempção, rastreamento</td></tr><tr><td>Hosts sem gateway</td><td>gateway do DHCP, sub-rede</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de OSPF e FHRP",intro:"Escolha a causa mais provável.",fim:"De baixo para cima, nas duas pontas, uma falha de cada vez.",casos:[
+{p:"🧱 Vizinho preso em EXSTART.",o:["MTU diferente","Área diferente"],c:0,e:"Os DBDs são rejeitados."},
+{p:"👂 O R3 vê o R4 em INIT; o R4 não vê ninguém.",o:["Hello num sentido só","MTU diferente"],c:0,e:"Filtro ou enlace unidirecional."},
+{p:"🤝 Dois DROTHERs em 2-Way.",o:["Normal","Falha de autenticação"],c:0,e:"Só DR e BDR vão a FULL."},
+{p:"📋 Vizinho FULL, mas a rota é uma estática velha.",o:["AD menor vence","Custo OSPF alto"],c:0,e:"1 contra 110."},
+{p:"⏲️ Log: Dead timer expired, 30 s depois de uma mudança.",o:["Hello diferente","Cabo solto"],c:0,e:"Medido no Lab 7.5."},
+{p:"🔌 Log: Interface down or detached, e a interface está up.",o:["Ficou passiva","MTU"],c:0,e:"Medido no Lab 7.5."},
+{p:"🟰 Dois roteadores Active no HSRP.",o:["Hellos não se encontram","Prioridade igual"],c:0,e:"Grupo, versão ou VLAN."},
+{p:"🧪 debug ip ospf hello: Invalid input.",o:["Você está no Packet Tracer","Falta privilégio"],c:0,e:"Use o EVE-NG."}]},
+quiz:[
+{p:"Primeiro passo do roteiro:",o:["Enlace e ping ao vizinho","show ip ospf database","clear ip ospf process"],c:0,e:"Sem enlace, não há hello nem vizinho."},
+{p:"ExStart/Exchange indica:",o:["MTU diferente","Área diferente","Normal"],c:0,e:"Os hellos passam, mas o DBD com MTU maior é rejeitado."},
+{p:"Init indica:",o:["Hello num sentido só","MTU","DR ausente"],c:0,e:"Recebi o hello do vizinho, mas ele ainda não me lista."},
+{p:"Em ponto a ponto, a RFC 2328 manda ignorar:",o:["A máscara","O hello","A área"],c:0,e:"Está na seção 10.5. Área, hello e dead continuam sendo conferidos."},
+{p:"Em \"Dead R 20 C 40\", o R significa:",o:["Recebido","Roteador","Rede"],c:0,e:"C é o valor configurado no próprio roteador."},
+{p:"FULL, mas a rota é estática:",o:["AD menor vence","Erro do OSPF","Custo"],c:0,e:"AD 1 da estática contra 110 do OSPF."},
+{p:"Lado que fica em EXSTART:",o:["O de MTU menor","O de MTU maior","Os dois"],c:0,e:"Ele rejeita o DBD do vizinho, que anuncia um MTU maior."},
+{p:"Interface passiva:",o:["Não envia hellos","Envia sem anunciar","Só anuncia"],c:0,e:"Sem hellos, não há vizinhança por ela."},
+{p:"No PT 9.0.1, debug ip ospf hello:",o:["Não existe","Funciona","Precisa de senha"],c:0,e:"Para ver o motivo da recusa, use o EVE-NG."},
+{p:"clear ip ospf process em produção:",o:["Só em janela de manutenção","Sempre seguro","Não afeta vizinhos"],c:0,e:"Por isso, só em janela de manutenção."}],
+flash:[["Roteiro","De baixo para cima."],["Passiva","Sem hellos."],["Init","Hello num sentido só."],["ExStart","MTU diferente."],["2-Way","Normal entre DROTHERs."],["Dead timer expired","Hellos pararam."],["Interface down or detached","Caiu ou ficou passiva."],["R / C","Recebido / configurado."],["smaller interface MTU","Vizinho de MTU menor."],["RID duplicado","Vizinhança recusada."],["IP 89","Protocolo do OSPF."],["AD menor","Vence a rota."],["% Subnet not in table","Sem rota."],["Dois ativos","Hellos não se encontram."],["undebug all","Desliga a depuração."]],
+pratica:{aba:"Lab 7.5",html:`<div class="card"><h2>Lab 7.5 — Troubleshooting de OSPF</h2>
+<p class="aviso"><b>Situação:</b> aprovado com ajuste no Packet Tracer 9.0.1 (04/12/2026) e aprovado no EVE-NG (IOL 15.5(2)T, 09/12/2026, falhas 1 e 2). Ficha: <span class="mono">etapa3/fichas/lab-7.5.md</span>.</p>
+<ol><li>Abra uma <b>cópia</b> do arquivo do Lab 7.1, nunca o original.</li>
+<li>Um colega aplica as três falhas sem mostrar: hello 5 no R4; MTU 1400 no R2 (<span class="mono">mtu 1400</span> no PT; no EVE-NG também <span class="mono">ip mtu 1400</span>); <span class="mono">passive-interface g0/0</span> no R1.</li>
+<li>Resolva os chamados A, B e C, um de cada vez, e registre cada um.</li></ol>
+<div class="tw"><table><tr><th>Chamado</th><th>Causa</th><th>Correção</th><th>Verificação (PT)</th></tr>
+<tr><td>A</td><td>Hello 5 no R4 × 10 no R3</td><td class="mono">no ip ospf hello-interval</td><td>FULL em ~15 s; LAN-D de volta</td></tr>
+<tr><td>B</td><td>MTU 1400 no R2</td><td class="mono">no mtu</td><td>FULL no mesmo segundo</td></tr>
+<tr><td>C</td><td>Passiva na G0/0 em vez da G0/1</td><td>inverter as duas</td><td>FULL em ~10 s</td></tr></table></div>
+<h3>Packet Tracer × EVE-NG</h3><div class="tw"><table><tr><th></th><th>Packet Tracer 9.0.1</th><th>EVE-NG (IOL 15.5)</th></tr>
+<tr><td>Hello 5</td><td>dead fica 40</td><td>dead vai a 20</td></tr>
+<tr><td><span class="mono">ip mtu 1400</span></td><td>sem efeito (MTU 1500)</td><td>trava em EXCHANGE após o <span class="mono">clear</span></td></tr>
+<tr><td>Debug</td><td>adj mudo; hello não existe</td><td>mostra hello e MTU</td></tr>
+<tr><td>Rota padrão com o R2 travado</td><td>continuou</td><td>continuou por outro caminho (topologia diferente)</td></tr></table></div>
+<h3>Critério de aprovação</h3><p>Para cada chamado: sintoma, comandos, causa, correção e verificação, com <span class="mono">show ip ospf neighbor</span> conferido em todos os roteadores depois de cada correção.</p></div>`}
+});
+</script>
+</body>
+</html>

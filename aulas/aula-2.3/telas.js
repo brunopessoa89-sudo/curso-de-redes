@@ -1,0 +1,26 @@
+/* Slides da Aula 2.3. data-s = frase do roteiro em que o trecho aparece. */
+(function(){const fig=k=>`<div class="fig">${FIG[k]}</div>`,li=(s,t)=>`<li data-s="${s}">${t}</li>`,tr=(s,...c)=>`<tr${s===""?"":` data-s="${s}"`}>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`,th=(...c)=>`<tr>${c.map(x=>`<th>${x}</th>`).join("")}</tr>`;
+window.TELAS=[
+{t:"O quadro por dentro",g:1,html:`<p class="nota">O ping funciona, mas a cópia de arquivos trava. O que o tamanho do quadro tem a ver com isso?</p><p><b>Ao fim desta aula, você vai:</b></p><ul>${li(1,"dizer os campos do quadro e os tamanhos;")}${li(1,"reconhecer os tipos mais comuns;")}${li(2,"calcular quadros por segundo;")}${li(2,"ler nomes como 10GBASE-SR.")}</ul><p>Antes: aulas 1.2, 1.3 e 2.1. Exames: CCST 1.1; CCNA v2.0 1.1.</p>`},
+{t:"Os campos, na ordem de envio",html:`${fig("campos")}`},
+{t:"Uma comparação: o envelope",g:1,html:`<table>${th("No envelope","No quadro")}${tr(1,"Destinatário e remetente","MAC de destino e de origem")}${tr(1,"Tipo do conteúdo","Campo Tipo")}${tr(2,"A carta","O pacote, nos dados")}${tr(2,"O lacre","O FCS")}</table><p class="nota" data-s="3"><b>O limite:</b> o envelope vai de ponta a ponta. O quadro é trocado por outro a cada roteador.</p>`},
+{t:"O campo Tipo",g:1,html:`<table>${th("Valor","O que vai dentro")}${tr(1,"<code>0x0800</code>","IPv4")}${tr(1,"<code>0x0806</code>","ARP (aula 2.4)")}${tr(1,"<code>0x86DD</code>","IPv6")}${tr(2,"<code>0x8100</code>","Etiqueta de VLAN (Módulo 3)")}${tr(2,"<code>0x88CC</code>","LLDP (aula 2.7)")}</table><p class="nota" data-s="0"><b>0x</b> avisa que o número está em hexadecimal, com os símbolos de 0 a 9 e de A a F.</p>`},
+{t:"Tamanhos: mínimo e máximo",html:`${fig("tamanhos")}`},
+{t:"Quanto mede um ping?",g:1,html:`<table>${th("Parte","Tamanho")}${tr(1,"Dados do ping do Windows","32 B")}${tr(1,"Cabeçalhos ICMP e IPv4","8 B + 20 B")}${tr(2,"<b>Pacote</b>","<b>60 B</b>")}${tr(3,"Cabeçalho Ethernet e FCS","14 B + 4 B")}${tr(3,"<b>Quadro</b>","<b>78 B</b>")}</table><p class="nota" data-s="4">O Wireshark mostra 74 B: em geral, ele não vê o FCS.</p>`},
+{t:"Tipo ou comprimento?",html:`${fig("tipo")}`},
+{t:"O que mais ocupa o fio",html:`${fig("fio")}`},
+{t:"Quantos quadros por segundo?",g:1,html:`<table>${th("Enlace e quadro","A conta","Resultado")}${tr(1,"1 Gb/s, mínimo","10⁹ ÷ 672 bits","≈ 1,49 milhão")}${tr(2,"1 Gb/s, máximo","10⁹ ÷ 12.304 bits","≈ 81.274")}${tr(3,"24 portas de 1 Gb/s, mínimo","24 × 1,49 milhão","≈ 35,7 milhões")}</table><p class="nota" data-s="3">Compare o último número com a capacidade em <b>Mpps</b> (milhões de pacotes por segundo) da ficha técnica do switch.</p>`},
+{t:"Como ler o nome do padrão",html:`${fig("nome")}`},
+{t:"Outros nomes comuns",g:1,html:`<table>${th("Nome","Taxa","Meio")}${tr(1,"1000BASE-T","1 Gb/s","Par trançado")}${tr(1,"2.5GBASE-T e 5GBASE-T","2,5 e 5 Gb/s","Par trançado; comuns em pontos de acesso Wi-Fi")}${tr(2,"10GBASE-SR","10 Gb/s","Fibra multimodo, curto alcance")}${tr(2,"10GBASE-LR","10 Gb/s","Fibra monomodo, longo alcance")}</table>`},
+{t:"Jumbo frames: todos iguais ou nada",html:`${fig("jumbo")}`},
+{t:"Lendo um quadro no Wireshark",g:1,html:`<pre>Ethernet II, Src: 00:00:5e:00:53:0a, Dst: 00:00:5e:00:53:01
+    <b>Type: IPv4 (0x0800)</b>
+Internet Protocol Version 4, Src: 10.1.1.10, Dst: 10.2.2.20
+Internet Control Message Protocol</pre><ol>${li(1,"Abra a linha <b>Ethernet II</b> e leia destino e origem.")}${li(2,"Leia o <b>Type</b>: o que há dentro?")}${li(3,"Apareceu 0x8100? O tipo do conteúdo vem logo depois.")}</ol><p style="font-size:.8em">Valores ilustrativos, com endereços reservados para documentação.</p>`},
+{t:"Do sintoma à causa",g:1,html:`<table>${th("Sintoma","Causa provável")}${tr(1,"Ping pequeno passa, cópia grande trava","MTU diferente no caminho")}${tr(2,"<i>Giants</i> crescendo (quadros grandes demais)","Jumbo só numa das pontas")}${tr(2,"<i>Runts</i> crescendo (quadros pequenos demais)","Colisão ou duplex incompatível")}${tr(3,"Perda com muitos quadros pequenos","Switch com Mpps insuficiente")}</table>`},
+{t:"Dois erros comuns",g:1,html:`<table>${th("Frase","Por que está errada")}${tr(1,"\"O MTU é 1518.\"","O MTU é 1500: só os dados. 1518 é o quadro inteiro")}${tr(2,"\"Jumbo sempre melhora.\"","Um só equipamento sem suporte descarta os quadros grandes")}</table>`},
+{t:"Sua vez: três questões",pausa:1,html:`<ol><li>Um pacote de 30 B vai num quadro. Quanto mede o quadro?<p class="resp nota"><b>64 B.</b> Faltam 16 B para os 46 B mínimos; a placa completa.</p></li><li>O campo Tipo traz 0x0806. O que há dentro?<p class="resp nota"><b>ARP.</b></p></li><li>O que significa o LR em 10GBASE-LR?<p class="resp nota"><b><i>Long reach</i></b>, longo alcance, em fibra monomodo.</p></li></ol><button class="ver" type="button">Mostrar respostas</button>`},
+{t:"Resumo",g:1,html:`<ul>${li(1,"<b>Quadro:</b> destino, origem, tipo, dados e FCS.")}${li(2,"<b>64 a 1518 B.</b> O MTU, de 1500 B, é só a parte dos dados.")}${li(3,"<b>Tipo:</b> 0x0800 é IPv4; 0x0806 é ARP.")}${li(4,"<b>Próxima aula:</b> de onde vem o MAC de destino.")}</ul><p style="font-size:.78em"><b>Fontes:</b> IEEE 802.3, cláusulas 3 e 4; registro de EtherTypes da IEEE; RFC 894.</p>`}
+];
+window.DECK={titulo:"Curso de Redes · Aula 2.3",arquivo:"Aula-2.3-slides",telas:TELAS,roteiro:ROTEIRO.R,tempos:TEMPOS,audio:"audio/",pdf:"slides.pdf"};
+})();

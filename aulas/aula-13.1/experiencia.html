@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+.mar{display:block;margin-top:6px;font-size:14px}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=s=>/^\d{1,7}([.,]\d{1,3})?$/.test(String(s).trim())?+String(s).trim().replace(",","."):NaN;
+const int=s=>/^\d{1,7}$/.test(String(s).trim())?+s:NaN;
+
+/* ---------- 1. tempo: manual × automático (segundos) ---------- */
+const auto=(n,s,f,p)=>p*3600+Math.ceil(n/f)*s;
+function vira(m,s,f,p){for(let n=1;n<=20000;n++)if(n*m*60>auto(n,s,f,p))return n;return null}
+const dur=s=>s<60?`${Math.round(s)} s`:s<3600?`${(s/60).toLocaleString("pt-BR",{maximumFractionDigits:1})} min`:`${(s/3600).toLocaleString("pt-BR",{maximumFractionDigits:1})} h`;
+
+/* ---------- 2. troca ou acumula: medido no IOS 15.5(2)T ---------- */
+const CM={ntp:["ntp server","10.3.3.20","10.3.3.30",1],log:["logging host","10.3.3.20","10.3.3.30",1],rota:["ip route 172.16.0.0 255.255.0.0","10.1.1.2","10.1.1.3",1],desc:["description","LAN-A","LAN-A nova",0],ipa:["ip address","10.1.1.1 255.255.255.0","10.1.1.9 255.255.255.0",0],host:["hostname","R1","R1-NOVO",0]};
+function manda(S,k,v){return CM[k][3]?(S.includes(v)?S:[...S,v]):[v]}
+function deseja(S,k,v){const L=[];if(!S.includes(v))L.push(CM[k][0]+" "+v);if(CM[k][3])S.filter(x=>x!==v).forEach(x=>L.push("no "+CM[k][0]+" "+x));return[[v],L]}
+
+/* ---------- 3. deriva ---------- */
+function le(t){const R=new Map();let pai="";String(t).split(/\r?\n/).forEach(l=>{if(!l.trim()||/^\s*!/.test(l)||/^\s*end\s*$/i.test(l))return;const x=l.trim().replace(/\s+/g," ");if(/^\s/.test(l)&&pai){R.set(pai+"\n"+x,[pai,x])}else{pai=x;R.set("\n"+x,["",x])}});return R}
+const UM=["description","ip address","hostname","ip domain name","bandwidth","banner motd"],chv=x=>UM.find(u=>x===u||x.startsWith(u+" "))||(/^(no )?shutdown$/.test(x)?"shutdown":null);
+function deriva(a,b){const A=le(a),B=le(b),F=[],X=[];A.forEach((v,k)=>{if(!B.has(k))F.push(v)});B.forEach((v,k)=>{if(!A.has(k))X.push(v)});const C=new Map(),põe=(p,x)=>{if(!C.has(p))C.set(p,[]);C.get(p).push(x)};F.forEach(([p,x])=>{if(p===""&&[...A.values()].some(v=>v[0]===x)){if(!C.has(x))C.set(x,[]);return}põe(p,x)});X.forEach(([p,x])=>{if(p&&X.some(v=>v[0]===""&&v[1]===p))return;const c=chv(x);if(c&&F.some(v=>v[0]===p&&chv(v[1])===c))return;põe(p,x.startsWith("no ")?x.slice(3):"no "+x)});const L=[];(C.get("")||[]).forEach(x=>L.push(x));C.forEach((v,p)=>{if(p){L.push(p);v.forEach(x=>L.push(" "+x))}});return{F,X,L,acl:[...F,...X].some(v=>/access-list|^(\d+ )?(permit|deny) /.test(v[1]))}}
+
+/* ---------- 4. lotes ---------- */
+function lotes(n,p,b){const L=[];let r=n;if(p>0){const x=Math.min(p,r);L.push(["Piloto",x]);r-=x}let i=1;while(r>0){const x=Math.min(b,r);L.push(["Lote "+i++,x]);r-=x}return L}
+const atinge=(L,mau,conf)=>mau?(conf?L[0][1]:L.reduce((a,x)=>a+x[1],0)):0;
+
+/* ---------- 5. escolha ---------- */
+function escolhe(q){const R=[];if(q.ap)R.push(q.nuv&&!q.eq?["Em nuvem","Muitos pontos de acesso e ninguém no local: o painel do fabricante cuida dos dois."]:["Por controladora","Muitos pontos de acesso precisam de rádio, troca de antena e regras decididos em conjunto."]);if(!q.eq&&q.nuv&&!q.ap)R.push(["Em nuvem","Sem equipe no local, o equipamento chega, liga e busca a configuração."]);if(q.his)R.push(["Infraestrutura como código","Histórico e revisão pedem a rede escrita em arquivos com versões."]);else if(q.n>5&&(q.fab||!R.length))R.push(["Por automação",q.fab?"Com vários fabricantes, um programa seu fala com todos.":"São muitos para digitar um a um."]);if(!R.length)R.push(["Por equipamento",`Com ${q.n===1?"um equipamento":q.n+" equipamentos"}, montar ferramenta custa mais que digitar.`]);return R}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>"),nf=(x,c=0)=>x.toLocaleString("pt-BR",{maximumFractionDigits:c});
+ const CI=["cN","cM","cS","cF","cP","cE"],R1=()=>{const n=int($("cN").value),m=num($("cM").value),s=num($("cS").value),f=int($("cF").value),p=num($("cP").value),e=num($("cE").value),E=[],o=$("cOut");if(!(n>=1&&n<=20000))E.push("Equipamentos: de 1 a 20000.");if(!(m>0&&m<=600))E.push("À mão: até 600 minutos por equipamento, acima de zero.");if(!(s>0&&s<=3600))E.push("Programa: até 3600 segundos por equipamento, acima de zero.");if(!(f>=1&&f<=500))E.push("Ao mesmo tempo: de 1 a 500.");if(!(p>=0&&p<=1000))E.push("Preparação: de 0 a 1000 horas.");if(!(e>=0&&e<=100))E.push("Erro: de 0 a 100%.");if(E.length){o.innerHTML=er(E);return}const a=n*m*60,b=auto(n,s,f,p),v=vira(m,s,f,p);o.innerHTML=`<p style="margin:0"><b>À mão:</b> ${dur(a)}, com cerca de ${nf(n*e/100,1)} equipamento(s) errado(s).</p><p style="margin:6px 0 0"><b>Programa:</b> ${dur(b)}, sendo ${dur(b-p*3600)} de execução em ${nf(Math.ceil(n/f))} rodada(s).</p><p style="margin:6px 0 0">${b<a?`<span class="ok">Compensa:</span> poupa ${dur(a-b)}.`:`<span class="med">Ainda não compensa</span> nesta única vez.`} ${v?`O programa passa a ganhar com <b>${nf(v)}</b> equipamento(s).`:"Com estes números, ele não ganha até 20000."} Se a tarefa se repete, a preparação só é paga na primeira.</p>`};
+ CI.forEach(i=>$(i).oninput=R1);const PC=[[200,6,20,5,0,2],[200,6,20,5,4,2],[3,6,20,5,4,2],[200,6,20,1,4,2]];document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{PC[+b.dataset.c].forEach((x,i)=>$(CI[i]).value=x);R1()});document.querySelector("[data-c]").click();
+ let S=[],H=[];const pinta=()=>{const k=$("iK").value;$("iOut").innerHTML=`<p style="margin:0"><b>No roteador agora:</b></p><pre class="mono">${S.map(x=>esc(CM[k][0]+" "+x)).join("\n")}</pre>${S.length>1?`<p style="margin:6px 0 0"><span class="med">Ficaram ${S.length}.</span> Este comando soma; não troca.</p>`:""}${H.length?`<ol class="passos">${H.map(h=>`<li>${h}</li>`).join("")}</ol>`:""}`},zera=()=>{S=[CM[$("iK").value][1]];H=[];pinta()};$("iK").onchange=zera;
+ document.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const k=$("iK").value,[c,A,B]=CM[k],i=+b.dataset.i;if(i===3)return zera();const v=i?B:A;if(i<2){const N=manda(S,k,v);H.push(`Comando <code>${esc(c+" "+v)}</code>: ${N.join()===S.join()?"nada mudou.":"a configuração mudou."}`);S=N}else{const[N,L]=deseja(S,k,B);H.push(`Desejado: só <code>${esc(B)}</code>. ${L.length?"Enviou "+L.map(x=>`<code>${esc(x)}</code>`).join(" e ")+".":"Zero mudanças."}`);S=N}if(H.length>6)H.shift();pinta()});zera();
+ const R3=()=>{const a=$("dA").value,b=$("dB").value,o=$("dOut");if(!le(a).size||!le(b).size){o.innerHTML=er(["Escreva ao menos uma linha de cada lado."]);return}const r=deriva(a,b),li=(L)=>`<ul class="lis">${L.map(v=>`<li class="mono">${v[0]?esc(v[0])+" → ":""}${esc(v[1])}</li>`).join("")}</ul>`;o.innerHTML=!r.F.length&&!r.X.length?`<span class="ok">Sem deriva.</span> O equipamento está como o arquivo manda.`:`${r.F.length?`<b>Falta no equipamento:</b>${li(r.F)}`:""}${r.X.length?`<b>Sobra no equipamento:</b>${li(r.X)}`:""}<p style="margin:6px 0 0"><b>Conserto sugerido:</b></p><pre class="mono">${esc(r.L.join("\n"))}</pre>${r.acl?`<p style="margin:6px 0 0"><span class="med">Há linha de ACL.</span> A ordem importa, e apagar uma linha da ACL numerada pode apagar a lista toda. Confira à mão.</p>`:""}`};["dA","dB"].forEach(i=>$(i).oninput=R3);
+ const V="hostname R1\nntp server 10.3.3.30\nlogging host 10.3.3.30\ninterface GigabitEthernet0/0\n description LAN-A\n no shutdown",PD=["hostname R1\nntp server 10.3.3.30\nntp server 192.0.2.123\nlogging host 10.3.3.30\ninterface GigabitEthernet0/0\n description LAN-A\n no shutdown","hostname R1\nntp server 10.3.3.20\nlogging host 10.3.3.30\ninterface GigabitEthernet0/0\n description teste\n shutdown",V];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{$("dA").value=V;$("dB").value=PD[+b.dataset.d];R3()});document.querySelector("[data-d]").click();
+ const R4=()=>{const n=int($("lN").value),p=int($("lP").value),b=int($("lB").value),mau=$("lM").checked,c=$("lC").checked,E=[],o=$("lOut");if(!(n>=1&&n<=20000))E.push("Equipamentos: de 1 a 20000.");if(!(p>=0&&p<=20000))E.push("Piloto: de 0 a 20000.");if(!(b>=1&&b<=20000))E.push("Lote: de 1 a 20000.");if(E.length){o.innerHTML=er(E);return}const L=lotes(n,p,b),x=atinge(L,mau,c);o.innerHTML=`<p style="margin:0"><b>Etapas:</b> ${L.slice(0,5).map(l=>`${l[0]} (${nf(l[1])})`).join(" → ")}${L.length>5?` → … até ${L.length} etapas`:""}</p><p style="margin:6px 0 0">${!mau?`<span class="ok">Modelo correto:</span> os ${nf(n)} recebem a mudança certa.`:`<span class="${x<=Math.max(1,n*.05)?"med":"ruim"}">O defeito atinge ${nf(x)} de ${nf(n)}</span> (${nf(x*100/n,1)}%). ${c?(x===n?"Quando a conferência chegou, todos já tinham recebido.":"A conferência parou tudo depois da primeira etapa."):"Sem conferência entre as etapas, o lote só atrasa o estrago."}`}</p>`};["lN","lP","lB"].forEach(i=>$(i).oninput=R4);["lM","lC"].forEach(i=>$(i).onchange=R4);const PL=[[300,1,20,1,1],[300,0,20,1,1],[300,0,300,1,1],[300,1,20,1,0]];document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{const p=PL[+b.dataset.l];["lN","lP","lB"].forEach((i,k)=>$(i).value=p[k]);$("lM").checked=!!p[3];$("lC").checked=!!p[4];R4()});document.querySelector("[data-l]").click();
+ const QI=["qEq","qNuv","qAp","qFab","qHis"],R5=()=>{const n=int($("qN").value),o=$("qOut");if(!(n>=1&&n<=20000)){o.innerHTML=er(["Equipamentos: de 1 a 20000."]);return}const R=escolhe({n,eq:$("qEq").checked,nuv:$("qNuv").checked,ap:$("qAp").checked,fab:$("qFab").checked,his:$("qHis").checked});o.innerHTML=R.map(r=>`<p style="margin:0 0 6px"><span class="ok">${r[0]}.</span> ${r[1]}</p>`).join("")+(R.length>1?"Os jeitos se combinam.":"")};$("qN").oninput=R5;QI.forEach(i=>$(i).onchange=R5);const PQ=[[40,0,1,0,0,0],[600,1,0,1,0,0],[300,1,0,0,1,1],[2,1,0,0,0,0]];document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const p=PQ[+b.dataset.q];$("qN").value=p[0];QI.forEach((i,k)=>$(i).checked=!!p[k+1]);R5()});document.querySelector("[data-q]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+const PY=`from pathlib import Path
+
+def linhas(nome):
+    texto = Path(nome).read_text(encoding="utf-8-sig")
+    return {l.strip() for l in texto.splitlines() if l.strip() and l.strip() != "!"}
+
+quer, tem = linhas("quer.txt"), linhas("tem.txt")
+for l in sorted(quer - tem):
+    print("falta:", l)
+for l in sorted(tem - quer):
+    print("sobra:", l)
+print("mudanças:", len(quer ^ tem))`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.1 — Abordagens de gerência e por que automatizar",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 5.3 · CCST 5.4",
+deck:window.DECK,
+mapa:{centro:["Automatizar","a gerência"],ramos:[["Jeitos",["por equipamento","controladora","nuvem","automação","IaC"]],["Planos",["dados","controle","gerência"]],["Verdade",["fonte única","Git","deriva"]],["Mudar",["declarativo","idempotência"]],["Proteger",["revisão","piloto","lotes"]],["Começar",["só leitura","baixo risco"]]]},
+anim:{html:`<div class="card"><h2>Vale a pena automatizar?</h2>
+<div class="form">${ci("cN","Equipamentos")}${ci("cM","À mão: minutos por equipamento")}${ci("cS","Programa: segundos por equipamento")}${ci("cF","Quantos ao mesmo tempo")}${ci("cP","Horas para preparar o programa")}${ci("cE","Erro de digitação (%)")}</div>
+${bt("c",["Programa pronto","Com 4 h de preparo","Só 3 equipamentos","Um de cada vez"])}<div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>Troca ou acumula?</h2>
+<div class="form"><label for="iK">Comando do IOS</label><select id="iK">${Object.entries(CM).map(([k,v])=>`<option value="${k}">${v[0].split(" ").slice(0,2).join(" ")}</option>`).join("")}</select></div>
+${bt("i",["Repetir o valor antigo","Mandar o valor novo","Pedir só o novo","Recomeçar"])}<div class="reco" id="iOut" aria-live="polite"></div></div>
+<div class="card"><h2>O que saiu do lugar?</h2><p>Use só configurações de estudo, sem senhas.</p>
+<label for="dA">O arquivo: como deveria ser</label><textarea id="dA" class="mono larg" rows="6" spellcheck="false"></textarea><label for="dB">O equipamento: como está</label><textarea id="dB" class="mono larg" rows="7" spellcheck="false"></textarea>
+${bt("d",["Relógio a mais","Três diferenças","Tudo igual"])}<div class="reco" id="dOut" aria-live="polite"></div></div>
+<div class="card"><h2>Até onde o erro chega?</h2>
+<div class="form">${ci("lN","Equipamentos")}${ci("lP","No piloto")}${ci("lB","Em cada lote")}</div>${ck("lM","O modelo tem um defeito")}${ck("lC","Conferir depois de cada etapa e parar se falhar")}
+${bt("l",["Com piloto","Sem piloto","Todos de uma vez","Sem conferir"])}<div class="reco" id="lOut" aria-live="polite"></div></div>
+<div class="card"><h2>Qual jeito combina?</h2>
+<div class="form">${ci("qN","Equipamentos")}</div>${ck("qEq","Há equipe técnica no local")}${ck("qNuv","A gerência pode ficar na Internet")}${ck("qAp","São muitos pontos de acesso Wi-Fi")}${ck("qFab","Há vários fabricantes")}${ck("qHis","É preciso histórico e revisão de cada mudança")}
+${bt("q",["40 lojas","Campus com Wi-Fi","300 switches","Laboratório"])}<div class="reco" id="qOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>No IOS, o valor novo…</h2><table><tr><td>soma ao antigo</td><td><code>ntp server</code>, <code>logging host</code>, <code>ip name-server</code>, <code>ip route</code>, <code>access-list</code></td></tr><tr><td>substitui o antigo</td><td><code>description</code>, <code>ip address</code>, <code>banner motd</code>, <code>ip domain name</code></td></tr></table><p class="muted">Medido no IOS 15.5(2)T.</p></div>
+<div class="card"><h2>Ferramentas do próprio IOS</h2><table><tr><td><code>show archive config differences</code></td><td>compara duas configurações</td></tr><tr><td><code>configure replace</code></td><td>faz a atual ficar igual a um arquivo, tirando o que sobra</td></tr></table></div>
+<div class="card"><h2>Por onde começar</h2><table><tr><td>1º</td><td>cópias, inventário, auditoria: só leitura</td></tr><tr><td>2º</td><td>banner, NTP, descrições</td></tr><tr><td>3º</td><td>rotas e segurança</td></tr></table></div>`,
+sim:{titulo:"Simulação: a equipe vai automatizar",intro:"O que você decide?",fim:"Rápido, mas com freio.",casos:[
+{p:"🚀 O programa novo funcionou no notebook do autor. Ele quer rodar em 300 hoje.",o:["Rodar em um equipamento piloto","Rodar em todos"],c:0,e:"O primeiro defeito deve atingir só um."},
+{p:"🕕 Um técnico mudou um roteador à mão, e o programa desfez a mudança à noite.",o:["Pôr a mudança no arquivo","Desligar o programa"],c:0,e:"Quem manda é a fonte da verdade."},
+{p:"🔁 A cada execução, o relatório mostra 300 mudanças, sem ninguém ter alterado nada.",o:["O programa não é idempotente: corrigir","Está ótimo, ele trabalha muito"],c:0,e:"Sem novidade, o certo é zero."},
+{p:"🕰️ Depois da troca do servidor de hora, os roteadores ainda procuram o antigo.",o:["Remover o antigo com no","Mandar o novo outra vez"],c:0,e:"O comando soma."},
+{p:"🌱 Primeira automação da equipe. Qual escolher?",o:["Cópia diária das configurações","Mudança das rotas"],c:0,e:"Só leitura não derruba nada."},
+{p:"🤷 Ninguém sabe configurar à mão o recurso que querem automatizar.",o:["Aprender e testar à mão primeiro","Automatizar para aprender"],c:0,e:"O programa repetiria o erro em escala."},
+{p:"👀 Um colega quer pular a revisão porque a mudança é de uma linha.",o:["Manter a revisão","Pular desta vez"],c:0,e:"Uma linha também derruba 300."},
+{p:"☁️ A Internet da loja caiu, e o painel do fabricante não abre.",o:["Ter acesso local de reserva","Esperar sem fazer nada"],c:0,e:"É o limite conhecido da gerência em nuvem."}]},
+quiz:[
+{p:"A automação atua principalmente em qual plano?",o:["Gerência","Dados","Físico"],c:0,e:"É o plano que configura e vigia. Os dados só passam."},
+{p:"Quem decide os caminhos dos pacotes?",o:["O plano de controle","O plano de dados","O plano de gerência"],c:0,e:"É o trabalho de protocolos como o OSPF."},
+{p:"Na abordagem por controladora, a política é definida:",o:["Num ponto central","Em cada equipamento","No computador do usuário"],c:0,e:"A controladora configura os equipamentos a partir dela."},
+{p:"Infraestrutura como código guarda o estado desejado em:",o:["Arquivos com versões","Memória do roteador","E-mails"],c:0,e:"Com versões, dá para rever e voltar atrás."},
+{p:"\"A VLAN 20 deve existir\" é um pedido:",o:["Declarativo","Imperativo","Interativo"],c:0,e:"Ele diz o que deve existir, e não os comandos."},
+{p:"Rodar duas vezes e chegar ao mesmo estado é:",o:["Idempotência","Redundância","Convergência"],c:0,e:"Na segunda vez, nada muda."},
+{p:"A diferença entre o arquivo e o equipamento se chama:",o:["Deriva","Latência","Métrica"],c:0,e:"Em geral, nasce de uma mudança feita à mão."},
+{p:"O modo de verificação de uma ferramenta:",o:["Mostra sem mudar","Muda sem mostrar","Apaga o histórico"],c:0,e:"Mas confira se há suporte a esse modo."},
+{p:"Um risco próprio da automação é:",o:["Repetir um erro em todos","Digitar devagar","Gastar cabo"],c:0,e:"Por isso existem o piloto e os lotes."},
+{p:"A fonte da verdade descreve:",o:["Como a rede deveria ser","O tráfego de ontem","O preço dos equipamentos"],c:0,e:"O que está no equipamento pode ser diferente: é a deriva."}],
+flash:[["Plano de dados","Encaminha os pacotes."],["Plano de controle","Decide os caminhos."],["Plano de gerência","Configura e vigia."],["Controladora","Um chefe central para muitos equipamentos."],["Gerência em nuvem","O painel mora na Internet."],["IaC","A rede escrita em arquivos com versões."],["Fonte da verdade","O lugar que diz o que é certo."],["Imperativo","Diz como fazer."],["Declarativo","Diz como deve ficar."],["Idempotência","De novo, e nada muda."],["Deriva","O equipamento fugiu do arquivo."],["Git","Guarda o histórico dos arquivos."],["Piloto","O primeiro, sozinho."],["Modo de verificação","Ensaio, sem mudar nada."],["NetDevOps","Rede com práticas de desenvolvimento."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Detector de deriva em Python</h2><p>Roda no seu computador e só lê arquivos.</p>
+<ol class="passos"><li>Crie uma pasta. Nela, salve <code>quer.txt</code> com três linhas: <code>hostname R1</code>, <code>ntp server 10.3.3.30</code> e <code>logging host 10.3.3.30</code>.</li><li>Salve <code>tem.txt</code> com as mesmas linhas, mas troque o NTP para <code>10.3.3.20</code>.</li><li>Salve este programa como <code>deriva.py</code>:</li></ol>
+<pre class="mono">${esc(PY)}</pre>
+<ol class="passos" start="4"><li>No terminal, dentro da pasta, rode <code>python deriva.py</code>.</li><li>Corrija o <code>tem.txt</code> e rode de novo.</li></ol>
+<p><b>Resultado esperado:</b> na primeira vez, uma linha "falta", uma linha "sobra" e <code>mudanças: 2</code>. Na segunda, só <code>mudanças: 0</code>.</p>
+<p>O programa ignora em que interface cada linha está. Para configurações completas, isso não basta: é o que as ferramentas prontas resolvem.</p></div>
+<div class="card"><h2>2. O roteador que se conserta (EVE-NG)</h2>
+<ol class="passos"><li>Num roteador de laboratório, configure NTP e descrição, e salve com <code>write memory</code>.</li><li>Acrescente outro NTP e troque a descrição, sem salvar.</li><li>Rode <code>show archive config differences nvram:startup-config system:running-config</code>. Os sinais + e − mostram a deriva.</li><li>Rode <code>configure replace nvram:startup-config list force</code> e leia os comandos que ele mesmo criou.</li><li>Repita o passo 4. Deve aparecer <code>Total number of passes: 0</code>.</li></ol>
+<p>Use só em laboratório: o comando troca a configuração inteira.</p></div>
+<div class="card"><h2>3. No papel</h2>
+<p>a) São 120 equipamentos, 5 minutos cada, à mão. Quanto tempo? b) E com um programa de 30 s por equipamento, 10 por vez? c) Por que mandar só <code>ntp server</code> com o valor novo não conclui a troca?</p>
+<details><summary>Gabarito</summary><p>a) 600 minutos, ou 10 horas. b) 12 rodadas de 30 s: 6 minutos. c) O comando soma, e o servidor antigo continua configurado até ser removido com <code>no</code>.</p></details>
+<h3>Critério de aprovação</h3><p>O detector mostrando 2 e depois 0 mudanças, e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

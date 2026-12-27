@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+.lin{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lin input[type=number]{width:7em}
+svg.gr{width:100%;height:auto;display:block;margin-top:6px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=(x,d=1)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+const PKT=1500*8; /* bits de um pacote de 1500 bytes */
+/* Fila de saída: modelo de fluido, passo de 0,05 ms. Taxas em Mb/s = bits por microssegundo = 1000 bits por ms. */
+function fila(p){const dt=0.05,T=p.jan*1000,out=p.out*1000,inn=p.inn*1000,B=p.buf*PKT;let q=0,qmax=0,ofer=0,desc=0,serv=0;const pts=[];let nx=0;const passo=T/400;
+ for(let t=0;t<T;t+=dt){const a=((t%p.per)<p.dur)?inn*dt:0;ofer+=a;q+=a;const s=Math.min(q,out*dt);q-=s;serv+=s;if(q>B){desc+=q-B;q=B}if(q>qmax)qmax=q;if(t>=nx){pts.push([t,q]);nx+=passo}}
+ return{pts,qmax,esperaMax:qmax/out,ofer,desc,usoSaida:serv/(out*T),mediaChegada:ofer/(out*T),B,T}}
+function red(m,mn,mx,den,lim){const tail=m>=lim?1:0;let r;if(m<mn)r=0;else if(m<mx)r=(m-mn)/(mx-mn)/den;else r=1;return{tail,red:r}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const F=()=>{const p={out:+$("qOut").value,inn:+$("qIn").value,dur:+$("qDur").value,per:+$("qPer").value,buf:+$("qBuf").value,jan:+$("qJan").value},o=$("qRes");
+  const erro=!(p.out>0)?"A saída precisa ser maior que zero.":!(p.inn>=0)?"A chegada não pode ser negativa.":!(p.per>0&&p.dur>0)?"Duração e intervalo precisam ser maiores que zero.":p.dur>p.per?"A rajada não pode durar mais que o intervalo entre o início de uma e o da outra.":!(p.buf>=1&&Number.isInteger(p.buf))?"A fila precisa ter pelo menos 1 pacote (número inteiro).":!(p.jan>=1&&p.jan<=10)?"A janela vai de 1 a 10 segundos.":[p.out,p.inn,p.dur,p.per].some(x=>!isFinite(x))?"Preencha todos os campos com números.":null;
+  if(erro){o.innerHTML=`<span class="ruim">${erro}</span>`;return}
+  const r=fila(p),W=560,H=120,x=t=>t/r.T*W,y=q=>H-(q/r.B)*H;
+  const pol=r.pts.map(([t,q])=>`${x(t).toFixed(1)},${y(q).toFixed(1)}`).join(" ");
+  const pd=r.ofer?r.desc/r.ofer*100:0;
+  o.innerHTML=`<svg class="gr" viewBox="0 0 ${W} ${H+18}" role="img" aria-label="Ocupação da fila ao longo do tempo"><rect x="0" y="0" width="${W}" height="${H}" fill="rgba(148,163,184,.12)"/><line x1="0" y1="0.5" x2="${W}" y2="0.5" stroke="#dc2626" stroke-dasharray="4 3"/><polyline points="${pol}" fill="none" stroke="#7c3aed" stroke-width="1.6"/><text x="2" y="${H+14}" font-size="11" fill="currentColor">0</text><text x="${W-2}" y="${H+14}" font-size="11" text-anchor="end" fill="currentColor">${p.jan} s</text><text x="${W-2}" y="12" font-size="11" text-anchor="end" fill="#dc2626">fila cheia (${p.buf} pacotes)</text></svg>
+  <table><tr><th>Chegada média (em relação à saída)</th><td class="mono">${fmt(r.mediaChegada*100)}%</td></tr><tr><th>Descartes</th><td class="mono">${fmt(pd)}% do que chegou</td></tr><tr><th>Maior fila</th><td class="mono">${fmt(r.qmax/PKT)} pacotes</td></tr><tr><th>Maior espera na fila</th><td class="mono">${fmt(r.esperaMax)} ms</td></tr></table>
+  <p style="margin:6px 0 0">${r.desc===0&&r.qmax<PKT/10?'<span class="ok">Sem gargalo:</span> a saída dá conta de tudo o que chega; a fila nem se forma.':pd>0&&r.mediaChegada<1?`<span class="med">Descartes com média de ${fmt(r.mediaChegada*100)}%:</span> as rajadas enchem a fila, mas um gráfico de média não mostra isso. Os contadores de descarte mostram.`:pd>0?'<span class="ruim">Gargalo permanente:</span> chega mais do que sai. A fila fica cheia e o excesso é descartado; quem passa espera a fila inteira.':'<span class="med">Fila sem descarte:</span> o buffer absorveu as rajadas, ao preço da espera.'}</p>${$("qPre").dataset.nota?`<p class="muted" style="margin:4px 0 0">${$("qPre").dataset.nota}</p>`:""}`};
+ ["qOut","qIn","qDur","qPer","qBuf","qJan"].forEach(i=>$(i).oninput=()=>{$("qPre").dataset.nota="";F()});
+ document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const v=b.dataset.q.split(",");["qOut","qIn","qDur","qPer","qBuf","qJan"].forEach((i,k)=>$(i).value=v[k]);$("qPre").dataset.nota=b.dataset.n||"";F()});F();
+ const R=()=>{let m=+$("rM").value,mn=+$("rMin").value,mx=+$("rMax").value,den=+$("rDen").value;const lim=64,o=$("rOut");$("rMv").textContent=m;$("rMinv").textContent=mn;$("rMaxv").textContent=mx;
+  if(mn>=mx){o.innerHTML='<span class="ruim">O limite mínimo precisa ser menor que o máximo.</span>';return}
+  if(!(den>=1&&Number.isInteger(den))){o.innerHTML='<span class="ruim">O denominador é um inteiro a partir de 1 (1 = 100% no limite máximo).</span>';return}
+  const r=red(m,mn,mx,den,lim),W=560,H=110,x=v=>v/lim*W,y=pr=>H-pr*H;
+  const curva=[[0,0],[mn,0],[mx,1/den],[mx,1],[lim,1]].map(([a,b])=>`${x(a).toFixed(1)},${y(b).toFixed(1)}`).join(" ");
+  o.innerHTML=`<svg class="gr" viewBox="0 0 ${W} ${H+18}" role="img" aria-label="Probabilidade de descarte pela fila média"><rect x="0" y="0" width="${W}" height="${H}" fill="rgba(148,163,184,.12)"/><polyline points="0,${H} ${x(lim)-1},${H} ${x(lim)-1},0" fill="none" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="5 3"/><polyline points="${curva}" fill="none" stroke="#7c3aed" stroke-width="1.8"/><line x1="${x(m)}" y1="0" x2="${x(m)}" y2="${H}" stroke="currentColor" stroke-width="1"/><text x="2" y="${H+14}" font-size="11" fill="currentColor">0</text><text x="${W-2}" y="${H+14}" font-size="11" text-anchor="end" fill="currentColor">64 pacotes</text></svg>
+  <p class="muted" style="margin:0">Roxo: RED. Vermelho tracejado: tail drop com fila de 64 pacotes.</p>
+  <table><tr><th>Tail drop</th><td class="mono">${fmt(r.tail*100)}%</td></tr><tr><th>RED</th><td class="mono">${fmt(r.red*100,2)}%</td></tr></table>
+  <p style="margin:6px 0 0">${m<mn?"Abaixo do limite mínimo: nenhuma das duas descarta.":m<mx?`<span class="med">Zona do RED:</span> ele já descarta ao acaso, pouco, e cada fluxo atingido reduz a velocidade num momento diferente. O tail drop ainda não descarta nada.`:m<lim?'<span class="ruim">Acima do limite máximo:</span> o RED descarta tudo o que chega; o tail drop só quando a fila encher.':'<span class="ruim">Fila cheia:</span> as duas descartam tudo.'}</p>`};
+ ["rM","rMin","rMax"].forEach(i=>$(i).oninput=R);$("rDen").oninput=R;R();
+ const C=()=>{const c=+$("bC").value*(+$("bCu").value),rtt=+$("bR").value,n=+$("bN").value,o=$("bOut");
+  if(!(c>0&&rtt>0&&n>=1&&Number.isInteger(n))){o.innerHTML='<span class="ruim">Use capacidade e RTT maiores que zero e N inteiro a partir de 1.</span>';return}
+  const bits=c*1e6*rtt/1000,bn=bits/Math.sqrt(n);
+  o.innerHTML=`<table><tr><th>Regra clássica (C × RTT)</th><td class="mono">${fmt(bits/1e6,2)} Mbit ≈ ${fmt(bits/8e6,2)} MB</td></tr><tr><th>Com N = ${n} (÷ √N = ÷ ${fmt(Math.sqrt(n),2)})</th><td class="mono">${fmt(bn/1e6,3)} Mbit ≈ ${fmt(bn/8e6,3)} MB</td></tr></table>`};
+ ["bC","bR","bN"].forEach(i=>$(i).oninput=C);$("bCu").onchange=C;
+ const E=()=>{const v=+$("eB").value,u=$("eU").value,l=+$("eL").value,o=$("eOut");
+  if(!(v>0&&l>0)){o.innerHTML='<span class="ruim">Use buffer e enlace maiores que zero.</span>';return}
+  const bits=u==="MB"?v*8e6:u==="KiB"?v*1024*8:v*PKT,s=bits/(l*1e6);
+  o.innerHTML=`<p style="margin:0">${fmt(bits/1e6,3)} Mbit ÷ ${fmt(l,3)} Mb/s = <b>${s>=1?fmt(s,2)+" s":fmt(s*1000,1)+" ms"}</b> de espera para o último pacote de uma fila cheia.</p>`};
+ ["eB","eL"].forEach(i=>$(i).oninput=E);$("eU").onchange=E;
+ document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const v=b.dataset.b.split(",");$("bC").value=v[0];$("bCu").value=v[1];$("bR").value=v[2];$("bN").value=v[3];C()});
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const v=b.dataset.e.split(",");$("eB").value=v[0];$("eU").value=v[1];$("eL").value=v[2];E()});C();E()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.2 — Filas, descarte e bufferbloat",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · Conteúdo da aula; filas medidas nos Labs 6.1 e 6.2",
+deck:window.DECK,
+mapa:{centro:["Filas e","descarte"],ramos:[["Onde",["saída (gargalo)","entrada (HOL)","uma fila por saída"]],["Descarte",["tail drop","sincronização global"]],["AQM",["RED","WRED","CoDel"]],["Sem perda",["ECN"]],["Buffer",["C × RTT","÷ √N","bufferbloat"]],["Contadores",["output drops","output queue","CRC é outro"]]]},
+anim:{html:`<div class="card"><h2>A fila de saída por dentro</h2>
+<div class="form"><label for="qOut">Saída (Mb/s)</label><input type="number" id="qOut" value="10" min="0" step="any">
+<label for="qIn">Chegada na rajada (Mb/s)</label><input type="number" id="qIn" value="48" min="0" step="any">
+<label for="qDur">Duração da rajada (ms)</label><input type="number" id="qDur" value="1000" min="0" step="any">
+<label for="qPer">Uma rajada a cada (ms)</label><input type="number" id="qPer" value="1000" min="0" step="any">
+<label for="qBuf">Fila (pacotes de 1500 B)</label><input type="number" id="qBuf" value="64" min="1" step="1">
+<label for="qJan">Janela (s)</label><input type="number" id="qJan" value="1" min="1" max="10" step="1"></div>
+<div class="ops" id="qPre"><button class="btn sec" data-q="10,48,1000,1000,64,1" data-n="No Lab 6.2: oferta de 48 Mb/s, 40,5 Mb/s descartados, fila de 64 pacotes, RTT máximo da voz de 86 ms. O modelo não tem a voz nem o detalhe da moldagem, então o descarte não sai idêntico.">Lab 6.2: moldagem</button><button class="btn sec" data-q="100,42,1000,1000,64,1" data-n="No Lab 6.2, sem moldagem, a porta do IOL não tinha limite de velocidade: 42 Mb/s passaram com 0 descartes. Aqui, uma saída de 100 Mb/s faz o papel de uma porta mais rápida que a chegada.">Sem gargalo</button><button class="btn sec" data-q="1000,3000,2,20,100,1" data-n="Números de exemplo, escolhidos para dar média de 30%, como na aula.">Microrrajada</button><button class="btn sec" data-q="2,3,1000,1000,175,5" data-n="Upload de 2 Mb/s com fila de 175 pacotes (≈ 256 KiB, Exemplo 6.2.2): a espera chega perto de 1,05 s. Aqui a chegada não se ajusta, então há descarte; com TCP, o remetente se ajusta à banda e quase não perde, mas a fila continua cheia e a espera também (a fila persistente de Kurose e Ross, 4.2.4).">Bufferbloat</button></div>
+<div class="reco" id="qRes" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo simplificado: o tráfego chega como um fluido, sem TCP reagindo às perdas.</p></div>
+<div class="card"><h2>Tail drop × RED</h2>
+<div class="form"><label for="rM">Fila média</label><span><input type="range" id="rM" min="0" max="64" value="30"> <span id="rMv" class="mono"></span> pacotes</span>
+<label for="rMin">Limite mínimo</label><span><input type="range" id="rMin" min="0" max="63" value="20"> <span id="rMinv" class="mono"></span></span>
+<label for="rMax">Limite máximo</label><span><input type="range" id="rMax" min="1" max="64" value="40"> <span id="rMaxv" class="mono"></span></span>
+<label for="rDen">Denominador</label><input type="number" id="rDen" value="10" min="1" step="1"></div>
+<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Limites de exemplo, escolhidos por você. No limite máximo, o RED descarta 1 em cada "denominador" pacotes; acima dele, tudo. A fila média é uma média móvel: no Lab 6.2, o IOS mostrou <span class="mono">exponential weight 9</span>.</p></div>
+<div class="card"><h2>Calculadora de buffer</h2>
+<div class="form"><label for="bC">Capacidade</label><span class="lin"><input type="number" id="bC" value="10" min="0" step="any"><select id="bCu" aria-label="Unidade da capacidade" style="width:auto"><option value="1">Mb/s</option><option value="1000" selected>Gb/s</option></select></span>
+<label for="bR">RTT (ms)</label><input type="number" id="bR" value="250" min="0" step="any">
+<label for="bN">Fluxos (N)</label><input type="number" id="bN" value="10000" min="1" step="1"></div>
+<div class="ops"><button class="btn sec" data-b="10,1000,250,10000">Exemplo 6.2.1</button><button class="btn sec" data-b="10,1000,250,1">Um fluxo só</button></div>
+<div class="reco" id="bOut" aria-live="polite"></div>
+<h3 style="margin-top:12px">Espera com a fila cheia</h3>
+<div class="form"><label for="eB">Buffer</label><span class="lin"><input type="number" id="eB" value="1" min="0" step="any"><select id="eU" aria-label="Unidade do buffer" style="width:auto"><option value="MB">MB</option><option value="KiB">KiB</option><option value="pk">pacotes de 1500 B</option></select></span>
+<label for="eL">Enlace (Mb/s)</label><input type="number" id="eL" value="10" min="0" step="any"></div>
+<div class="ops"><button class="btn sec" data-e="1,MB,10">1 MB a 10 Mb/s</button><button class="btn sec" data-e="256,KiB,2">256 KiB a 2 Mb/s</button><button class="btn sec" data-e="64,pk,10">Lab 6.2</button></div>
+<div class="reco" id="eOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>show interfaces</h2><table><tr><th>Campo</th><th>Significa</th></tr><tr><td>Input queue 0/75/0</td><td>Tamanho / máximo / descartes na entrada</td></tr><tr><td>Total output drops</td><td>Descartes na fila de saída: congestionamento</td></tr><tr><td>Output queue 39/40</td><td>Fila de saída agora / máximo</td></tr><tr><td>Queueing strategy: fifo</td><td>Uma fila, ordem de chegada</td></tr><tr><td>CRC, input errors</td><td>Defeito físico (Módulo 2)</td></tr></table></div>
+<div class="card"><h2>Políticas</h2><table><tr><th>Política</th><th>Quando age</th></tr><tr><td>Tail drop</td><td>Fila cheia</td></tr><tr><td>RED</td><td>Antes de encher, ao acaso</td></tr><tr><td>WRED</td><td>Antes, por classe (DSCP)</td></tr><tr><td>ECN</td><td>Marca em vez de descartar</td></tr><tr><td>CoDel</td><td>Pelo tempo na fila</td></tr></table></div>
+<div class="card"><h2>As duas contas</h2><table><tr><th>Conta</th><th>Fórmula</th></tr><tr><td>Buffer sugerido</td><td>C × RTT (÷ √N)</td></tr><tr><td>Espera com fila cheia</td><td>buffer ÷ capacidade</td></tr><tr><td>Lab 6.2</td><td>64 × 1500 × 8 ÷ 10 Mb/s ≈ 77 ms</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de fila",intro:"Escolha a melhor resposta.",fim:"Descarte de saída é congestionamento; buffer demais vira atraso.",casos:[
+{p:"📉 Total output drops: 15234; CRC: 0.",o:["Congestionamento na saída","Cabo com defeito"],c:0,e:"Erro físico apareceria no CRC."},
+{p:"📊 Gráfico de 5 min em 30%, mas os descartes crescem.",o:["Microrrajadas","O contador está errado"],c:0,e:"A média esconde as rajadas."},
+{p:"🧱 \"Vamos dobrar o buffer para acabar com os descartes.\"",o:["Pode trocar perda por atraso","Resolve sem efeito colateral"],c:0,e:"Bufferbloat."},
+{p:"🎮 Durante um upload, o ping sobe para 1 s, sem perda.",o:["Bufferbloat na fila do upload","Servidor do jogo fora"],c:0,e:"espera = buffer ÷ capacidade."},
+{p:"🔁 Todos os fluxos TCP desaceleram juntos e o enlace oscila.",o:["Sincronização global do tail drop; use RED/WRED","Falta de rota"],c:0,e:"Descartes ao acaso espalham as reduções."},
+{p:"🚦 Pacote para uma saída livre preso atrás de outro.",o:["Bloqueio HOL na entrada","Fila de saída cheia"],c:0,e:"Resolvido com uma fila por saída."},
+{p:"🧪 No EVE-NG, 42 Mb/s passaram sem descarte de saída no R1.",o:["Não havia gargalo: a porta do IOL não tem limite","O IOL não conta descartes"],c:0,e:"Com a moldagem de 10 Mb/s, a fila apareceu."},
+{p:"✉️ Avisar congestionamento sem perder pacote.",o:["ECN","Tail drop"],c:0,e:"Exige suporte nas pontas e no roteador."}]},
+quiz:[
+{p:"Fila de saída cresce quando:",o:["Chega mais tráfego do que a porta transmite","A porta está desligada","O CRC aumenta"],c:0,e:"Sem gargalo, a porta esvazia mais rápido do que enche."},
+{p:"Bloqueio HOL acontece:",o:["Na fila de entrada","Na fila de saída","No cabo"],c:0,e:"O primeiro da fila de entrada espera uma saída ocupada e trava os de trás."},
+{p:"Tail drop pode causar:",o:["Sincronização global","Bloqueio HOL","Erros de CRC"],c:0,e:"Muitos fluxos TCP perdem pacotes juntos e reduzem juntos."},
+{p:"O RED descarta:",o:["Ao acaso, antes de a fila encher","Só com a fila cheia","Nunca"],c:0,e:"Assim, os fluxos reduzem em momentos diferentes."},
+{p:"WRED diferencia por:",o:["Classe (DSCP)","Endereço MAC","Porta física"],c:0,e:"Cada classe tem os seus limites de descarte."},
+{p:"ECN:",o:["Marca em vez de descartar","Descarta mais cedo","Aumenta o buffer"],c:0,e:"As duas pontas e o roteador do gargalo precisam suportar."},
+{p:"Total output drops indica:",o:["Congestionamento","Cabo ruim","Duplex errado com certeza"],c:0,e:"Defeito físico aparece como CRC e erros de entrada."},
+{p:"Regra clássica de buffer:",o:["Capacidade × RTT","Capacidade ÷ RTT","RTT ÷ N"],c:0,e:"Com N fluxos, divide-se ainda por √N."},
+{p:"512 KiB de fila a 4 Mb/s esperam cerca de:",o:["1,05 s","0,13 s","4 s"],c:0,e:"512 × 1024 × 8 = 4 194 304 bits; ÷ 4 000 000 ≈ 1,05 s."},
+{p:"CoDel controla:",o:["O tempo do pacote na fila","O tamanho máximo da fila","O MTU"],c:0,e:"É esse tempo que o usuário sente como demora."}],
+flash:[["Gargalo","Onde chega mais do que sai: ali nasce a fila."],["HOL","Head-of-line: o primeiro da fila de entrada trava os de trás."],["VOQ","Virtual output queues: uma fila por saída na entrada."],["Tail drop","Descarte quando a fila enche."],["Sincronização global","Todos os TCP reduzem e aceleram juntos."],["RED","Random Early Detection: descarte antecipado ao acaso."],["WRED","RED por classe (DSCP)."],["ECN","Marca o congestionamento sem descartar."],["AQM","Active Queue Management: gerência ativa de fila."],["CoDel","Controlled Delay: controla o tempo na fila."],["C × RTT","Regra clássica de buffer."],["÷ √N","Buffer com muitos fluxos."],["Bufferbloat","Buffer demais vira atraso."],["Total output drops","Congestionamento, não cabo."],["Microrrajada","Rajada de ms que a média de 5 min esconde."]],
+pratica:{aba:"Lab 6.2 (fila)",html:`<div class="card"><h2>Lab 6.2, até a moldagem — a fila de saída</h2>
+<p class="aviso"><b>Situação:</b> o Lab 6.2 foi executado no EVE-NG com IOL 15.5(2)T (09/12/2026) e aprovado com ajuste, com geradores substitutos (IP SLA para a voz, ping em rajada para o "backup"). Ficha em <span class="mono">etapa3/fichas/lab-6.2.md</span>. Os passos de QoS (5 e 6) ficam para a aula 6.4.</p>
+<ol><li>Monte a topologia do Lab 6.2 (H1 – R1 – R2 – H2) com as rotas estáticas.</li><li>Gere a "voz" e o "backup" ao mesmo tempo, sem moldagem, e leia <code>show interfaces</code> na saída do R1.</li><li>Aplique só a moldagem de 10 Mb/s na class-default e repita.</li><li>Leia <code>show policy-map interface</code>: limite da fila, oferta e descartes.</li><li>Calcule a espera máxima da fila e compare com o RTT da voz.</li></ol>
+<h3>O que a execução mostrou</h3><table><tr><th>Teste</th><th>Fila e descartes no R1</th><th>Voz</th></tr><tr><td>Sem rajada</td><td>—</td><td>0 perda; RTT 1 ms</td></tr><tr><td>Sem moldagem</td><td>FIFO, 0 descartes a 42 Mb/s</td><td>1% de perda; RTT 2 ms</td></tr><tr><td>Moldagem de 10 Mb/s</td><td>queue limit 64 packets; 40,5 Mb/s descartados</td><td>64% de perda; RTT 24 ms (máx. 86)</td></tr></table>
+<ul><li>Uma rajada só (~7,4 Mb/s) não passava dos 10 Mb/s: foram precisas duas fontes para encher a fila.</li><li>No Packet Tracer (Lab 6.1), a G0/1 sem carga mostrou <span class="mono">Output queue :0/40</span> e <span class="mono">Total output drops: 0</span>.</li></ul>
+<h3>Critério de aprovação</h3><p>Uma tabela com os três testes e a conta da espera (≈ 77 ms) ao lado do RTT máximo medido.</p></div>`}
+});
+</script>
+</body>
+</html>

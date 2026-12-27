@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input[type=text]{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:320px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+td.sel{outline:2px solid var(--pri);font-weight:700}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const fmt=n=>n.toLocaleString("pt-BR");
+
+/* ---------- 1. Que ASN é este? ---------- */
+const LAC=[[27648,28671],[52224,53247],[61440,61951],[64099,64197],[262144,275868]];
+function asn(t){let s=String(t).trim().replace(/^AS\s*/i,"");if(!s)return{erro:"Digite um número de AS."};
+ let n;if(/^\d+\.\d+$/.test(s)){const[a,b]=s.split(".").map(Number);if(a>65535||b>65535)return{erro:"Em asdot, cada parte vai de 0 a 65535."};n=a*65536+b}
+ else if(/^\d+$/.test(s))n=Number(s);else return{erro:'Formato inválido. Use decimal (64500) ou asdot (1.10), com ou sem "AS" na frente.'};
+ if(n>4294967295)return{erro:"O maior ASN é 4294967295 (32 bits)."};
+ const dot=`${Math.floor(n/65536)}.${n%65536}`,bits=n<=65535?16:32;let u,c="";
+ if(n===0)[u,c]=["Reservado (RFC 7607): não pode ser usado","ruim"];
+ else if(n===23456)[u,c]=["AS_TRANS (RFC 6793): o número que um roteador de ASN de 32 bits usa com um vizinho antigo, de 16 bits","med"];
+ else if(n<=64495)[u,c]=["Público, de 16 bits","ok"];
+ else if(n<=64511)[u,c]=["Documentação (RFC 5398): para livros, cursos e exemplos","med"];
+ else if(n<=65534)[u,c]=["Privado (RFC 6996): uso interno, nunca anunciado na Internet","med"];
+ else if(n===65535)[u,c]=["Reservado (RFC 7300)","ruim"];
+ else if(n<=65551)[u,c]=["Documentação de 32 bits (RFC 5398)","med"];
+ else if(n<=131071)[u,c]=["Reservado: faixa não distribuída","ruim"];
+ else if(n<=4199999999)[u,c]=["Público, de 32 bits","ok"];
+ else if(n<=4294967294)[u,c]=["Privado de 32 bits (RFC 6996)","med"];
+ else [u,c]=["Reservado (RFC 7300)","ruim"];
+ const lac=LAC.some(([a,b])=>n>=a&&n<=b);
+ return{n,dot,bits,u,c,lac}}
+
+/* ---------- 3. Qual caminho? ---------- */
+function caminho(p,t,q){if(p&&q==="peer")return{c:"64501 → 64503",n:2,via:"peering no IXP",custo:"só a porta e o transporte até o IXP"};
+ if(t)return{c:"64501 → 64502 → 64503",n:3,via:"trânsito contratado",custo:"paga pelo volume no trânsito"};
+ if(p)return{c:"64501 → 64503",n:2,via:"peering no IXP",custo:"só a porta e o transporte até o IXP"};
+ return null}
+
+/* ---------- 4. BGP ou NAT? ---------- */
+function decide(c){const F=[],R=[];
+ const precisa=c.mesmo==="sim";
+ if(!precisa){R.push('<span class="ok">Dois provedores com NAT por provedor bastam</span> (Módulo 10): uma rota padrão por provedor e cada saída traduzida para os endereços daquele provedor.');
+  R.push("O preço: cada provedor só leva o tráfego dos próprios endereços, e uma falha muda o endereço público usado. Conexões abertas caem e recomeçam pelo outro.");
+  if(c.ent==="sim")R.push('<span class="med">Serviços acessados de fora</span> continuam publicados pelos endereços de cada provedor; na falha de um, o DNS (Módulo 10) precisa apontar só para o outro.');
+  return{t:"NAT por provedor",R,F}}
+ R.push('<span class="ok">BGP com os dois provedores:</span> o mesmo bloco anunciado pelos dois, e uma falha não muda os endereços.');
+ if(c.ip!=="proprio")F.push("um bloco portável (no Brasil, pelo Registro.br): o do provedor não pode ser anunciado pelo concorrente");
+ if(c.asn!=="sim")F.push("um ASN público, pedido ao mesmo registro");
+ if(c.eq!=="sim")F.push("gente que saiba operar BGP, ou um contrato de suporte: um anúncio errado afeta a Internet, não só a empresa (aula 8.3)");
+ F.push("contratar o serviço de BGP com os dois provedores");
+ return{t:"BGP",R,F}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const A=()=>{const r=asn($("aN").value),o=$("aOut");if(r.erro){o.innerHTML=`<span class="ruim">${r.erro}</span>`;return}
+  o.innerHTML=`<p style="margin:0"><b>AS ${fmt(r.n).replace(/\./g,"")}</b> · asdot <span class="mono">${r.dot}</span> · cabe em ${r.bits} bits</p><p style="margin:6px 0 0"><span class="${r.c}">${r.u}</span>.</p>${r.lac?'<p style="margin:6px 0 0">Faixa entregue pela IANA ao <b>LACNIC</b>, o registro da América Latina e do Caribe.</p>':r.c==="ok"?'<p class="muted" style="margin:6px 0 0">Para saber quem o usa, consulte o whois do RIR responsável.</p>':""}${r.bits===32&&r.n>65535?`<p class="muted" style="margin:6px 0 0">Conta: ${Math.floor(r.n/65536)} × 65.536 + ${r.n%65536} = ${fmt(r.n)}.</p>`:""}`};
+ $("aN").oninput=A;document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{$("aN").value=b.dataset.a;A()});document.querySelector("[data-a]").click();
+ const P=()=>{const r=caminho($("pP").checked,$("pT").checked,$("pQ").value),o=$("pOut");
+  if(!r){o.innerHTML='<span class="ruim">Sem caminho:</span> o regional ficou sem trânsito e sem peering. A usuária não alcança o site, nem o resto da Internet.';return}
+  o.innerHTML=`<p style="margin:0"><b>${r.c}</b> (${r.n} ASs), pelo ${r.via}.</p><p style="margin:6px 0 0">Custo para o regional: ${r.custo}.</p>${$("pP").checked&&$("pT").checked&&$("pQ").value==="transito"?'<p class="med" style="margin:6px 0 0">Com o peering disponível, esta política escolheu o caminho pago: o tráfego que sairia só pelo custo da porta passa a ser cobrado por volume.</p>':""}${!$("pT").checked&&r.via.includes("peering")?'<p class="med" style="margin:6px 0 0">Só o 64503 continua alcançável: o peering cobre apenas os participantes. O resto da Internet ficou sem caminho.</p>':""}`};
+ ["pP","pT","pQ"].forEach(i=>$(i).onchange=P);P();
+ const D=()=>{const r=decide({mesmo:$("dM").value,ent:$("dE").value,ip:$("dI").value,asn:$("dA").value,eq:$("dQ").value});
+  $("dOut").innerHTML=`<p style="margin:0"><b>Recomendação: ${r.t}.</b></p>${r.R.map(x=>`<p style="margin:6px 0 0">${x}</p>`).join("")}${r.F.length?`<p style="margin:8px 0 0"><b>Ainda falta:</b></p><ul style="margin:4px 0 0">${r.F.map(x=>`<li>${x}</li>`).join("")}</ul>`:""}`};
+ ["dM","dE","dI","dA","dQ"].forEach(i=>$(i).onchange=D);D()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.1 — A Internet como rede de sistemas autônomos",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · CCST 1.3 · além do CCNA · Conteúdo da aula; registro de ASNs da IANA (16/12/2026); medições do Lab 8.1 (Packet Tracer)",
+deck:window.DECK,
+mapa:{centro:["Sistemas","autônomos"],ramos:[["AS",["mesma administração","mesma política"]],["ASN",["16 e 32 bits","documentação","privados"]],["Relações",["cliente → provedor","par ↔ par"]],["IXP",["camada 2","IX.br"]],["Presença própria",["bloco portável","ASN","BGP","DNS"]],["Anycast",["DNS e CDNs","cuidado com TCP"]]]},
+anim:{html:`<div class="card"><h2>Que ASN é este?</h2>
+<div class="form"><label for="aN">ASN</label><input id="aN" type="text" spellcheck="false" autocomplete="off"></div>
+<div class="ops"><button class="btn sec" data-a="64500">64500</button><button class="btn sec" data-a="65001">65001</button><button class="btn sec" data-a="1.10">1.10</button><button class="btn sec" data-a="262144">262144</button><button class="btn sec" data-a="23456">23456</button><button class="btn sec" data-a="70000">70000</button><button class="btn sec" data-a="4200000000">4200000000</button><button class="btn sec" data-a="AS 0">AS 0</button></div>
+<div class="reco" id="aOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Faixas do registro da IANA, consultado em 16/12/2026.</p></div>
+<div class="card"><h2>Qual caminho?</h2>
+<p class="muted" style="margin:0">Exemplo 8.1.1: a usuária do regional (AS 64501) acessa o site do AS 64503.</p>
+<div class="form"><label for="pP">Peering 64501–64503 no IXP</label><input id="pP" type="checkbox" checked>
+<label for="pT">Trânsito 64501 → 64502</label><input id="pT" type="checkbox" checked>
+<label for="pQ">Política do regional</label><select id="pQ"><option value="peer">Prefere o peering</option><option value="transito">Prefere o trânsito</option></select></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Dois provedores: BGP ou NAT?</h2>
+<div class="form"><label for="dM">Os endereços públicos precisam continuar os mesmos numa falha?</label><select id="dM"><option value="nao">Não</option><option value="sim">Sim</option></select>
+<label for="dE">Há serviços acessados de fora?</label><select id="dE"><option value="nao">Não</option><option value="sim">Sim</option></select>
+<label for="dI">Endereços</label><select id="dI"><option value="provedor">Do provedor</option><option value="proprio">Bloco próprio, portável</option></select>
+<label for="dA">ASN próprio</label><select id="dA"><option value="nao">Não</option><option value="sim">Sim</option></select>
+<label for="dQ">Equipe com BGP</label><select id="dQ"><option value="nao">Não</option><option value="sim">Sim</option></select></div>
+<div class="reco" id="dOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Faixas de ASN</h2><table><tr><td>1–64495</td><td>públicos 16 bits</td></tr><tr><td>64496–64511</td><td>documentação</td></tr><tr><td>64512–65534</td><td>privados</td></tr><tr><td>131072–4199999999</td><td>públicos 32 bits</td></tr><tr><td>4200000000–4294967294</td><td>privados 32 bits</td></tr><tr><td>0, 23456, 65535, 65552–131071, 4294967295</td><td>reservados</td></tr></table></div>
+<div class="card"><h2>Relações</h2><table><tr><td>Cliente → provedor</td><td>o cliente paga; acesso a toda a Internet</td></tr><tr><td>Par ↔ par</td><td>sem pagamento; só os clientes de cada um</td></tr><tr><td>Peering no IXP</td><td>custo da porta e do transporte</td></tr></table></div>
+<div class="card"><h2>Presença própria</h2><table><tr><td>1</td><td>bloco portável (Registro.br)</td></tr><tr><td>2</td><td>ASN</td></tr><tr><td>3</td><td>anúncio por BGP</td></tr><tr><td>4</td><td>domínio e DNS</td></tr></table></div>`,
+sim:{titulo:"Simulação: ASs no dia a dia",intro:"Escolha a melhor resposta.",fim:"Relação define o anúncio; política define o caminho.",casos:[
+{p:"📘 Um material de curso precisa de um ASN de exemplo.",o:["64496 a 64511","Um ASN real qualquer"],c:0,e:"Faixa de documentação."},
+{p:"🏢 A empresa quer anunciar o mesmo bloco por dois provedores.",o:["Bloco portável e ASN","Só um segundo link"],c:0,e:"E BGP com os dois."},
+{p:"💰 Um provedor regional quer pagar menos trânsito.",o:["Entrar num IXP","Trocar de ASN"],c:0,e:"O tráfego com os participantes sai pelo peering."},
+{p:"🧭 A borda vê o caminho 64501 64503.",o:["Provedor e dono do prefixo","Dois roteadores"],c:0,e:"O AS_PATH lista ASs."},
+{p:"🇧🇷 Onde fazer peering com muitos ASs no Brasil?",o:["No IX.br","No Registro.br"],c:0,e:"Operado pelo NIC.br."},
+{p:"🌐 O DNS responde do servidor mais próximo, com o mesmo IP no mundo todo.",o:["Anycast","NAT"],c:0,e:"O mesmo prefixo em vários lugares."},
+{p:"📉 Conexões TCP longas caem num serviço anycast.",o:["A rota mudou no meio","DNS lento"],c:0,e:"Outro servidor não conhece a conexão."},
+{p:"💸 Dois provedores sem BGP: o que muda numa falha?",o:["O IP público de saída","Nada"],c:0,e:"Cada um só leva os próprios endereços."}]},
+quiz:[
+{p:"Um AS é:",o:["Redes sob uma administração e uma política","Um roteador de borda","Um bloco /24"],c:0,e:"Um AS tem muitos roteadores e pode ter muitos blocos; o que o define é a administração e a política."},
+{p:"ASNs privados de 16 bits:",o:["64512 a 65534","64496 a 64511","1 a 64495"],c:0,e:"64496 a 64511 é a faixa de documentação; 1 a 64495, a pública."},
+{p:"1.10 em decimal:",o:["65546","110","65610"],c:0,e:"1 × 65.536 + 10 = 65.546."},
+{p:"No peering, em geral:",o:["Ninguém paga","O menor paga","O IXP paga"],c:0,e:"Cada lado paga só a própria porta e o transporte; não há cobrança pelo tráfego."},
+{p:"O AS_PATH lista:",o:["Os ASs atravessados","Os roteadores","Os IXPs"],c:0,e:"São números de AS, não de roteadores. Um AS só se repete de propósito, com o prepend (aula 8.3)."},
+{p:"No Brasil, o IX.br é operado pelo:",o:["NIC.br","LACNIC","Registro.br"],c:0,e:"O Registro.br cuida de domínios e blocos; o LACNIC é o registro regional."},
+{p:"Bloco do provedor é:",o:["Não portável","Portável","Privado"],c:0,e:"Ao trocar de provedor, os endereços ficam com ele."},
+{p:"O AS_TRANS é o:",o:["23456","65535","0"],c:0,e:"Representa um ASN de 32 bits diante de um vizinho que só entende 16."},
+{p:"Anycast é mais comum em:",o:["Transações curtas, como DNS sobre UDP","Downloads longos por TCP","Telnet"],c:0,e:"Numa transação curta, é improvável que a rota mude no meio."},
+{p:"A estrutura da Internet é:",o:["Hierárquica com muitas ligações laterais","Uma árvore","Uma estrela"],c:0,e:"O peering cria ligações laterais em todos os níveis."}],
+flash:[["AS","Administração e política únicas."],["ASN","Número do AS."],["64496–64511","Documentação."],["64512–65534","Privados."],["asdot","1.10 = 65546."],["AS_TRANS","23456."],["Trânsito","O cliente paga."],["Peering","Troca entre pares."],["AS_PATH","ASs atravessados."],["Provedor regional","Compra trânsito, vende acesso."],["IXP","Ponto de troca."],["IX.br","IXP brasileiro."],["Bloco portável","Do registro regional."],["Anycast","Um prefixo, vários lugares."],["CDN","Conteúdo perto do usuário."]],
+pratica:{aba:"Lab 8.1 · ASs",html:`<div class="card"><h2>Os ASs do Lab 8.1</h2>
+<p class="aviso">A configuração do BGP é da aula 8.2. Aqui, só a leitura dos ASs. As saídas são as do Packet Tracer 9.0.1 (04/12/2026; ficha <span class="mono">etapa3/fichas/lab-8.1.md</span>).</p>
+<pre class="cfg">              INT (AS 64503) — 203.0.113.0/24
+             /                \\
+      P1 (AS 64501)      P2 (AS 64502)
+             \\                /
+              BORDA (AS 64500) — 198.51.100.0/24</pre>
+<ol><li>Diga a relação de cada ligação: a BORDA é cliente de quem? Quem é o dono de 203.0.113.0/24?</li>
+<li>Leia as linhas medidas na BORDA e conte os ASs de cada caminho:</li></ol>
+<pre class="cfg">*> 203.0.113.0/24  192.0.2.1   … 64501 64503 i
+*                  192.0.2.5   … 64502 64503 i
+*> 198.51.100.0/24 0.0.0.0     … 32768 i</pre>
+<ol start="3"><li>Com a sessão do P1 desligada, o <span class="mono">tracert</span> do PC foi 198.51.100.1 → 192.0.2.5 → 203.0.113.1. Por qual AS passou?</li>
+<li>Quantos ASs são vizinhos diretos da BORDA?</li></ol>
+<details><summary>Respostas</summary><ol><li>A BORDA é cliente do P1 e do P2; o INT (AS 64503) é o dono do prefixo.</li><li>Dois ASs nos dois caminhos: o do provedor e o do dono. O próprio prefixo não tem AS no caminho: ele nasceu aqui.</li><li>Pelo AS 64502 (P2).</li><li>Dois: o P1 (64501) e o P2 (64502). O INT só é alcançado através deles.</li></ol></details></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.cam{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.cam span{border:1px solid currentColor;border-radius:8px;padding:4px 8px;font-size:13px}
+.cam b{font-size:12px;font-weight:600}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const num=s=>{s=String(s).trim().replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".");return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const rel=s=>{s=String(s).trim().replace("−","-").replace(",",".");return /^-?\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=(x,c=1)=>(+x.toFixed(c)).toLocaleString("pt-BR",{maximumFractionDigits:c});
+
+/* ---------- 1. caminho ---------- */
+const GER={g4:{n:"4G",t:"eNodeB",c:["S-GW","P-GW"],g:"MME",ip:"P-GW",a:"S-GW"},ns:{n:"5G não autônomo",t:"gNB, com apoio do eNodeB",c:["S-GW","P-GW"],g:"MME",ip:"P-GW",a:"S-GW"},sa:{n:"5G autônomo",t:"gNB",c:["UPF"],g:"AMF e SMF",ip:"SMF, que escolhe o UPF",a:"UPF"}};
+function caminho(g,e){const x=GER[g],nos=["Celular",x.t,...x.c,"Internet"],lig=["rádio",...x.c.map(()=>"túnel GTP"),"IP comum"];
+ const T={n:`O pacote viaja em túnel (UDP 2152) entre a torre e o ${x.c[x.c.length-1]}. O controle (${x.g}) não toca nos dados.`,
+ h:`A rede troca a ponta do túnel: o ${x.a} passa a entregar à torre nova. O IP <b>não muda</b>, pois pertence ao núcleo. Há uma pausa curta, que aparece como um ping alto ou perdido.`,
+ d:`O celular dormia. A rede o chama pelo rádio, ele acorda, e só então o pacote é entregue. Por isso, o primeiro ping é mais lento.`,
+ l:`O ${x.g} confere a identidade com a base de assinantes. Depois, o túnel é criado e o aparelho recebe o endereço IP (quem atribui: ${x.ip}).`};
+ return{nos,lig,t:T[e],ex:g==="ns"?"A antena é 5G, mas o núcleo é o do 4G: sem fatiamento nem UPF perto do usuário.":g==="sa"?"O UPF pode ficar perto do usuário e encurtar o caminho.":""}}
+
+/* ---------- 2. sinal ---------- */
+function sinal(p,s){const f=p>=-80?0:p>=-90?1:p>=-100?2:3,FN=[["ok","muito forte"],["ok","forte"],["med","regular"],["ruim","fraco"]][f],q=s>=13?0:s>=0?1:2,QN=[["ok","limpo"],["med","com alguma sujeira"],["ruim","mais sujeira do que sinal"]][q];
+ const d=f===3&&q===2?"Falta cobertura. Mude o roteador de lugar, perto de uma janela, ou use antena externa.":f===3?`Está longe da torre${q?"":", mas limpo"}: uma antena externa tende a ajudar.`:q===2?"Há força, mas com interferência. Não adianta só aumentar o ganho. Mude a posição ou use antena direcional, apontada para uma torre.":q===1?"Deve funcionar. Teste outra posição: alguns metros podem melhorar a limpeza.":f===2?"Deve funcionar bem. Se estiver lento, desconfie da célula cheia.":"O rádio está bom. Se estiver lento, a causa é outra: célula cheia, limite do plano ou servidor.";return{FN,QN,d}}
+
+/* ---------- 3. endereço ---------- */
+function ender(t,v6){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(t.trim());if(!m||m.slice(1).some(x=>+x>255))return{E:["Digite um IPv4 completo, como 100.64.20.7."]};const[a,b,c,d]=m.slice(1).map(Number);let r;
+ if(a===100&&b>=64&&b<=127)r=["med","CGNAT (100.64.0.0/10).","O IPv4 público é dividido com outros clientes.",0];
+ else if(a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168))r=["med","Privado.","Há NAT no caminho: da operadora, do próprio roteador ou do celular que compartilha a rede.",0];
+ else if(a===192&&b===0&&c===0&&d<8)r=["med","IPv4 interno do 464XLAT.","A rede entrega só IPv6, e o aparelho cria um IPv4 local para aplicativos antigos.",0];
+ else if(a===169&&b===254)r=["ruim","Automático: não recebeu endereço.","Confira a conexão com o roteador ou o celular.",-1];
+ else if(a===0||a===127||a>=224||(a===192&&b===0&&c===0))r=["ruim","Não é endereço de aparelho.","Confira o que você copiou.",-1];
+ else if((a===192&&b===0&&c===2)||(a===198&&b===51&&c===100)||(a===203&&b===0&&c===113))r=["med","Reservado para documentação.","Só aparece em exemplos como este. Um endereço público se comportaria assim:",1];
+ else r=["ok","Público.","Pertence só a esta conexão.",1];
+ const i4=r[3]===1?"Pode receber conexões de fora, se a operadora e o firewall permitirem.":r[3]===0?"Não recebe conexões de fora. A VPN precisa partir daqui.":"";
+ return{r,i4,i6:r[3]<0?"":v6?"Há IPv6 global: a entrada pode ser possível por ele, se a operadora e o firewall permitirem.":"Sem IPv6, não há outro caminho de entrada."}}
+
+/* ---------- 4. ping ---------- */
+function pings(t){const L=[];if(/^[\d\s.,;*x]+$/i.test(t.trim())&&t.trim())t.trim().split(/[\s,;]+/).filter(Boolean).forEach(x=>L.push(/^\d+(\.\d+)?$/.test(x)?+x:null));
+ else t.split(/\r?\n/).forEach(l=>{const m=/(?:tempo|time)\s*([=<])\s*(\d+(?:[.,]\d+)?)\s*ms/i.exec(l);if(m)L.push(+m[2].replace(",","."));else if(/esgotado|timed out|inacess|unreachable/i.test(l))L.push(null)});return L}
+function resumo(L){const v=L.filter(x=>x!==null),n=v.length,r={n:L.length,perda:(L.length-n)/L.length*100};if(n){r.med=v.reduce((a,b)=>a+b)/n;r.min=Math.min(...v);r.max=Math.max(...v);let s=0;for(let i=1;i<n;i++)s+=Math.abs(v[i]-v[i-1]);r.vr=n>1?s/(n-1):0;if(n>2&&L[0]!==null){const o=v.slice(1),m=o.reduce((a,b)=>a+b)/o.length;r.acordou=v[0]>2*m&&v[0]-m>50;r.resto=m}}return r}
+const PNG=["Resposta de 203.0.113.10: bytes=32 tempo=312ms TTL=54\nResposta de 203.0.113.10: bytes=32 tempo=48ms TTL=54\nResposta de 203.0.113.10: bytes=32 tempo=52ms TTL=54\nResposta de 203.0.113.10: bytes=32 tempo=45ms TTL=54","42 180 55 210 48 160 61 195","38 41 * 290 44 39 42 40","9 10 9 11 10 9 10 9"];
+
+/* ---------- 5. franquia ---------- */
+function dura(s){if(s<3600)return`${fmt(s/60)} minutos`;if(s<86400*2)return`${fmt(s/3600)} ${s<7200?"hora":"horas"}`;return`${fmt(s/86400)} dias`}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const r=caminho($("gG").value,$("gE").value);$("gOut").innerHTML=`<div class="cam">${r.nos.map((n,i)=>`<span>${n}</span>${r.lig[i]?`<b>${r.lig[i]} →</b>`:""}`).join("")}</div><p style="margin:8px 0 0">${r.t}</p>${r.ex?`<p style="margin:6px 0 0">${r.ex}</p>`:""}`};
+ ["gG","gE"].forEach(i=>$(i).onchange=R1);const PC=[["g4","n"],["g4","h"],["g4","d"],["ns","n"],["sa","n"]];document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const p=PC[+b.dataset.g];$("gG").value=p[0];$("gE").value=p[1];R1()});document.querySelector("[data-g]").click();
+ /* 2 */
+ const SN=[["-78","20"],["-112","15"],["-114","-3"],["-82","-2"],["-95","15"]];
+ const R2=()=>{const p=rel($("rP").value),s=rel($("rS").value),o=$("rOut"),E=[];if(isNaN(p)||p<-156||p>-31)E.push("RSRP: um número negativo, de −156 a −31 dBm.");if(isNaN(s)||s<-23||s>40)E.push("SINR: de −23 a 40 dB.");if(E.length){o.innerHTML=erro(E);return}const r=sinal(p,s);
+  o.innerHTML=`<p style="margin:0">Força: <span class="${r.FN[0]}">${r.FN[1]}</span>. Limpeza: <span class="${r.QN[0]}">${r.QN[1]}</span>.</p><p style="margin:6px 0 0">${r.d}</p>`};
+ ["rP","rS"].forEach(i=>$(i).oninput=R2);document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const p=SN[+b.dataset.r];$("rP").value=p[0];$("rS").value=p[1];R2()});document.querySelector("[data-r]").click();
+ /* 3 */
+ const EN=[["100.64.20.7","0"],["100.64.20.7","1"],["192.168.43.120","0"],["192.0.0.4","1"],["203.0.113.25","0"]];
+ const R3=()=>{const r=ender($("eI").value,$("eV").value==="1"),o=$("eOut");if(r.E){o.innerHTML=erro(r.E);return}o.innerHTML=`<p style="margin:0"><span class="${r.r[0]}">${r.r[1]}</span> ${r.r[2]}</p>${r.i4?`<p style="margin:6px 0 0"><b>IPv4:</b> ${r.i4}</p>`:""}${r.i6?`<p style="margin:6px 0 0"><b>IPv6:</b> ${r.i6}</p>`:""}`};
+ $("eI").oninput=R3;$("eV").onchange=R3;document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const p=EN[+b.dataset.e];$("eI").value=p[0];$("eV").value=p[1];R3()});document.querySelector("[data-e]").click();
+ /* 4 */
+ const R4=()=>{const L=pings($("pI").value),o=$("pOut");if(L.length<2){o.innerHTML=erro(["Cole ao menos duas respostas do ping, ou os tempos separados por espaço (use * para perda)."]);return}const r=resumo(L);if(r.med===undefined){o.innerHTML=`<span class="ruim">Nenhuma resposta.</span> O destino não respondeu. Teste outro antes de culpar a rede: alguns ignoram o ping.`;return}
+  const c=[];if(r.acordou)c.push(`O primeiro ping (${fmt(L[0])} ms) destoa: o aparelho devia estar dormindo. Sem ele, a média é ${fmt(r.resto)} ms.`);const instavel=r.vr>30&&!r.acordou;if(r.perda>0)c.push(`Houve perda. ${L.length<20?"Com poucas amostras, repita com 100 pings antes de concluir.":"Veja o sinal e a carga da célula."}`);if(instavel)c.push("A variação é alta: ruim para voz e vídeo, mesmo com média aceitável.");if(!c.length)c.push(r.vr>30?"Repita o teste: a variação é alta.":"Estável nesta amostra.");
+  o.innerHTML=`<div class="tw"><table><tr><td>Média</td><td><b>${fmt(r.med)} ms</b></td></tr><tr><td>Mínimo e máximo</td><td>${fmt(r.min)} e ${fmt(r.max)} ms</td></tr><tr><td>Variação média entre pings</td><td><b>${fmt(r.vr)} ms</b></td></tr><tr><td>Perda</td><td><b>${fmt(r.perda)}%</b> de ${r.n}</td></tr></table></div>${c.map(x=>`<p style="margin:6px 0 0">${x}</p>`).join("")}`};
+ $("pI").oninput=R4;document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{$("pI").value=PNG[+b.dataset.p];R4()});document.querySelector("[data-p]").click();
+ /* 5 */
+ const FQ=[["100","10","24"],["100","2","10"],["20","0,5","10"]];
+ const R5=()=>{const g=num($("fG").value),m=num($("fM").value),h=num($("fH").value),o=$("fOut"),E=[];if(isNaN(g)||g<=0||g>1e6)E.push("Franquia: um número maior que zero, em GB.");if(isNaN(m)||m<=0||m>1e5)E.push("Consumo médio: maior que zero, em Mbit/s.");if(isNaN(h)||h<=0||h>24)E.push("Horas por dia: de 0,1 a 24.");if(E.length){o.innerHTML=erro(E);return}
+  const s=g*8000/m,dia=m*h*3600/8000,d=g/dia;o.innerHTML=`<p style="margin:0">Uso contínuo: a franquia acaba em <b>${dura(s)}</b>.</p><p style="margin:6px 0 0">Com ${fmt(h)} h por dia: ${fmt(dia)} GB por dia, ou <b>${fmt(d)} ${d<1.95?"dia":"dias"}</b>.</p><p style="margin:6px 0 0"><span class="${d<3?"ruim":d<15?"med":"ok"}">${d<3?"Dura pouco.":d<15?"Cobre uma falha de alguns dias.":"Folgada para contingência."}</span> ${d<15?"Limite o que passa pelo enlace reserva.":""}</p>`};
+ ["fG","fM","fH"].forEach(i=>$(i).oninput=R5);document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const p=FQ[+b.dataset.d];["fG","fM","fH"].forEach((i,k)=>$(i).value=p[k]);R5()});document.querySelector("[data-d]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.6 — Redes celulares: 4G LTE e 5G",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCST 3.2; arquitetura além do CCNA · Com foco na contingência de filiais",
+deck:window.DECK,
+mapa:{centro:["Redes","celulares"],ramos:[["Rádio",["faixa licenciada","vagas da torre","RSRP e SINR"]],["4G",["MME e HSS","S-GW","P-GW"]],["5G",["AMF e SMF","UPF","autônomo ou não"]],["Mobilidade",["túnel GTP","handover","IP mantido"]],["Endereço",["CGNAT","IPv6","464XLAT"]],["Na empresa",["contingência","franquia","VPN de saída"]]]},
+anim:{html:`<div class="card"><h2>Caminho do pacote</h2>
+<div class="form"><label for="gG">Rede</label>${op("gG",Object.entries(GER).map(x=>[x[0],x[1].n]))}<label for="gE">Momento</label>${op("gE",[["l","ligou o aparelho"],["n","navegando"],["h","mudou de torre"],["d","estava dormindo"]])}</div>
+${bt("g",["4G navegando","Mudou de torre","Estava dormindo","5G não autônomo","5G autônomo"])}<div class="reco" id="gOut" aria-live="polite"></div></div>
+<div class="card"><h2>Ler o sinal</h2>
+<div class="form"><label for="rP">Força, RSRP (dBm)</label><input id="rP" autocomplete="off"><label for="rS">Limpeza, SINR (dB)</label><input id="rS" autocomplete="off"></div>
+${bt("r",["Perto da torre","Longe e limpo","Longe e sujo","Forte e sujo","Regular e limpo"])}<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Faixas de força (−80, −90 e −100 dBm) usadas por fabricantes como Ubiquiti. Outros adotam limites diferentes. O corte de 13 dB para "limpo" é uma escolha didática.</p></div>
+<div class="card"><h2>Que endereço recebi?</h2>
+<div class="form"><label for="eI">IPv4 do roteador</label><input id="eI" inputmode="decimal" autocomplete="off"><label for="eV">Tem IPv6 global?</label>${op("eV",[["0","não"],["1","sim"]])}</div>
+${bt("e",["CGNAT","CGNAT com IPv6","Pelo celular","Só IPv6 na rede","Público (exemplo)"])}<div class="reco" id="eOut" aria-live="polite"></div></div>
+<div class="card"><h2>Analisar o ping</h2>
+<label class="rot" for="pI">Saída do ping ou tempos em ms</label><textarea id="pI" class="cola" spellcheck="false"></textarea>
+${bt("p",["Primeiro lento","Muita variação","Uma perda","Cabo"])}<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Amostras criadas para o exercício.</p></div>
+<div class="card"><h2>Quanto dura a franquia?</h2>
+<div class="form"><label for="fG">Franquia (GB)</label><input id="fG" inputmode="decimal" autocomplete="off"><label for="fM">Consumo médio (Mbit/s)</label><input id="fM" inputmode="decimal" autocomplete="off"><label for="fH">Horas de uso por dia</label><input id="fH" inputmode="decimal" autocomplete="off"></div>
+${bt("d",["Filial inteira","Só o essencial","Só vendas"])}<div class="reco" id="fOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>4G e 5G</h2><table><tr><th>Papel</th><th>4G</th><th>5G</th></tr><tr><td>Torre</td><td>eNodeB</td><td>gNB</td></tr><tr><td>Acesso e mobilidade</td><td>MME</td><td>AMF</td></tr><tr><td>Sessões</td><td>MME e gateways</td><td>SMF</td></tr><tr><td>Dados</td><td>S-GW e P-GW</td><td>UPF</td></tr><tr><td>Assinantes</td><td>HSS</td><td>UDM e AUSF</td></tr></table></div>
+<div class="card"><h2>Sinal</h2><table><tr><td>Fraco</td><td>lugar ou antena externa</td></tr><tr><td>Forte e sujo</td><td>posição ou antena direcional</td></tr><tr><td>Forte, limpo e lento</td><td>célula cheia ou plano</td></tr></table></div>
+<div class="card"><h2>Endereço recebido</h2><table><tr><td>100.64 a 100.127</td><td>CGNAT</td></tr><tr><td>192.0.0.0 a .7</td><td>464XLAT</td></tr><tr><td>IPv6 global</td><td>firewall decide</td></tr></table></div>`,
+sim:{titulo:"Simulação: rede celular na prática",intro:"Escolha a melhor resposta.",fim:"Sinal, endereço, variação e franquia: confira os quatro antes de confiar no reserva.",casos:[
+{p:"🏬 A matriz não consegue abrir a VPN até a filial em 4G.",o:["Fazer a filial iniciar a VPN","Abrir portas no roteador da filial"],c:0,e:"Com CGNAT, abrir portas na filial não alcança a operadora."},
+{p:"📶 RSRP −82 dBm e SINR −2 dB. Está lento.",o:["Mudar a posição ou usar antena direcional","Pôr um amplificador"],c:0,e:"O amplificador aumenta também a interferência."},
+{p:"🚌 Num ônibus, o IP do celular não muda.",o:["Normal: ele pertence ao núcleo","Defeito no handover"],c:0,e:"Só a ponta do túnel muda."},
+{p:"🏭 Um fornecedor promete fatiamento na rede 5G da cidade.",o:["Perguntar se é autônoma e pedir o compromisso por escrito","Aceitar: o celular mostra 5G"],c:0,e:"O ícone não distingue os núcleos."},
+{p:"⏱️ Primeiro ping 300 ms; os outros, 45 ms.",o:["Aparelho acordando: normal","Trocar de operadora"],c:0,e:"Descarte o primeiro ao calcular a média."},
+{p:"📞 Média de 60 ms, mas a voz pica.",o:["Olhar a variação e a perda","A média está boa: culpar o telefone"],c:0,e:"A média esconde os picos."},
+{p:"💾 O cabo caiu e o 4G esgotou a franquia em uma manhã.",o:["Bloquear backup e atualizações no reserva","Só contratar mais GB"],c:0,e:"Priorize primeiro; depois dimensione."},
+{p:"🕐 Todo dia às 18 h a Internet móvel fica lenta, com sinal bom.",o:["Célula cheia: medir em outros horários","Trocar a antena"],c:0,e:"O rádio está bom; faltam vagas."}]},
+quiz:[
+{p:"No 4G, quem distribui o uso do rádio é:",o:["A estação-base","Cada aparelho","O P-GW"],c:0,e:"Para os dados, não há sorteio: a cada milissegundo, ela define quem usa cada bloco."},
+{p:"O plano de controle do 4G fica no:",o:["MME","S-GW","P-GW"],c:0,e:"Ele autentica e sabe onde o aparelho está, mas não leva os pacotes."},
+{p:"Os dados entre a torre e o núcleo viajam em:",o:["Túnel GTP sobre UDP","VLAN","Túnel CAPWAP"],c:0,e:"A porta é a UDP 2152."},
+{p:"No 5G não autônomo, o núcleo é:",o:["Do 4G","Do 5G","Da Internet"],c:0,e:"Só a antena é nova."},
+{p:"A função do 5G que leva os pacotes é:",o:["UPF","AMF","UDM"],c:0,e:"AMF e UDM são do controle."},
+{p:"O fatiamento depende de:",o:["Núcleo 5G","Uma antena maior","IPv4 público"],c:0,e:"Por isso o 5G não autônomo não oferece."},
+{p:"RSRP mede:",o:["Força do sinal","Velocidade","Número de usuários"],c:0,e:"A limpeza é o SINR."},
+{p:"SINR de 0 dB significa:",o:["Sinal igual ao ruído com interferência","Sinal perfeito","Sem sinal"],c:0,e:"Zero dB quer dizer razão de 1 para 1."},
+{p:"Um IPv4 100.64.20.7 indica:",o:["CGNAT","Endereço público","Falha de DHCP"],c:0,e:"A faixa 100.64.0.0/10 é reservada para isso (RFC 6598)."},
+{p:"Na contingência, a medida que mais afeta a voz é:",o:["A variação da latência","O nome da rede","O tamanho da franquia"],c:0,e:"A média esconde os picos."}],
+flash:[["eNodeB","Torre do 4G."],["gNB","Torre do 5G."],["MME","Controle do 4G."],["P-GW","Saída para a Internet; dá o IP."],["S-GW","Âncora entre torres."],["UPF","Leva os dados no 5G."],["AMF","Acesso e mobilidade no 5G."],["GTP-U","Túnel de dados, UDP 2152."],["Handover","Troca de torre sem trocar o IP."],["NSA","5G com núcleo 4G."],["SA","5G com núcleo 5G."],["RSRP","Força, em dBm."],["SINR","Limpeza, em dB."],["CGNAT","IPv4 público dividido."],["464XLAT","IPv4 para aplicativos em rede só IPv6."]],
+pratica:{aba:"Examinar e planejar",html:`<div class="card"><h2>1. A rede do seu celular</h2>
+<p class="aviso">Consome dados do seu plano. Não publique o endereço IP, o número do chip (ICCID) nem o IMEI que aparecem nessas telas.</p>
+<ol class="passos"><li>Desligue o Wi-Fi do celular.</li>
+<li>No Android, procure "Status do SIM" nas Configurações, em geral dentro de "Sobre o telefone". O caminho muda conforme o fabricante.</li>
+<li>Anote o tipo de rede e a intensidade do sinal, em dBm.</li>
+<li>Repita perto da janela, no centro da casa e no banheiro. Anote as três medidas.</li>
+<li>Veja o endereço IP, na mesma área. Use "Que endereço recebi?" para classificá-lo.</li></ol>
+<p class="muted">Se a tela não mostrar dBm ou o IP, registre isso. Não é preciso instalar nada.</p></div>
+<div class="card"><h2>2. Meça a variação</h2>
+<p>Opcional, num notebook seu conectado ao ponto de acesso do celular.</p>
+<ol class="passos"><li><span class="mono">ping -n 30 registro.br</span></li><li>Cole a saída em "Analisar o ping".</li><li>Volte ao Wi-Fi ou ao cabo e repita. Compare a <b>variação</b>, e não só a média.</li></ol>
+<p class="muted">Se não houver resposta, o destino pode ignorar o ping: tente outro.</p></div>
+<div class="card"><h2>3. Planeje a contingência</h2>
+<p>Uma loja usa em média 8 Mbit/s, 12 horas por dia. Vendas e voz somam 1 Mbit/s. O plano 4G tem 50 GB, o roteador recebeu 100.70.1.9 e mediu RSRP −108 dBm e SINR 10 dB.</p>
+<p>a) Quanto dura a franquia com tudo? E só com vendas e voz?<br>b) A matriz pode iniciar a VPN?<br>c) O que melhorar no sinal?<br>d) Como testar sem esperar uma falha?</p>
+<details><summary>Gabarito</summary><p>a) Tudo: 8 × 12 × 3.600 ÷ 8.000 = 43,2 GB por dia, ou cerca de 1,2 dia. Só o essencial: 5,4 GB por dia, ou cerca de 9,3 dias.<br>b) Não: é CGNAT. A loja inicia a VPN.<br>c) Está fraco, com alguma sujeira: mudar o roteador de lugar ou usar antena externa.<br>d) Desligar o enlace principal em horário combinado, conferir a rota, a VPN, uma venda e uma chamada, e depois religar e confirmar a volta.</p></details>
+<h3>Critério de aprovação</h3><p>Três medidas de sinal com o local, o endereço classificado sem publicá-lo e o plano com as quatro respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

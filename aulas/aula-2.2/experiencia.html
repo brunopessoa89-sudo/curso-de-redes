@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.term{background:#0b1220;color:#d1fae5;font:13px/1.45 ui-monospace,Consolas,monospace;border-radius:10px;padding:12px;min-height:90px;max-height:260px;overflow-y:auto;white-space:pre-wrap}
+.term .er{color:#fca5a5}.term .ok{color:#86efac}.term .dim{color:#94a3b8}
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+svg text{font:12px system-ui,sans-serif;fill:var(--tx)}
+.calc label{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0}
+.calc input,.calc select{font:inherit;padding:4px 6px;border-radius:8px;width:6em}
+.big{font:700 20px ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+function initAnim(){const $=id=>document.getElementById(id);const ns="http://www.w3.org/2000/svg";
+ /* ---------- 1. barramento compartilhado × switch full-duplex ---------- */
+ const X={A:60,B:200,C:340,D:480};let modo="bus",ocupado=false;
+ const T=$("tBus"),log=(t,c)=>{T.insertAdjacentHTML("beforeend",`<span class="${c||""}">${t}</span>\n`);T.scrollTop=T.scrollHeight};
+ const desenha=()=>{const s=$("bus");let h="";
+  if(modo==="bus"){h+=`<line x1="30" y1="110" x2="510" y2="110" stroke="${mmCor("--tx2")}" stroke-width="6"/><text x="270" y="140" text-anchor="middle">um único cabo: um domínio de colisão</text>`;
+   for(const n in X)h+=`<line x1="${X[n]}" y1="70" x2="${X[n]}" y2="110" stroke="${mmCor("--tx2")}" stroke-width="3"/><rect x="${X[n]-24}" y="40" width="48" height="30" rx="6" fill="${mmCor("--c1")}"/><text x="${X[n]}" y="60" text-anchor="middle" style="fill:#fff;font-weight:700">${n}</text>`}
+  else{h+=`<rect x="235" y="120" width="70" height="34" rx="6" fill="${mmCor("--c2")}"/><text x="270" y="142" text-anchor="middle" style="fill:#fff;font-weight:700">switch</text>`;
+   for(const n in X){h+=`<line x1="${X[n]}" y1="70" x2="${n<"C"?262:278}" y2="120" stroke="${mmCor("--tx2")}" stroke-width="3"/><line x1="${X[n]+6}" y1="70" x2="${(n<"C"?262:278)+6}" y2="120" stroke="${mmCor("--tx2")}" stroke-width="3"/><rect x="${X[n]-24}" y="40" width="48" height="30" rx="6" fill="${mmCor("--c1")}"/><text x="${X[n]}" y="60" text-anchor="middle" style="fill:#fff;font-weight:700">${n}</text>`}
+   h+=`<text x="270" y="178" text-anchor="middle">um enlace por porta, um caminho para cada sentido</text>`}
+  h+=`<g id="sinais"></g>`;s.innerHTML=h};
+ const pulso=(x0,x1,cor,ms)=>new Promise(r=>{const g=$("sinais");const ln=document.createElementNS(ns,"line");ln.setAttribute("y1","110");ln.setAttribute("y2","110");ln.setAttribute("stroke",cor);ln.setAttribute("stroke-width","10");ln.setAttribute("stroke-linecap","round");ln.setAttribute("opacity",".8");g.appendChild(ln);const t0=performance.now();
+  const f=t=>{const k=Math.min(1,(t-t0)/ms);ln.setAttribute("x1",x0);ln.setAttribute("x2",x0+(x1-x0)*k);if(k<1)requestAnimationFrame(f);else r(ln)};requestAnimationFrame(f)});
+ const espera=ms=>new Promise(r=>setTimeout(r,ms));
+ const trava=v=>{ocupado=v;document.querySelectorAll("#busOps button").forEach(b=>b.disabled=v)};
+ async function sozinho(){trava(true);T.innerHTML="";
+  if(modo==="sw"){log("A envia a B pelo seu enlace com o switch.");log("Ninguém mais usa esse enlace: não há como colidir.","ok");trava(false);return}
+  log("A quer enviar um quadro a B. Escuta o meio: livre. Transmite.");await Promise.all([pulso(X.A,30,mmCor("--c3"),700),pulso(X.A,510,mmCor("--c3"),700)]);log("O quadro chega a todos; só B o aceita.","ok");await espera(500);$("sinais").innerHTML="";trava(false)}
+ async function juntos(){trava(true);T.innerHTML="";
+  if(modo==="sw"){log("A envia a B e C envia a D ao mesmo tempo.");log("Cada quadro segue no seu enlace, em full-duplex: transmitir e receber ao mesmo tempo, sem CSMA/CD ativo.","ok");log("Colisões não existem aqui. Se o contador crescer, a porta está em half-duplex.","dim");trava(false);return}
+  let n=0;const tent={A:0,C:0};
+  while(true){n++;log(`Tentativa ${n}: A e C escutam o meio, livre, e transmitem juntos.`);
+   await Promise.all([pulso(X.A,270,mmCor("--c3"),600),pulso(X.C,270,"#f59e0b",600)]);
+   log(`Colisão ${n}: os sinais se misturam. Os dois param e enviam o jam.`,"er");await pulso(30,510,"#ef4444",350);await espera(300);$("sinais").innerHTML="";
+   if(n>=16){log("16 tentativas: não há novo recuo. A e C desistem dos seus quadros.","er");break}
+   const m=Math.min(n,10),lim=2**m-1,kA=Math.floor(Math.random()*(lim+1)),kC=Math.floor(Math.random()*(lim+1));
+   log(`Recuo: m = ${m}, K sorteado entre 0 e ${lim}. A sorteia ${kA}; C sorteia ${kC}.`,"dim");
+   if(kA!==kC){const p=kA<kC?"A":"C",q=p==="A"?"C":"A";log(`${p} termina a espera primeiro, escuta o meio livre e transmite.`);await Promise.all([pulso(X[p],30,mmCor("--c3"),600),pulso(X[p],510,mmCor("--c3"),600)]);log(`${q} escuta o meio ocupado e espera; depois transmite. Ambos entregues.`,"ok");await espera(400);$("sinais").innerHTML="";break}
+   log("Sortearam o mesmo K: nova colisão.","er")}
+  trava(false)}
+ $("bSo").onclick=sozinho;$("bJu").onclick=juntos;
+ $("bModo").onclick=()=>{modo=modo==="bus"?"sw":"bus";$("bModo").textContent=modo==="bus"?"Ver a Ethernet comutada, full-duplex":"Ver o meio compartilhado, half-duplex";T.innerHTML="";desenha()};
+ desenha();
+ /* ---------- 2. recuo exponencial binário ---------- */
+ const rec=()=>{const n=parseInt($("rN").value,10),v=+$("rV").value;
+  if(!(n>=1&&n<=16)){$("rOut").innerHTML="Digite um número de colisões seguidas entre 1 e 16.";return}
+  if(n===16){$("rOut").innerHTML="<b>16ª colisão seguida:</b> não há novo recuo. O nó desiste do quadro.";return}
+  const m=Math.min(n,10),lim=2**m-1,bit=512/(v*1e6)*1e6;
+  const fmt=x=>x.toLocaleString("pt-BR",{maximumFractionDigits:2});
+  $("rOut").innerHTML=`m = mín(${n}, 10) = <b>${m}</b> · K de 0 a <b>${lim.toLocaleString("pt-BR")}</b><br>512 tempos de bit a ${v.toLocaleString("pt-BR")} Mb/s = 512 ÷ ${(v*1e6).toLocaleString("pt-BR")} = <b>${fmt(bit)} µs</b><br>Espera máxima: ${lim.toLocaleString("pt-BR")} × ${fmt(bit)} µs = <span class="big">${fmt(lim*bit)} µs</span>${n===15?"<br><b>Se a próxima tentativa, a 16ª, também colidir, o nó desiste do quadro.</b>":""}`};
+ $("rN").oninput=rec;$("rV").onchange=rec;rec();
+ /* ---------- 3. eficiência do ALOHA com intervalos ---------- */
+ const alo=()=>{const N=parseInt($("aN").value,10);
+  if(!(N>=2&&N<=1000)){$("aOut").innerHTML="Digite um número de nós entre 2 e 1.000.";return}
+  const p=1/N,e=N*p*Math.pow(1-p,N-1);const f=x=>x.toLocaleString("pt-BR",{maximumFractionDigits:3});
+  $("aOut").innerHTML=`p = 1/N = ${f(p)}<br>eficiência = N · p · (1 − p)^(N−1) = ${N} × ${f(p)} × ${f(1-p)}^${N-1} ≈ <span class="big">${f(e)}</span><br><span class="muted">Limite com muitos nós: 1/e ≈ ${f(1/Math.E)}. ALOHA puro: no máximo 1/(2e) ≈ ${f(1/(2*Math.E))}.</span>`;
+  $("aBar").style.width=(e*100)+"%"};
+ $("aN").oninput=alo;alo();
+}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.2 — Do meio compartilhado à Ethernet comutada",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Acesso ao meio","e duplex"],ramos:[["O problema",["meio compartilhado","sinais se misturam","= colisão"]],["Divisão do canal",["TDM · FDM · CDMA","justa, sem colisão","desperdiça"]],["Acesso aleatório",["ALOHA · CSMA","CSMA/CD · CSMA/CA","colide com carga"]],["Revezamento",["polling · token","sem colisão","espera; ponto de falha"]],["CSMA/CD",["escuta antes","detecta e envia jam","recua aleatório"]],["Recuo",["m = mín(n, 10)","K × 512 tempos de bit","16 tentativas"]],["Duplex",["half: CSMA/CD","full: sem colisões","≥ 10 Gb/s só full"]],["Diagnóstico",["colisão crescendo = half","tardia: cabo ou duplex","hub: planejar troca"]]]},
+anim:{html:`<div class="card"><h2>Meio compartilhado × Ethernet comutada</h2><svg viewBox="0 0 540 190" width="540" id="bus" style="max-width:100%" role="img" aria-label="Quatro computadores A, B, C e D"></svg><div class="ops" id="busOps"><button class="btn" id="bSo">A transmite sozinho</button><button class="btn" id="bJu">A e C transmitem juntos</button><button class="btn sec" id="bModo">Ver a Ethernet comutada, full-duplex</button></div><div class="term" id="tBus" style="margin-top:10px" aria-live="polite"></div></div>
+<div class="card calc"><h2>Calculadora do recuo exponencial</h2><label>Colisões seguidas (n) <input id="rN" type="number" min="1" max="16" value="3" aria-label="Colisões seguidas"></label><label>Velocidade <select id="rV" aria-label="Velocidade"><option value="10">10 Mb/s</option><option value="100" selected>100 Mb/s</option></select></label><p class="reco" id="rOut" aria-live="polite"></p></div>
+<div class="card calc"><h2>Eficiência do ALOHA com intervalos</h2><label>Nós (N) <input id="aN" type="number" min="2" max="1000" value="10" aria-label="Número de nós"></label><p class="reco" id="aOut" aria-live="polite"></p><div style="background:var(--bd);border-radius:8px;height:14px;overflow:hidden"><div id="aBar" style="height:100%;background:${"var(--c2)"};width:0"></div></div><p class="muted">Barra: fração do tempo do canal com quadros bem-sucedidos.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Famílias de acesso múltiplo</h2><table><tr><th>Família</th><th>Exemplos</th><th>Vantagem</th><th>Desvantagem</th></tr><tr><td>Divisão do canal</td><td>TDM (tempo), FDM (frequência), CDMA (código)</td><td>Justa e sem colisões</td><td>Desperdiça capacidade quando poucos transmitem</td></tr><tr><td>Acesso aleatório</td><td>ALOHA, CSMA, CSMA/CD, CSMA/CA</td><td>Eficiente com pouca carga</td><td>Colisões quando a carga sobe</td></tr><tr><td>Revezamento</td><td>Consulta pelo mestre (<i>polling</i>), passagem de ficha (<i>token</i>)</td><td>Sem colisões</td><td>Atraso de espera; o mestre ou a ficha são pontos de falha</td></tr></table></div>
+<div class="card"><h2>Half-duplex × full-duplex</h2><table><tr><th>Modo</th><th>Como funciona</th><th>Colisões</th></tr><tr><td>Half-duplex</td><td>Transmite <b>ou</b> recebe, nunca os dois ao mesmo tempo</td><td>Possíveis, e tratadas pelo CSMA/CD</td></tr><tr><td>Full-duplex</td><td>Transmite <b>e</b> recebe ao mesmo tempo, com um caminho para cada sentido</td><td><b>Não existem</b>: cada enlace tem só dois nós, e cada sentido tem o seu caminho</td></tr></table></div>
+<div class="card"><h2>Recuo depois da n-ésima colisão a 100 Mb/s</h2><table><tr><th>n</th><th>m = mín(n, 10)</th><th>K</th><th>Espera máxima</th></tr><tr><td>1</td><td>1</td><td>0 a 1</td><td>5,12 µs</td></tr><tr><td>2</td><td>2</td><td>0 a 3</td><td>15,36 µs</td></tr><tr><td>3</td><td>3</td><td>0 a 7</td><td>35,84 µs</td></tr><tr><td>10 a 15</td><td>10</td><td>0 a 1.023</td><td>5.237,76 µs</td></tr></table><p class="muted">Espera = K × 512 tempos de bit; 512 tempos de bit a 100 Mb/s = 5,12 µs. Depois de 16 tentativas, o quadro é abandonado.</p></div>
+<div class="card"><h2>O contador de colisões diz o quê?</h2><table><tr><th>Situação</th><th>Leitura</th></tr><tr><td>Porta que deveria estar em full-duplex, com colisões</td><td>Ela está em half-duplex: descubra por quê (outra ponta fixa, equipamento antigo ou hub)</td></tr><tr><td>Colisão tardia (depois de 512 bits)</td><td>Cabo acima do comprimento máximo ou duplex incompatível</td></tr><tr><td>Equipamento antigo em 10/100 half-duplex</td><td>Algumas colisões são normais nessa porta</td></tr><tr><td>Hub ou repetidor na rede</td><td>Um único domínio de colisão: registrar e planejar a troca</td></tr></table></div>`,
+sim:{titulo:"Simulação: lendo colisões no NOC",intro:"Escolha a leitura certa para cada situação.",fim:"Em full-duplex não há colisão. Se o contador cresce, a porta está em half-duplex.",casos:[
+{p:"📈 Porta de um PC moderno, que deveria estar em full-duplex, com o contador de colisões crescendo.",o:["Rede sobrecarregada: precisa de mais banda","A porta está em half-duplex: descobrir por quê"],c:1,e:"Em full-duplex não existem colisões. Se o contador cresce, a porta trabalha em half-duplex."},
+{p:"🖨️ Relógio de ponto antigo, 10 Mb/s half-duplex, com algumas colisões.",o:["Normal nessa porta","Problema grave: trocar já"],c:0,e:"Em half-duplex, colisões são possíveis e tratadas pelo CSMA/CD."},
+{p:"⏱️ A interface registra colisões tardias (late collisions).",o:["Cabo acima do comprimento máximo ou duplex incompatível","Excesso de tráfego no horário de pico"],c:0,e:"Toda colisão normal ocorre nos primeiros 512 bits."},
+{p:"🔌 Você encontra um hub numa sala industrial.",o:["Registrar e planejar a troca","Ignorar: hub e switch são equivalentes"],c:0,e:"O hub repete tudo num único domínio de colisão."},
+{p:"⚡ Um link de 10 Gb/s em half-duplex: possível?",o:["Sim, com CSMA/CD","Não: de 10 Gb/s em diante a norma só define o full-duplex"],c:1,e:"Nessas velocidades, só full-duplex."},
+{p:"🎲 Depois da 2ª colisão seguida, de que faixa o nó sorteia K?",o:["0 a 3","0 a 1.023"],c:0,e:"m = mín(2, 10) = 2; K de 0 a 2² − 1."},
+{p:"🛑 Um nó colidiu 16 vezes seguidas com o mesmo quadro.",o:["Desiste do quadro","Continua tentando para sempre"],c:0,e:"Depois de 16 tentativas, o quadro é abandonado."},
+{p:"📡 Rede com poucos nós transmitindo raramente. Qual família desperdiça mais capacidade?",o:["Divisão do canal (TDM, FDM)","Acesso aleatório"],c:0,e:"A divisão do canal reserva fatias mesmo para quem não transmite."}]},
+quiz:[
+{p:"O que é uma colisão?",o:["Dois nós transmitindo ao mesmo tempo no mesmo meio","Um quadro com CRC errado","Uma porta desligada"],c:0,e:"Os sinais se misturam."},
+{p:"TDM, FDM e CDMA pertencem a qual família?",o:["Divisão do canal","Acesso aleatório","Revezamento"],c:0,e:"Justa e sem colisões, mas desperdiça com pouca carga."},
+{p:"Passagem de ficha (token) é:",o:["Revezamento","Acesso aleatório","Divisão do canal"],c:0,e:"Sem colisões; a ficha é ponto de falha."},
+{p:"No CSMA/CD, ao detectar colisão o nó:",o:["Para, envia o jam e recua um tempo aleatório","Continua até o fim do quadro","Pede ao switch para repetir"],c:0,e:"Escuta, detecta, recua."},
+{p:"Em full-duplex, as colisões:",o:["São comuns","Não existem","Só ocorrem acima de 1 Gb/s"],c:1,e:"Cada sentido tem o seu caminho e o enlace tem só dois nós."},
+{p:"O CSMA/CD na Ethernet full-duplex:",o:["Fica inativo","Foi removido da norma","É obrigatório"],c:0,e:"Continua na norma, mas inativo."},
+{p:"Depois da 3ª colisão seguida, K vai de:",o:["0 a 3","0 a 7","0 a 15"],c:1,e:"m = 3; 2³ − 1 = 7."},
+{p:"A 100 Mb/s, 512 tempos de bit valem:",o:["5,12 µs","51,2 µs","0,512 µs"],c:0,e:"512 ÷ 100.000.000 s."},
+{p:"Colisão tardia acontece depois de:",o:["512 bits (64 bytes)","1.500 bytes","16 tentativas"],c:0,e:"Indica cabo longo demais ou duplex incompatível."},
+{p:"Eficiência máxima do ALOHA com intervalos, com muitos nós:",o:["≈ 0,37 (1/e)","≈ 0,18","1,0"],c:0,e:"O ALOHA puro chega a ≈ 0,18."}],
+flash:[["Colisão","Dois nós transmitindo juntos no mesmo meio; os sinais se misturam."],["Divisão do canal","TDM, FDM, CDMA: justa e sem colisões; desperdiça com pouca carga."],["Acesso aleatório","ALOHA, CSMA, CSMA/CD, CSMA/CA: eficiente com pouca carga."],["Revezamento","Polling e token: sem colisões; espera e ponto de falha."],["CSMA/CD","Escuta antes, detecta e envia jam, recua aleatório."],["Recuo exponencial","K de 0 a 2ᵐ − 1, m = mín(n, 10); espera K × 512 tempos de bit."],["16 tentativas","O quadro é abandonado."],["Half-duplex","Transmite ou recebe; colisões possíveis."],["Full-duplex","Transmite e recebe juntos; colisões não existem."],["≥ 10 Gb/s","A norma só define full-duplex."],["Colisão tardia","Depois dos primeiros 512 bits: cabo longo ou duplex incompatível."],["Hub × switch","Hub: um domínio de colisão. Switch: separa cada porta."],["ALOHA com intervalos","Máximo 1/e ≈ 0,37; puro: 1/(2e) ≈ 0,18."]],
+pratica:{aba:"Exercícios",html:`<div class="card"><h2>Exercícios: acesso ao meio e recuo</h2>
+<p class="aviso">Exercícios de cálculo e leitura. Confira os números nas calculadoras da aba Animação.</p>
+<h3>Parte 1 — Recuo exponencial</h3><ol><li>A 100 Mb/s, calcule a faixa de K e a espera máxima depois da 1ª, da 2ª e da 5ª colisão seguida.</li><li>Repita para 10 Mb/s. O que muda, e por quê?</li><li>Por que, a partir da 10ª colisão, a faixa de K para de crescer?</li></ol>
+<h3>Parte 2 — Eficiência</h3><ol><li>Calcule a eficiência do ALOHA com intervalos para N = 2, 5 e 50, com p = 1/N.</li><li>Compare com o limite 1/e e com o ALOHA puro.</li></ol>
+<h3>Parte 3 — Leitura de contadores</h3><p>Para cada porta, diga se as colisões são esperadas e o que investigar:</p><ol><li>PC novo, numa porta que deveria estar em full-duplex, com colisões crescendo.</li><li>Impressora antiga, 10 Mb/s half-duplex, poucas colisões.</li><li>Porta com colisões tardias.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Cálculos com a fórmula escrita, conferidos nas calculadoras.</li><li>Na Parte 3, a ligação entre o contador e a causa provável.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

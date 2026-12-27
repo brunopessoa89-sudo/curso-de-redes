@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.campo{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;margin:8px 0}.campo input[type=range]{width:100%}
+.reco{border-radius:10px;padding:14px;background:var(--pri2);margin-top:10px}.reco b{font-size:18px}
+canvas{width:100%;height:auto;border-radius:10px;background:#0f172a;display:block}
+.portas{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;margin:10px 0}.porta{aspect-ratio:1;border-radius:3px;background:var(--bd)}.porta.ok{background:var(--c2)}.porta.sem{background:var(--er)}
+.barra{height:22px;border-radius:6px;background:var(--bd);overflow:hidden;margin:4px 0}.barra i{display:block;height:100%;background:var(--c4)}.barra i.pd{background:var(--c2)}
+.legenda{font-size:13px;color:var(--tx2)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+function escolhe(m,g,poe){
+ if(poe&&m>100)return["Não dá num cabo só","O PoE vai pelo cabo de cobre, que tem limite de 100 m. Leve o switch (ou a energia) para mais perto do aparelho."];
+ if(m<=100){if(g===1)return[poe?"Cat6 (ou Cat5e) com PoE":"Cat6 (ou Cat5e)","Até 1 Gb/s a 100 m com Cat5e; Cat6 dá folga."+(poe?" O mesmo cabo leva dados e energia.":"")];
+  if(m<=55)return["Cat6 ou Cat6A","10 Gb/s em Cat6 só até cerca de 55 m; Cat6A chega a 100 m."+(poe?" Com PoE.":"")];
+  return["Cat6A","10 Gb/s a mais de 55 m: Cat6 não chega; Cat6A vai até 100 m."+(poe?" Com PoE.":"")]}
+ if(g===1&&m<=10000){const mm=m<=400;return[mm?"Fibra multimodo OM3 ou OM4 + SFP de 1 Gb/s para multimodo":"Fibra monomodo OS2 + SFP de 1 Gb/s para monomodo",(mm?"Passa dos 100 m do cobre. ":"Nesta distância, a monomodo dá folga. ")+"A 1 Gb/s o módulo é SFP; o SFP+ é o de 10 Gb/s. O alcance depende do módulo: confira a ficha dele. (A aula dá os alcances das fibras a 10 Gb/s.)"]}
+ if(m<=300)return["Fibra multimodo OM3 ou OM4 + SFP+ SR","Passa dos 100 m do cobre. A 10 Gb/s (10GBASE-SR), OM3 alcança 300 m e OM4, 400 m."];
+ if(m<=400)return["Fibra multimodo OM4 + SFP+ SR","Entre 300 e 400 m, só a OM4 chega a 10 Gb/s."];
+ if(m<=10000)return["Fibra monomodo OS2 + SFP+ LR","Passa do alcance da multimodo. Com 10GBASE-LR, a monomodo vai a 10 km."];
+ return["Fibra monomodo com outras ópticas","Mais de 10 km"+(g===1?". ":": além do 10GBASE-LR. ")+"Escolha a óptica pela ficha do fabricante."]}
+function initAnim(){
+ const D=document.getElementById("dist"),DV=document.getElementById("distV"),R=document.getElementById("reco");
+ const metros=()=>Math.round(Math.pow(10,D.value/100));
+ const f=()=>{const m=metros(),g=+document.querySelector('input[name=taxa]:checked').value,p=document.getElementById("poe").checked;DV.textContent=m>=1000?(m/1000).toFixed(1).replace(".",",")+" km":m+" m";const r=escolhe(m,g,p);R.innerHTML=`<b>${r[0]}</b><p style="margin:6px 0 0">${r[1]}</p>`};
+ document.querySelectorAll("#escolha input").forEach(i=>i.oninput=f);f();
+ /* dispersão modal */
+ const cv=document.getElementById("cv"),cx=cv.getContext("2d");let t0=null,modo="mm";
+ document.querySelectorAll("#modo .chip").forEach(b=>b.onclick=()=>{modo=b.dataset.m;document.querySelectorAll("#modo .chip").forEach(c=>c.classList.toggle("on",c===b));t0=null;document.getElementById("dispTxt").textContent=modo==="mm"?"Multimodo: núcleo largo (50 µm). A luz segue vários caminhos de comprimentos diferentes; os raios chegam em tempos diferentes e o pulso se espalha (dispersão modal). Por isso o alcance é menor.":"Monomodo: núcleo fino (cerca de 9 µm). Só um modo se propaga; o pulso chega concentrado, e o alcance chega a dezenas de quilômetros."});
+ document.querySelector('#modo .chip').click();
+ function quadro(ts){if(!t0)t0=ts;const t=((ts-t0)/1000)%4,W=cv.width,H=cv.height;cx.clearRect(0,0,W,H);
+  const nh=modo==="mm"?90:22,y0=H/2-nh/2-20;cx.fillStyle="#1e293b";cx.fillRect(40,y0-10,W-200,nh+20);cx.fillStyle="#334155";cx.fillRect(40,y0,W-200,nh);
+  cx.fillStyle="#94a3b8";cx.font="13px system-ui";cx.fillText(modo==="mm"?"núcleo 50 µm":"núcleo ≈ 9 µm",44,y0-16);
+  const raios=modo==="mm"?[[0,1],[3,1.08],[6,1.18]]:[[0,1]],L=W-200,cores=["#38bdf8","#facc15","#f472b6"];const chegadas=[];
+  raios.forEach((r,i)=>{const fat=r[1],dist=t/3*L/fat*1.18;const x=40+Math.min(dist,L);let y=y0+nh/2;
+   const yAt=xx=>r[0]?y0+6+(nh-12)*Math.abs(((xx-40)/(L/r[0])*2)%2-1):y0+nh/2;y=yAt(x);
+   cx.strokeStyle=cores[i];cx.globalAlpha=.45;cx.lineWidth=2;cx.beginPath();for(let xx=40;xx<=x;xx+=4)xx===40?cx.moveTo(xx,yAt(xx)):cx.lineTo(xx,yAt(xx));cx.stroke();cx.globalAlpha=1;
+   cx.fillStyle=cores[i];cx.beginPath();cx.arc(x,y,6,0,7);cx.fill();chegadas.push(L*fat/1.18*3/L)});
+  cx.fillStyle="#94a3b8";cx.fillText("pulso na saída",W-150,H-70);
+  const base=H-30;cx.strokeStyle="#64748b";cx.beginPath();cx.moveTo(W-150,base);cx.lineTo(W-10,base);cx.stroke();
+  const larg=modo==="mm"?55:14;cx.fillStyle="#38bdf8";cx.beginPath();cx.moveTo(W-80-larg,base);cx.quadraticCurveTo(W-80,base-(modo==="mm"?28:55),W-80+larg,base);cx.fill();
+  requestAnimationFrame(quadro)}requestAnimationFrame(quadro);
+ /* orçamento PoE */
+ const PN=document.getElementById("pn"),PW=document.getElementById("pw"),PT=document.getElementById("pt"),PO=document.getElementById("portas");
+ const g=()=>{const n=+PN.value,w=+PW.value,cabe=Math.floor(370/w),lig=Math.min(n,cabe);PO.innerHTML=Array.from({length:48},(_,i)=>`<div class="porta ${i<lig?"ok":i<n?"sem":""}" title="porta ${i+1}"></div>`).join("");
+  PT.innerHTML=`${n} aparelhos de ${w} W pedem <b>${n*w} W</b>; o orçamento é 370 W. ${n>cabe?`Cabem <b>${cabe}</b>: as outras <b style="color:var(--er)">${n-cabe}</b> portas ficam sem energia.`:"Todos recebem energia."}`;document.getElementById("pnV").textContent=n};
+ PN.oninput=g;PW.onchange=g;g()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.3 — Meios físicos, cabeamento e redes de acesso",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Camada física","e acesso"],ramos:[["Par trançado",["RJ-45, 4 pares","Cat5e · Cat6 · Cat6A","100 m com cordões"]],["Pinagem",["T568A · T568B","direto × cruzado","Auto-MDIX"]],["Fibra",["multimodo OM3/OM4","monomodo OS2","dispersão modal"]],["Conectores",["LC (mais comum)","SC · ST","MPO/MTP"]],["Transceptores",["SFP · SFP+","SFP28 · QSFP","fibra e λ combinam"]],["Portas",["console","gerência","USB · serial"]],["PoE",["af · at · bt","porta × aparelho","orçamento total"]],["Acesso",["DSL · cabo · PON","dedicado × compartilhado","Wi-Fi · celular"]]]},
+anim:{html:`<div class="card"><h2>Interativo: escolha o meio físico</h2><p class="muted">Ajuste a distância e a taxa, como no Exemplo 1.3.1. A recomendação segue as tabelas da aula.</p>
+<div id="escolha"><div class="campo"><label for="dist">Distância: <b id="distV"></b></label><input type="range" id="dist" min="0" max="430" value="185"></div>
+<div class="campo"><span>Taxa</span><span><label><input type="radio" name="taxa" value="1" checked> 1 Gb/s</label> &nbsp; <label><input type="radio" name="taxa" value="10"> 10 Gb/s</label></span></div>
+<div class="campo"><span>Energia</span><label><input type="checkbox" id="poe"> O aparelho precisa de PoE</label></div></div><div class="reco" id="reco"></div></div>
+<div class="card"><h2>Animação: por que a multimodo alcança menos</h2><div id="modo"><button class="chip" data-m="mm">Multimodo</button><button class="chip" data-m="sm">Monomodo</button></div><canvas id="cv" width="900" height="240" style="margin-top:8px"></canvas><p id="dispTxt"></p><p class="legenda">Animação esquemática: as proporções não estão em escala.</p></div>
+<div class="card"><h2>Interativo: o orçamento de potência do PoE</h2><p class="muted">Switch de 48 portas com orçamento total de 370 W (valor ilustrativo da aula).</p>
+<div class="campo"><label for="pn">Aparelhos PoE: <b id="pnV"></b></label><input type="range" id="pn" min="0" max="48" value="24"></div>
+<div class="campo"><label for="pw">Cada um ocupa</label><select id="pw"><option value="15">15 W na porta</option><option value="30">30 W na porta</option></select></div>
+<div class="portas" id="portas"></div><p class="legenda"><span style="color:var(--c2)">■</span> com energia · <span style="color:var(--er)">■</span> sem energia (orçamento esgotado) · ■ porta livre</p><p id="pt"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>PoE: na porta × no aparelho</h2><p class="muted">Barras proporcionais a 90 W. <span style="color:var(--c4)">■</span> porta do switch (PSE) · <span style="color:var(--c2)">■</span> garantido no aparelho (PD)</p>
+${[["802.3af · PoE (tipo 1)",15.4,12.95],["802.3at · PoE+ (tipo 2)",30,25.5],["802.3bt · PoE++ (tipo 3)",60,51],["802.3bt · PoE++ (tipo 4)",90,71.3]].map(p=>`<p style="margin:10px 0 0"><b>${p[0]}</b>: ${String(p[1]).replace(".",",")} W → ${String(p[2]).replace(".",",")} W</p><div class="barra"><i style="width:${p[1]/90*100}%"></i></div><div class="barra"><i class="pd" style="width:${p[2]/90*100}%"></i></div>`).join("")}</div>
+<div class="card"><h2>Cobre: categoria × taxa × distância</h2><table><tr><th>Categoria</th><th>1 Gb/s</th><th>10 Gb/s</th></tr><tr><td>Cat5e</td><td>100 m</td><td>—</td></tr><tr><td>Cat6</td><td>100 m</td><td>até 55 m</td></tr><tr><td>Cat6A</td><td>100 m</td><td>100 m</td></tr></table><p class="muted">Norma ANSI/TIA-568. Os 100 m incluem os cordões de manobra.</p></div>
+<div class="card"><h2>Fibra: multimodo × monomodo</h2><div class="ig"><div class="card"><h3>Multimodo (OM3, OM4)</h3><p>Núcleo 50 µm · VCSEL 850 nm</p><p>10GBASE-SR: 300 m (OM3) · 400 m (OM4)</p><p class="muted">Dentro de prédios e datacenters</p></div><div class="card"><h3>Monomodo (OS2)</h3><p>Núcleo ≈ 9 µm · laser 1310 ou 1550 nm</p><p>10GBASE-LR: 10 km; mais com outras ópticas</p><p class="muted">Entre prédios, metro, provedores</p></div></div></div>
+<div class="card"><h2>Redes de acesso: dedicada ou compartilhada?</h2><div class="ig">${[["DSL","Par telefônico","Dedicada até a central","A taxa cai com a distância"],["Cabo (DOCSIS)","Fibra até o nó + coaxial","Compartilhada no segmento","Varia com a carga dos vizinhos"],["PON","Fibra com divisor passivo","Compartilhada no divisor","Alta capacidade, ainda assim compartilhada"],["Ethernet corporativa","Cobre ou fibra","Dedicada por porta","Velocidade e duplex negociados"],["Wi-Fi","Rádio não licenciado","Compartilhada no canal","Interferência e nº de usuários"],["Celular 4G/5G","Rádio licenciado","Compartilhada na célula","Varia com sinal e carga"]].map(a=>`<div class="card" style="border-left-color:${a[2].startsWith("Dedicada")?"var(--c2)":"var(--c4)"}"><h3>${a[0]}</h3><p style="margin:2px 0">${a[1]}</p><p style="margin:2px 0"><b>${a[2]}</b></p><p class="muted" style="margin:0">${a[3]}</p></div>`).join("")}</div></div>`,
+sim:{titulo:"Simulação: chamados de camada física",intro:"Escolha a causa mais provável ou a melhor ação. Todos os casos vêm dos erros comuns e dos exemplos da aula.",fim:"Na dúvida, comece pela camada física: velocidade negociada, contadores de erro, cabo, conector e transceptor.",casos:[
+{p:"🎫 “O link do PC subiu, mas a 100 Mb/s. A placa e o switch são de 1 Gb/s.”",o:["Está tudo certo, o link subiu","Suspeitar do cabo ou do conector e conferir os contadores","Trocar o endereço IP"],c:1,e:"“O link subiu, então o cabo está bom” é um erro comum: um cabo ruim pode subir com velocidade menor."},
+{p:"🎫 “Os contadores mostram muitos erros de CRC. O cabo passa junto a um motor na fábrica.”",o:["Interferência eletromagnética no cobre","Endereço MAC duplicado","Orçamento de PoE esgotado"],c:0,e:"Cabo não blindado perto de motores pode sofrer ruído; o sintoma típico são erros de CRC."},
+{p:"🎫 “Ligamos um SFP de multimodo numa fibra monomodo entre prédios e o link não sobe.”",o:["Falta configurar o IP","Transceptor e fibra não combinam","O cabo é longo demais para o cobre"],c:1,e:"Transceptor e fibra precisam combinar no tipo de fibra e no comprimento de onda."},
+{p:"🎫 “Precisamos de 10 Gb/s num cabo de 90 m. Temos Cat6 instalado.”",o:["Cat6 resolve","Usar Cat6A","Usar Cat5e"],c:1,e:"Cat6 só leva 10 Gb/s até cerca de 55 m. A 90 m, Cat6A."},
+{p:"🎫 “Instalamos mais câmeras PoE e algumas portas novas não ligam os aparelhos. As antigas continuam funcionando.”",o:["Cabos cruzados","Orçamento total de potência do switch esgotado","Fibra suja"],c:1,e:"Esgotado o orçamento, novas portas deixam de receber energia."},
+{p:"🎫 “O ponto de acesso precisa de 28 W. O fornecedor diz que PoE+ resolve porque ‘são 30 W’.”",o:["Resolve: PoE+ entrega 30 W ao aparelho","Não resolve: o aparelho tem 25,5 W garantidos; é preciso PoE++"],c:1,e:"Os 30 W do PoE+ são na porta do switch; no aparelho, 25,5 W garantidos."},
+{p:"🎫 “Na fibra até a casa (PON), a internet fica mais lenta no horário de pico.”",o:["É normal que varie: a capacidade é compartilhada no divisor","A fibra está quebrada","É falta de PoE"],c:0,e:"No PON, a capacidade é compartilhada entre os usuários do divisor; o número de clientes por divisor define a banda no pico."}]},
+quiz:[
+{p:"Qual categoria leva 10 Gb/s a 100 m?",o:["Cat5e","Cat6","Cat6A"],c:2,e:"Cat6A: 10GBASE-T a 100 m. Cat6, só até ~55 m."},
+{p:"Os 100 m do canal de par trançado incluem:",o:["Só o cabo da parede","Também os cordões de manobra nas duas pontas","Também a fibra do provedor"],c:1,e:"Os 100 m incluem os patch cords nas duas pontas."},
+{p:"Mesmo padrão (T568B) nas duas pontas forma um cabo:",o:["Cruzado","Direto","Console"],c:1,e:"Mesmo padrão: direto. Padrões diferentes: cruzado."},
+{p:"O que faz o Auto-MDIX?",o:["Ajusta a pinagem automaticamente","Aumenta a velocidade","Fornece energia"],c:0,e:"Com Auto-MDIX, o cabo direto funciona em quase todos os casos."},
+{p:"Por que a multimodo alcança menos que a monomodo?",o:["Usa cobre","Dispersão modal: vários caminhos espalham o pulso","Porque usa conector LC"],c:1,e:"No núcleo largo, a luz percorre caminhos de comprimentos diferentes e os pulsos se espalham."},
+{p:"Qual é o conector de fibra mais comum em transceptores?",o:["ST","LC","RJ-11"],c:1,e:"LC: pequeno, o mais comum em transceptores. ST é antigo."},
+{p:"Para que serve a porta de console?",o:["Dados de usuários","Acesso local à CLI, fora da rede de dados","Energia PoE"],c:1,e:"Console (RJ-45 ou USB): acesso local à linha de comando."},
+{p:"Quantos watts o PoE+ (802.3at) garante no aparelho?",o:["15,4 W","25,5 W","30 W","51 W"],c:1,e:"30 W na porta do switch; 25,5 W garantidos no aparelho."},
+{p:"Ligação de 2 km a 10 Gb/s entre prédios:",o:["Cat6A","Multimodo OM4 + SR","Monomodo + LR"],c:2,e:"Passa do alcance da multimodo; monomodo com 10GBASE-LR chega a 10 km (Exemplo 1.3.1)."},
+{p:"Qual acesso tem capacidade dedicada até a central?",o:["Cabo (DOCSIS)","DSL","PON"],c:1,e:"DSL é dedicada até a central; cabo e PON são compartilhados."}],
+flash:[["Cat5e","Até 1 Gb/s (1000BASE-T), 100 m."],["Cat6","1 Gb/s a 100 m; 10 Gb/s só até ~55 m."],["Cat6A","10 Gb/s (10GBASE-T) a 100 m."],["Cabo direto × cruzado","Direto: mesmo padrão nas pontas. Cruzado: T568A numa, T568B na outra."],["Auto-MDIX","Ajusta a pinagem automaticamente; o cabo direto funciona quase sempre."],["Multimodo OM3/OM4","Núcleo 50 µm, 850 nm; 10GBASE-SR: 300 m (OM3), 400 m (OM4)."],["Monomodo OS2","Núcleo ≈ 9 µm, 1310/1550 nm; 10GBASE-LR: 10 km."],["Dispersão modal","Na multimodo, vários caminhos de comprimentos diferentes espalham o pulso: menos alcance."],["SFP","Porta para transceptor, que define o meio (cobre, multimodo, monomodo)."],["Regra do transceptor","Transceptor e fibra combinam em tipo de fibra e comprimento de onda."],["PoE (802.3af)","15,4 W na porta; 12,95 W no aparelho."],["PoE+ (802.3at)","30 W na porta; 25,5 W no aparelho."],["PoE++ (802.3bt)","Tipo 3: 60 W / 51 W. Tipo 4: 90 W / 71,3 W."],["Sintoma de interferência no cobre","Erros de CRC nos contadores da interface."],["Acessos compartilhados","Cabo (DOCSIS), PON, Wi-Fi e celular."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>Laboratório no Cisco Packet Tracer: velocidade, duplex e estado do link</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> no Packet Tracer. Será marcado como aprovado só depois de rodado, com evidência.</p>
+<h3>Objetivo</h3><p>Ver como o switch mostra o estado da camada física de cada porta: se o link está ativo, a velocidade e o duplex negociados. É o que a aula manda conferir antes de culpar a configuração.</p>
+<h3>Topologia e equipamentos</h3><p>PC0 e PC1 ligados ao Switch0 (2960) nas portas Fa0/1 e Fa0/2, com cabo de cobre direto (Copper Straight-Through).</p>
+<h3>Passos</h3><ol>
+<li>Monte a topologia. Observe os indicadores de link nos dois lados de cada cabo até ficarem verdes.</li>
+<li>No Switch0, CLI: <code>enable</code> e depois <code>show interfaces status</code>. Anote, para Fa0/1 e Fa0/2, as colunas <i>Status</i>, <i>Duplex</i> e <i>Speed</i>.</li>
+<li>Veja o detalhe de uma porta: <code>show interfaces FastEthernet0/1</code>. Procure a linha de estado (<i>is up, line protocol is up</i>), a linha de duplex e velocidade e os contadores de erro (<i>input errors</i>, <i>CRC</i>).</li></ol>
+<h3>Falha simulada</h3><ol>
+<li>Desligue a porta: <code>configure terminal</code> → <code>interface FastEthernet0/2</code> → <code>shutdown</code>.</li>
+<li>Repita <code>show interfaces status</code>. O que mudou na Fa0/2? O indicador do cabo mudou de cor?</li>
+<li>Religue com <code>no shutdown</code> e confira que o link volta.</li></ol>
+<p class="muted"><code>shutdown</code> desativa a porta administrativamente: para quem olha o LED, parece um cabo com defeito. Por isso, no diagnóstico, confira o estado da porta antes de trocar o cabo.</p>
+<h3>Resultado esperado</h3><ul><li>Com o link ativo, Fa0/1 e Fa0/2 aparecem como conectadas, com velocidade e duplex negociados.</li><li>Depois do <code>shutdown</code>, a Fa0/2 aparece desativada e o link cai.</li><li>Com <code>no shutdown</code>, o link volta.</li></ul>
+<h3>Critérios de aprovação</h3><ul><li>Prints do <code>show interfaces status</code> antes, durante e depois da falha.</li><li>Explicação, com as suas palavras, da diferença entre porta desativada e cabo com defeito.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

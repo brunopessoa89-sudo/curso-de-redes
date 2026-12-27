@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.cia{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}.cia .card{text-align:center;transition:.2s}.cia .card.on{box-shadow:0 0 0 3px var(--er) inset;border-color:var(--er)}
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+canvas{width:100%;height:auto;border-radius:10px;background:#0f172a;display:block;margin-top:8px}
+.opcoes label{margin-right:14px;display:inline-block}
+.cartao{padding:10px 12px;border:1px solid var(--bd);border-radius:10px;margin:6px 0;background:var(--card)}.cartao .row{margin-top:6px}
+.cartao.ok{border-color:var(--c2)}.cartao.er{border-color:var(--er)}
+.legenda{font-size:13px;color:var(--tx2)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const AMEACAS={
+"Captura de tráfego":{cia:0,o:"Leitura do tráfego que passa.",onde:"Meio compartilhado, Wi-Fi, equipamento comprometido."},
+"Alteração no caminho":{cia:1,o:"Alteração de mensagens no caminho.",onde:"Entre a origem e o destino."},
+"Negação de serviço (DoS/DDoS)":{cia:2,o:"Esgota a banda, os recursos do alvo ou as conexões. No DDoS, vem de muitas origens ao mesmo tempo.",onde:"Enlace de acesso ou o próprio servidor."},
+"Malware":{cia:-1,o:"Programas maliciosos: vírus, worms, ransomware.",onde:"Sistemas finais; a propagação usa a rede."},
+"Phishing":{cia:-1,o:"Mensagem enganosa que leva a pessoa a entregar credenciais ou instalar malware.",onde:"Usuário, por e-mail ou mensagem."},
+"Spam":{cia:-1,o:"Mensagens não solicitadas em massa; muitas vezes leva phishing.",onde:"Correio eletrônico."},
+"Falsificação de IP (spoofing)":{cia:-1,o:"Pacotes com endereço de origem falso.",onde:"Camada de rede; base de vários ataques de DoS."}};
+const TVA=[["Um servidor sem atualização","v"],["Uma senha fraca","v"],["Um criminoso que procura servidores sem atualização","a"],["Um worm que se espalha procurando sistemas sem correção","a"],["Usar a falha do servidor sem atualização para invadi-lo","t"],["Testar a senha fraca até conseguir entrar","t"]];
+const NOMES={v:"Vulnerabilidade",a:"Ameaça",t:"Ataque"};
+function initAnim(){const $=id=>document.getElementById(id);
+ /* CIA */
+ const L=$("ameacas");L.innerHTML=Object.keys(AMEACAS).map(k=>`<button class="chip">${k}</button>`).join("");
+ L.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{L.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c===b));const a=AMEACAS[b.textContent];
+  document.querySelectorAll(".cia .card").forEach((c,i)=>c.classList.toggle("on",i===a.cia));
+  $("ciaTxt").innerHTML=`<b>${b.textContent}.</b> ${a.o}<br><b>Onde age:</b> ${a.onde}`+(a.cia>=0?`<br><b>Atinge:</b> ${["a confidencialidade","a integridade","a disponibilidade"][a.cia]} (o ataque típico contra ela, na tabela da aula).`:`<br><span class="muted">A tabela CIA da aula não associa esta ameaça a uma propriedade só.</span>`)});
+ L.querySelector(".chip").click();
+ /* ameaça, vulnerabilidade, ataque */
+ const ord=TVA.map((_,i)=>i).sort(()=>Math.random()-.5);let acertos=0,resp=0;
+ $("tva").innerHTML=ord.map(i=>`<div class="cartao" data-i="${i}"><b>${TVA[i][0]}</b><div class="row">${["v","a","t"].map(k=>`<button class="chip" data-k="${k}">${NOMES[k]}</button>`).join("")}</div><div class="fb muted"></div></div>`).join("");
+ $("tva").querySelectorAll(".cartao").forEach(c=>c.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{if(c.dataset.r)return;c.dataset.r=1;resp++;const certo=TVA[c.dataset.i][1];const ok=b.dataset.k===certo;if(ok)acertos++;
+  c.classList.add(ok?"ok":"er");b.classList.add("on");c.querySelector(".fb").innerHTML=(ok?"✔ Certo: ":"✘ É ")+`<b>${NOMES[certo]}</b>. `+{v:"É a fraqueza.",a:"É quem ou o que pode explorar a fraqueza.",t:"É a ação que usa a vulnerabilidade."}[certo];
+  $("tvaRes").textContent=`${acertos} de ${resp} certas`+(resp===TVA.length?" — fim.":"")}));
+ /* DoS, DDoS, spoofing */
+ const cv=$("cv"),cx=cv.getContext("2d"),W=cv.width,H=cv.height;let cen="normal",pk=[],t=0,ult=0,cont={leg:0,legOk:0,atq:0,atqSrv:0};
+ const XS=60,XB=220,XL=560,XF=690,XS2=820,FONTES=10,yf=i=>40+i*(H-80)/(FONTES-1);
+ const op=()=>({fw:$("oFw").checked,mit:$("oMit").checked,bcp:$("oBcp").checked});
+ const TXT={normal:"Tráfego normal: só usuários legítimos (verde). O enlace tem folga e tudo chega ao servidor.",dos:"DoS de uma origem só (vermelho). O volume não satura o enlace. Como a origem é uma só, o firewall consegue bloqueá-la.",ddos:"DDoS: milhares de origens (aqui, 10). O volume satura o enlace de acesso antes do firewall, e o tráfego legítimo também se perde. Não há um endereço a bloquear: a mitigação precisa acontecer no provedor, mais perto das origens.",spoof:"DDoS com origem falsificada (vermelho com contorno): os pacotes dizem vir de endereços que não são das máquinas que os enviam. Com a BCP 38 nas bordas dos provedores das origens, eles são descartados logo na entrada. (Na animação, todas as bordas aplicam a BCP 38. Na prática, ela reduz a origem de ataques falsificados onde os provedores a aplicam.)"};
+ document.querySelectorAll("#cen .chip").forEach(b=>b.onclick=()=>{cen=b.dataset.c;document.querySelectorAll("#cen .chip").forEach(c=>c.classList.toggle("on",c===b));pk=[];cont={leg:0,legOk:0,atq:0,atqSrv:0};$("cenTxt").textContent=TXT[cen]});
+ document.querySelector("#cen .chip").click();
+ document.querySelectorAll(".opcoes input").forEach(i=>i.onchange=()=>{cont={leg:0,legOk:0,atq:0,atqSrv:0}});
+ function nasce(){const o=op();pk.push({x:XS,y:yf(4)+(Math.random()*20-10),y0:null,atq:0,sp:0,drop:null});cont.leg++;
+  let n=0,orig=()=>0,sp=0;if(cen==="dos"){n=2;orig=()=>7}if(cen==="ddos"){n=7;orig=()=>Math.floor(Math.random()*FONTES)}if(cen==="spoof"){n=7;sp=1;orig=()=>Math.floor(Math.random()*FONTES)}
+  let chegaLink=0;for(let i=0;i<n;i++){const p={x:XS,y:yf(orig()),atq:1,sp,drop:null};cont.atq++;
+   if(sp&&o.bcp)p.drop=XB;else if(o.mit&&cen!=="dos")p.drop=XL-60;else chegaLink++;
+   if(!p.drop&&cen==="dos"&&o.fw)p.drop=XF;pk.push(p)}
+  const util=(chegaLink+1)/5;$("uso").style.width=Math.min(100,util*100)+"%";$("uso").style.background=util>1?"var(--er)":util>.7?"var(--c4)":"var(--c2)";$("usoTxt").textContent=util>1?"enlace saturado: chega mais do que cabe":`uso do enlace ≈ ${Math.round(util*100)}%`;
+  if(util>1){pk.forEach(p=>{if(p.drop===null&&p.x===XS&&Math.random()<1-1/util)p.drop=XL})}
+  pk.filter(p=>p.x===XS&&p.atq&&p.drop===null).forEach(p=>cont.atqSrv++);pk.filter(p=>p.x===XS&&!p.atq&&p.drop===null).forEach(()=>cont.legOk++);
+  $("placar").innerHTML=`Legítimos que chegam ao servidor: <b>${cont.leg?Math.round(cont.legOk/cont.leg*100):0}%</b> · ataque que chega ao servidor: <b>${cont.atq?Math.round(cont.atqSrv/cont.atq*100):0}%</b>`;
+  const o2=op();$("dica").textContent=o2.fw&&(cen==="ddos"||cen==="spoof")?"O bloqueio no firewall não adianta aqui: são muitas origens"+(cen==="spoof"?", com endereços falsos,":"")+" e o enlace já satura antes do firewall.":o2.bcp&&cen==="ddos"?"A BCP 38 não ajuda neste caso: as origens não são falsificadas.":""}
+ function quadro(ts){if(ts-ult>380){nasce();ult=ts}cx.clearRect(0,0,W,H);cx.font="13px system-ui";
+  const caixa=(x,txt,cor)=>{cx.fillStyle=cor;cx.fillRect(x-4,10,8,H-20);cx.fillStyle="#cbd5e1";cx.textAlign="center";cx.fillText(txt,x,H-2)};
+  for(let i=0;i<FONTES;i++){cx.fillStyle=i===4?"#22c55e":"#475569";cx.beginPath();cx.arc(XS-28,yf(i),7,0,7);cx.fill()}
+  cx.fillStyle="#cbd5e1";cx.textAlign="center";cx.fillText("origens",XS-28,14);
+  caixa(XB,$("oBcp").checked?"borda (BCP 38)":"borda do provedor",$("oBcp").checked?"#22c55e":"#334155");
+  if($("oMit").checked)caixa(XL-60,"mitigação","#a855f7");
+  caixa(XL,"enlace de acesso","#f59e0b");caixa(XF,$("oFw").checked?"firewall (bloqueio)":"firewall",$("oFw").checked?"#38bdf8":"#334155");
+  cx.fillStyle="#e2e8f0";cx.fillRect(XS2,H/2-30,40,60);cx.fillStyle="#0f172a";cx.fillText("srv",XS2+20,H/2+5);
+  pk.forEach(p=>{const alvo=p.drop||XS2;const vy=(H/2-p.y);p.x=Math.min(alvo,p.x+6);if(p.x>XB)p.y+=vy*.05;
+   cx.fillStyle=p.atq?"#ef4444":"#22c55e";cx.beginPath();cx.arc(p.x,p.y,4.5,0,7);cx.fill();if(p.sp){cx.strokeStyle="#fde047";cx.lineWidth=2;cx.stroke()}
+   if(p.drop&&p.x>=p.drop){p.morto=(p.morto||0)+1;cx.strokeStyle="#f87171";cx.lineWidth=2;cx.beginPath();cx.moveTo(p.x-6,p.y-6);cx.lineTo(p.x+6,p.y+6);cx.moveTo(p.x+6,p.y-6);cx.lineTo(p.x-6,p.y+6);cx.stroke()}
+   if(!p.drop&&p.x>=XS2)p.morto=99});
+  pk=pk.filter(p=>!(p.morto>12));requestAnimationFrame(quadro)}requestAnimationFrame(quadro);
+ /* falha ou ataque */
+ document.querySelectorAll("#painel .chip").forEach(b=>b.onclick=()=>{document.querySelectorAll("#painel .chip").forEach(c=>c.classList.toggle("on",c===b));
+  $("painelTxt").innerHTML=b.dataset.r==="s"?"✔ <b>Certo.</b> Não é falta de banda (o enlace está a 20%). CPU em 100% e a tabela cheia de conexões incompletas sugerem esgotamento de recursos do alvo, como uma inundação de pedidos de conexão. A resposta envolve o servidor e o firewall, não o enlace. (O Módulo 9 explica o mecanismo.)":"✘ Veja de novo: o enlace está a 20% de uso. O problema não é banda. Olhe a CPU e a tabela de conexões."})}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.6 — Redes sob ameaça: primeiros conceitos",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Redes","sob ameaça"],ramos:[["CIA",["confidencialidade","integridade","disponibilidade"]],["Conceitos",["vulnerabilidade","ameaça","ataque"]],["Usuário",["phishing","spam","malware"]],["Rede",["DoS · DDoS","sniffing","spoofing"]],["DDoS",["muitas origens","satura antes do firewall","mitigar no provedor"]],["Spoofing",["roteia pelo destino","origem não verificada","BCP 38 (RFC 2827)"]],["Diagnóstico",["falha ou ataque?","linha de base","CPU e conexões"]],["Erros comuns",["firewall não é tudo","DoS com pouco tráfego","pico legítimo"]]]},
+anim:{html:`<div class="card"><h2>Interativo: o que cada ameaça atinge</h2><p class="muted">Clique numa ameaça. Quando a aula liga a ameaça a uma propriedade da tríade CIA, ela acende.</p><div id="ameacas" class="row"></div>
+<div class="cia"><div class="card">🔒<br><b>Confidencialidade</b><br><span class="muted">só quem deve lê</span></div><div class="card">🧾<br><b>Integridade</b><br><span class="muted">não foi alterado</span></div><div class="card">⏱️<br><b>Disponibilidade</b><br><span class="muted">acessível quando precisa</span></div></div><div class="reco" id="ciaTxt"></div></div>
+<div class="card"><h2>Animação: DoS, DDoS e origem falsificada</h2><p class="muted">Escolha o cenário e ligue as defesas. Desenho esquemático, sem escala.</p>
+<div id="cen" class="row"><button class="chip" data-c="normal">Normal</button><button class="chip" data-c="dos">DoS (uma origem)</button><button class="chip" data-c="ddos">DDoS</button><button class="chip" data-c="spoof">DDoS com origem falsa</button></div>
+<div class="opcoes" style="margin-top:8px"><label><input type="checkbox" id="oFw"> Firewall bloqueia a origem do ataque</label><label><input type="checkbox" id="oMit"> Mitigação no provedor</label><label><input type="checkbox" id="oBcp"> BCP 38 nas bordas das origens</label></div>
+<canvas id="cv" width="900" height="300"></canvas>
+<div class="pilha" style="height:14px;border-radius:7px;background:var(--bd);overflow:hidden;margin-top:8px"><div id="uso" style="height:100%;width:0;transition:.3s"></div></div><p class="legenda" id="usoTxt"></p>
+<p id="cenTxt"></p><p id="placar"></p><p id="dica" style="color:var(--er)"></p>
+<p class="legenda"><span style="color:#22c55e">●</span> legítimo · <span style="color:#ef4444">●</span> ataque · contorno amarelo: origem falsificada · ✕ descartado</p></div>
+<div class="card" id="painel"><h2>Painel: falha ou ataque? (Exemplo 1.6.1)</h2><p>O servidor web ficou inacessível. O painel mostra:</p>
+<table><tr><td>Uso do enlace de acesso</td><td><b>20%</b></td></tr><tr><td>CPU do servidor</td><td><b style="color:var(--er)">100%</b></td></tr><tr><td>Tabela de conexões</td><td><b style="color:var(--er)">cheia de conexões incompletas</b></td></tr></table>
+<p>Qual é a leitura?</p><div class="row"><button class="chip" data-r="b">Falta banda: aumentar o enlace</button><button class="chip" data-r="s">Esgotamento de recursos do alvo</button></div><div class="reco" id="painelTxt">Escolha uma leitura.</div></div>
+<div class="card"><h2>Exercício: vulnerabilidade, ameaça ou ataque?</h2><p class="muted">Classifique cada item. Exemplos montados a partir das definições da aula.</p><div id="tva"></div><p id="tvaRes"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>A tríade CIA</h2><div class="ig"><div class="card" style="border-left-color:var(--c3)"><h3>🔒 Confidencialidade</h3><p>Só quem deve consegue ler.</p><p class="muted">Ataque típico: captura de tráfego.</p></div><div class="card" style="border-left-color:var(--c2)"><h3>🧾 Integridade</h3><p>Os dados não foram alterados.</p><p class="muted">Ataque típico: alteração de mensagens no caminho.</p></div><div class="card" style="border-left-color:var(--er)"><h3>⏱️ Disponibilidade</h3><p>O serviço está acessível quando necessário.</p><p class="muted">Ataque típico: negação de serviço.</p></div></div></div>
+<div class="card"><h2>Da fraqueza à ação</h2><div class="pilha" style="display:flex;gap:6px;height:auto"><div class="card" style="flex:1"><b>Vulnerabilidade</b><br>a fraqueza</div><div style="align-self:center">→</div><div class="card" style="flex:1"><b>Ameaça</b><br>quem ou o que pode explorá-la</div><div style="align-self:center">→</div><div class="card" style="flex:1"><b>Ataque</b><br>a ação que usa a vulnerabilidade</div></div></div>
+<div class="card"><h2>Ameaças comuns: o que são e onde agem</h2><table><tr><th>Ameaça</th><th>O que é</th><th>Onde age</th></tr>${Object.entries(AMEACAS).filter(e=>e[0]!=="Alteração no caminho").map(e=>`<tr><td><b>${e[0]}</b></td><td>${e[1].o}</td><td>${e[1].onde}</td></tr>`).join("")}</table></div>
+<div class="card"><h2>DDoS: onde se defende</h2><ul><li>Firewall da vítima: tarde demais quando o volume já satura o enlace.</li><li>Provedor: mais perto das origens, é onde a mitigação funciona.</li><li>Bordas dos provedores das origens: a BCP 38 descarta origens falsas.</li></ul></div>`,
+sim:{titulo:"Simulação: chamados no NOC",intro:"Escolha a leitura ou a ação mais adequada.",fim:"Reconhecer o padrão evita tratar um ataque como falha comum.",casos:[
+{p:"🎫 Servidor web inacessível. Enlace a 20%, CPU em 100%, tabela de conexões cheia de conexões incompletas.",o:["Falta de banda: aumentar o enlace","Esgotamento de recursos do alvo: atuar no servidor e no firewall"],c:1,e:"Exemplo 1.6.1."},
+{p:"🎫 O tráfego para a loja virtual triplicou hoje. É ataque?",o:["Sim, sempre","Comparar com a linha de base: pode ser um pico legítimo, como uma campanha de vendas"],c:1,e:"Distinguir pico legítimo de DDoS exige comparar com a linha de base do tráfego normal."},
+{p:"🎫 Um DDoS de milhares de origens satura o enlace de acesso. O colega quer bloquear os endereços no firewall.",o:["Resolve","Não resolve: não há um endereço a bloquear e o enlace satura antes do firewall; acionar o provedor"],c:1,e:"A mitigação precisa acontecer no provedor, mais perto das origens."},
+{p:"🎫 “Temos firewall, então estamos protegidos contra phishing.”",o:["Correto","Errado: o firewall não impede phishing nem o usuário de instalar malware"],c:1,e:"Erro comum citado na aula."},
+{p:"🎫 O provedor quer reduzir ataques com origem falsificada saindo dos seus clientes.",o:["Aplicar a BCP 38 nas bordas com os clientes","Aumentar a banda do backbone"],c:0,e:"BCP 38 (RFC 2827): descartar na entrada pacotes com origem que não pertence ao cliente."},
+{p:"🎫 Num Wi-Fi público, alguém lê o tráfego dos outros usuários. Qual propriedade foi atingida?",o:["Confidencialidade","Integridade","Disponibilidade"],c:0,e:"Captura de tráfego ataca a confidencialidade."},
+{p:"🎫 O servidor parou com pouco tráfego chegando. “Então não pode ser ataque.”",o:["Certo","Errado: um DoS pode esgotar conexões ou CPU com pouco tráfego"],c:1,e:"“Ataque é sempre tráfego alto” é um erro comum."}]},
+quiz:[
+{p:"Captura de tráfego ataca principalmente:",o:["Confidencialidade","Integridade","Disponibilidade"],c:0,e:"Só quem deve consegue ler."},
+{p:"Negação de serviço ataca:",o:["Confidencialidade","Integridade","Disponibilidade"],c:2,e:"O serviço deixa de estar acessível."},
+{p:"Uma senha fraca é:",o:["Uma ameaça","Uma vulnerabilidade","Um ataque"],c:1,e:"A vulnerabilidade é a fraqueza."},
+{p:"O ataque é:",o:["A fraqueza","Quem pode explorar","A ação que usa a vulnerabilidade"],c:2,e:"Também chamado de exploração."},
+{p:"Phishing age principalmente sobre:",o:["O enlace","O usuário, por e-mail ou mensagem","O roteador"],c:1,e:"Leva a pessoa a entregar credenciais ou instalar malware."},
+{p:"O que diferencia o DDoS do DoS?",o:["Usa e-mail","Vem de muitas origens ao mesmo tempo","Só ataca a integridade"],c:1,e:"DDoS: DoS distribuído."},
+{p:"Por que a falsificação de IP é possível?",o:["O roteador encaminha pelo destino e, em geral, não verifica a origem","Porque o IP é cifrado","Por causa do DNS"],c:0,e:"Daí a recomendação da BCP 38."},
+{p:"A BCP 38 recomenda:",o:["Bloquear todo o tráfego externo","Que provedores descartem, na entrada, pacotes com origem que não pertence ao cliente","Desligar o firewall"],c:1,e:"RFC 2827."},
+{p:"Onde a mitigação de um DDoS volumoso precisa acontecer?",o:["No firewall da vítima","No provedor, mais perto das origens"],c:1,e:"O volume satura o enlace antes do firewall."},
+{p:"Um DoS sempre gera tráfego alto?",o:["Sim","Não: pode esgotar conexões ou CPU com pouco tráfego"],c:1,e:"Erro comum de interpretação."}],
+flash:[["Confidencialidade","Só quem deve consegue ler. Ataque típico: captura de tráfego."],["Integridade","Os dados não foram alterados. Ataque típico: alteração no caminho."],["Disponibilidade","Serviço acessível quando necessário. Ataque típico: negação de serviço."],["Vulnerabilidade","A fraqueza: sistema sem atualização, senha fraca."],["Ameaça","Quem ou o que pode explorar a vulnerabilidade."],["Ataque","A ação que usa a vulnerabilidade (exploração)."],["Malware","Vírus, worms, ransomware; age nos sistemas finais, propaga-se pela rede."],["Phishing","Mensagem enganosa para obter credenciais ou instalar malware."],["DoS × DDoS","Esgotar banda, recursos ou conexões; DDoS vem de muitas origens."],["Sniffing","Leitura do tráfego: meio compartilhado, Wi-Fi, equipamento comprometido."],["Spoofing","Pacotes com origem falsa; base de vários DoS."],["BCP 38","RFC 2827: provedores descartam na entrada origens que não são do cliente."],["Linha de base","Referência do tráfego normal para distinguir pico legítimo de DDoS."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade: reconhecer ameaças no seu dia a dia</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>não executado</b> nesta página. É uma atividade só de observação: não abra links nem anexos suspeitos, e não faça nenhum teste de ataque.</p>
+<h3>Parte 1 — Phishing e spam na sua caixa de entrada</h3><ol>
+<li>Abra a pasta de spam do seu e-mail e escolha duas mensagens. <b>Não clique em links nem abra anexos.</b></li>
+<li>Para cada uma, anote: o que a mensagem pede (credenciais? instalar algo? pagar?) e o que denuncia o engano.</li>
+<li>Classifique: é spam, phishing ou as duas coisas?</li></ol>
+<h3>Parte 2 — Vulnerabilidades no seu computador</h3><ol>
+<li>No Windows, abra <i>Configurações → Windows Update</i> e veja se há atualizações pendentes. Uma atualização pendente é uma vulnerabilidade, no sentido da aula.</li>
+<li>Pense nas suas senhas: alguma é fraca ou repetida em vários serviços? Não anote as senhas; só a resposta sim ou não.</li></ol>
+<h3>Parte 3 — Linha de base</h3><ol>
+<li>Abra o <i>Gerenciador de Tarefas → Desempenho</i> e observe o uso da rede por um minuto com o computador parado, e depois durante um vídeo.</li>
+<li>Anote os dois valores: essa é a sua linha de base. Um uso alto com o computador parado merece investigação.</li></ol>
+<h3>Critérios de validação</h3><ul><li>As duas mensagens classificadas, com o motivo (sem links nem anexos abertos).</li><li>A situação do Windows Update.</li><li>Os dois valores da linha de base e a sua leitura.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

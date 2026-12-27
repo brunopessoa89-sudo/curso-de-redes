@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ops input[type=number]{width:5em}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.passos{margin:8px 0 0 0;padding-left:22px}.passos li{margin:4px 0}
+.oct{font:15px/1.6 ui-monospace,Consolas,monospace}.oct b{background:#fde68a;color:#0b1220;padding:0 3px;border-radius:4px}
+.treino{display:grid;grid-template-columns:auto 1fr auto;gap:6px 8px;align-items:center;margin-top:8px;font-size:14px}
+.treino input{font:14px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;min-width:0}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.res tr.alvo{background:rgba(234,179,8,.3)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- conta de sub-rede (método do octeto interessante, conferido em 32 bits) ---------- */
+function parseIP(s){const p=String(s).trim().split(".");if(p.length!==4)return null;const o=p.map(x=>/^\d{1,3}$/.test(x)?+x:NaN);return o.every(x=>x>=0&&x<=255)?o:null}
+function parseCIDR(s){const m=String(s).trim().match(/^([\d.]+)\s*\/\s*(\d{1,2})$/);if(!m)return null;const o=parseIP(m[1]),p=+m[2];return o&&p>=0&&p<=32?{o,p}:null}
+const n32=o=>((o[0]*256+o[1])*256+o[2])*256+o[3];
+const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join(".");
+function sub(o,p){const tam=2**(32-p),n=n32(o),rede=Math.floor(n/tam)*tam,bc=rede+tam-1;
+ const k=Math.floor(p/8),resto=p%8,bloco=resto?2**(8-resto):null,mask=[0,1,2,3].map(i=>{const q=Math.max(0,Math.min(8,p-8*i));return 256-2**(8-q)});
+ let hosts,prim,ult;if(p<=30){hosts=tam-2;prim=ip(rede+1);ult=ip(bc-1)}else if(p===31){hosts=2;prim=ip(rede);ult=ip(bc)}else{hosts=1;prim=ult=ip(rede)}
+ return {rede:ip(rede),bc:ip(bc),prim,ult,hosts,k,bloco,mask,tam,nRede:rede,nBc:bc}}
+const fmt=n=>n.toLocaleString("pt-BR");
+const ORD=["1º","2º","3º","4º"];
+function papel(o,p,r){const n=n32(o);if(p===32)return "";
+ const t=p===31?"um dos dois hosts do enlace ponto a ponto":n===r.nRede?"<b>o endereço de rede</b>: não pode ir para uma interface":n===r.nBc?"<b>o broadcast</b>: não pode ir para uma interface":"<b>um host válido</b>";
+ return `<p>O endereço digitado, ${o.join(".")}, é ${t}.</p>`}
+function passos(o,p){const r=sub(o,p);
+ if(p===32)return `<p>Máscara 255.255.255.255: <b>um único endereço</b>, ${r.rede}. Sem rede nem broadcast separados; é usado em loopbacks e em rotas para um host.</p>`;
+ if(!r.bloco){const oc=[0,1,2,3].filter(i=>i>=p/8).map(i=>ORD[i]),zer=oc.length===1?`o ${oc[0]} octeto`:`os octetos ${oc.slice(0,-1).join(", ")} e ${oc.slice(-1)}`;
+  return `<ol class="passos"><li>Máscara ${r.mask.join(".")}: só 255 e 0. <b>Não há octeto interessante.</b></li><li>A rede é o endereço com ${zer} em 0: <b>${r.rede}</b>.</li><li>O broadcast põe ${oc.length===1?"esse octeto":"esses octetos"} em 255: <b>${r.bc}</b>.</li><li>Hosts: <b>${r.prim}</b> a <b>${r.ult}</b>, 2<sup>${32-p}</sup> − 2 = <b>${fmt(r.hosts)}</b>.</li></ol>`+papel(o,p,r)}
+ const v=o[r.k],m=Math.floor(v/r.bloco)*r.bloco,mult=[];for(let x=0;x<=m;x+=r.bloco)mult.push(x);
+ const lista=mult.length>6?`0, ${r.bloco}, …, ${mult.slice(-2).join(", ")}`:mult.join(", ");
+ const marca=o.map((x,i)=>i===r.k?`<b>${x}</b>`:x).join(".");
+ return `<p class="oct">${marca}/${p} · máscara ${r.mask.map((x,i)=>i===r.k?`<b>${x}</b>`:x).join(".")}</p><ol class="passos">
+<li><b>Octeto interessante:</b> o ${ORD[r.k]}, onde a máscara vale ${r.mask[r.k]}.</li>
+<li><b>Bloco:</b> 256 − ${r.mask[r.k]} = <b>${r.bloco}</b>.</li>
+<li><b>Rede:</b> múltiplos de ${r.bloco} até ${v}: ${lista} → ${m}. ${r.k<3?`Octetos à direita em 0: `:""}<b>${r.rede}</b>.</li>
+<li><b>Broadcast:</b> ${m} + ${r.bloco} − 1 = ${m+r.bloco-1}${r.k<3?"; octetos à direita em 255":""}: <b>${r.bc}</b>.</li>
+<li><b>Hosts:</b> ${r.prim} a ${r.ult}. ${p<=30?`2<sup>${32-p}</sup> − 2 = <b>${fmt(r.hosts)}</b>.`:p===31?"<b>2</b>, sem rede nem broadcast (RFC 3021, enlace ponto a ponto).":""}</li></ol>`+papel(o,p,r)}
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- passo a passo --- */
+ const calc=()=>{const c=parseCIDR($("pIn").value);$("pOut").innerHTML=c?passos(c.o,c.p):`<span class="ruim">Formato inválido.</span> Use endereço/prefixo, como 172.16.35.123/20.`};
+ $("pIn").oninput=calc;document.querySelectorAll("[data-ex]").forEach(b=>b.onclick=()=>{$("pIn").value=b.dataset.ex;calc()});calc();
+ /* --- treino --- */
+ let T=null;
+ const CAMPOS=[["rede","Rede"],["bc","Broadcast"],["prim","Primeiro host"],["ult","Último host"],["hosts","Hosts"]];
+ $("tGrid").innerHTML=CAMPOS.map(([k,n])=>`<label for="t_${k}">${n}</label><input id="t_${k}" autocomplete="off"><span id="tm_${k}"></span>`).join("");
+ const novoT=()=>{const pf=[17,18,19,20,21,22,23,25,26,27,28,29,30];const p=pf[Math.floor(Math.random()*pf.length)];
+  const o=[10+Math.floor(Math.random()*3)*81,Math.floor(Math.random()*256),Math.floor(Math.random()*256),1+Math.floor(Math.random()*254)];o[0]=[10,172,192][Math.floor(Math.random()*3)];if(o[0]===172)o[1]=16+Math.floor(Math.random()*16);if(o[0]===192)o[1]=168;
+  T={o,p,r:sub(o,p)};$("tProb").innerHTML=`Calcule para <code style="font-size:1.15em">${o.join(".")}/${p}</code>`;
+  CAMPOS.forEach(([k])=>{$("t_"+k).value="";$("tm_"+k).innerHTML=""});$("tPass").innerHTML="";$("tRes").innerHTML=""};
+ $("tNovo").onclick=novoT;
+ $("tOk").onclick=()=>{let ac=0;CAMPOS.forEach(([k])=>{const v=$("t_"+k).value.trim().replace(/\./g,k==="hosts"?"":"."),cert=String(T.r[k]);const ok=k==="hosts"?v.replace(/\D/g,"")===cert:v===cert;if(ok)ac++;$("tm_"+k).innerHTML=ok?`<span class="ok">✓</span>`:`<span class="ruim">✗ ${k==="hosts"?fmt(T.r[k]):cert}</span>`});
+  $("tRes").innerHTML=ac===5?`<span class="ok">5 de 5.</span> Outro?`:`<span class="med">${ac} de 5.</span> Confira os passos abaixo.`;$("tPass").innerHTML=passos(T.o,T.p)};
+ novoT();
+ /* --- mesma sub-rede --- */
+ const mesma=()=>{const h=parseCIDR($("mH").value),g=parseIP($("mG").value);
+  if(!h||!g){$("mOut").innerHTML=`<span class="ruim">Formato inválido.</span> Host como endereço/prefixo; gateway só o endereço.`;return}
+  const a=sub(h.o,h.p),b=sub(g,h.p),igual=a.rede===b.rede;
+  let x=`Com /${h.p}: host na rede <b>${a.rede}</b> (até ${a.bc}); gateway na rede <b>${b.rede}</b>.<br>`;
+  if(!igual)x+=`<span class="ruim">Redes diferentes:</span> o gateway está fora da sub-rede do host. O host não consegue entregar nada a ele, e só a rede local funciona.`;
+  else if(n32(g)===a.nRede||n32(g)===a.nBc)x+=`<span class="ruim">Mesma rede, mas o gateway é o ${n32(g)===a.nRede?"endereço de rede":"broadcast"}</span>: não pode ser endereço de interface.`;
+  else if(n32(g)===n32(h.o))x+=`<span class="ruim">O gateway é o próprio host.</span>`;
+  else x+=`<span class="ok">Mesma sub-rede.</span> O host entrega ao gateway direto, pelo ARP.`;
+  $("mOut").innerHTML=x};
+ ["mH","mG"].forEach(id=>$(id).oninput=mesma);mesma();
+ /* --- dividir --- */
+ const divide=()=>{const c=parseCIDR($("dB").value),n=+$("dN").value,hs=$("dH").value.trim(),hh=hs?parseIP(hs):null;
+  if(!c){$("dOut").innerHTML=`<span class="ruim">Bloco inválido.</span> Use rede/prefixo, como 192.168.10.0/24.`;$("dTab").innerHTML="";return}
+  if(!(Number.isInteger(n)&&n>=1)){$("dOut").innerHTML=`<span class="ruim">Número de sub-redes inválido.</span>`;$("dTab").innerHTML="";return}
+  if(hs&&!hh){$("dOut").innerHTML=`<span class="ruim">Endereço do host inválido.</span>`;$("dTab").innerHTML="";return}
+  const base=sub(c.o,c.p);let aviso="";if(base.rede!==c.o.join("."))aviso=`<span class="med">${c.o.join(".")} não é endereço de rede de um /${c.p}: a rede é ${base.rede}. Usei ${base.rede}/${c.p}.</span><br>`;
+  const bits=Math.ceil(Math.log2(n)),np=c.p+bits;
+  if(np>30){$("dOut").innerHTML=aviso+`<span class="ruim">Não cabe:</span> ${n} sub-redes pedem ${bits} bits, e o prefixo iria a /${np}. Sem pelo menos 2 bits de host não sobram hosts (fora o /31 ponto a ponto).`;$("dTab").innerHTML="";return}
+  const tot=2**bits,tam=2**(32-np),r0=sub(parseIP(base.rede),np);
+  $("dOut").innerHTML=aviso+`${n} sub-redes → ${bits} bit${bits===1?"":"s"} emprestado${bits===1?"":"s"} (2<sup>${bits}</sup> = ${tot}${tot>n?`, ${tot-n} de reserva`:""}) → <b>/${np}</b>, máscara ${r0.mask.join(".")}, bloco de ${fmt(tam)} endereços, <b>${fmt(r0.hosts)}</b> hosts cada.`;
+  const linhas=[];const idx=hh?Math.floor((n32(hh)-base.nRede)/tam):-1;
+  if(hh&&(idx<0||idx>=tot))$("dOut").innerHTML+=`<br><span class="ruim">O host ${hs} está fora de ${base.rede}/${c.p}.</span>`;
+  const mostrar=tot<=16?[...Array(tot).keys()]:[0,1,2,3,-1,tot-2,tot-1];
+  if(idx>=4&&idx<tot-2&&tot>16)mostrar.splice(4,0,-1,idx);
+  for(const i of mostrar){if(i<0){linhas.push(`<tr><td colspan="4">…</td></tr>`);continue}const s=sub(parseIP(ip(base.nRede+i*tam)),np);linhas.push(`<tr class="${i===idx?"alvo":""}"><td>${i+1}</td><td>${s.rede}/${np}</td><td>${s.prim} – ${s.ult}</td><td>${s.bc}</td></tr>`)}
+  $("dTab").innerHTML=`<tr><th>#</th><th>Sub-rede</th><th>Hosts</th><th>Broadcast</th></tr>`+linhas.join("");
+  if(idx>=0&&idx<tot)$("dOut").innerHTML+=`<br>O host ${hs} está na sub-rede <b>${idx+1}</b> (destacada).`};
+ ["dB","dN","dH"].forEach(id=>$(id).oninput=divide);divide()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.3 — Sub-redes: cálculo passo a passo",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula; complementos citados (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Sub-redes","rede, broadcast e hosts"],ramos:[["Passos 1 e 2",["octeto interessante","bloco = 256 − máscara"]],["Passos 3 a 5",["rede: múltiplo ≤ valor","broadcast: rede + bloco − 1","hosts: 2^h − 2"]],["Por quê",["bits de rede = múltiplos","bits de host = dentro do bloco"]],["Mesma sub-rede",["mesma máscara","mesma rede","gateway dentro"]],["Dividir",["bit emprestado dobra","arredondar para cima","máscara = 256 − bloco"]],["Armadilhas",["octeto errado","esquecer −2",".0 e .255 válidos"]]]},
+anim:{html:`<div class="card"><h2>Passo a passo</h2>
+<div class="ops"><label>Endereço/prefixo <input id="pIn" value="172.16.35.123/20" size="20" aria-label="Endereço e prefixo"></label></div>
+<div class="ops"><button class="btn sec" data-ex="172.16.35.123/20">Ex. 4.3.1</button><button class="btn sec" data-ex="10.1.1.130/26">Ex. 4.3.2</button><button class="btn sec" data-ex="10.0.0.255/23">10.0.0.255/23</button><button class="btn sec" data-ex="10.5.7.255/22">10.5.7.255/22</button><button class="btn sec" data-ex="10.0.0.0/12">10.0.0.0/12</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Treino</h2><p id="tProb"></p>
+<div class="treino" id="tGrid"></div>
+<div class="ops"><button class="btn" id="tOk">Conferir</button><button class="btn sec" id="tNovo">Outro</button></div>
+<p id="tRes" aria-live="polite"></p><div id="tPass"></div></div>
+<div class="card"><h2>Mesma sub-rede?</h2>
+<div class="ops"><label>Host <input id="mH" value="10.20.33.200/21" size="18" aria-label="Host com prefixo"></label><label>Gateway <input id="mG" value="10.20.40.1" size="14" aria-label="Gateway"></label></div>
+<p class="reco" id="mOut" aria-live="polite"></p></div>
+<div class="card"><h2>Dividir um bloco</h2>
+<div class="ops"><label>Bloco <input id="dB" value="192.168.10.0/24" size="18" aria-label="Bloco a dividir"></label><label>Sub-redes <input type="number" id="dN" value="8" min="1" max="65536"></label><label>Host (opcional) <input id="dH" value="192.168.10.77" size="14" aria-label="Host a localizar"></label></div>
+<p class="reco" id="dOut" aria-live="polite"></p><table class="res" id="dTab"></table></div>`,init:initAnim},
+info:`<div class="card"><h2>Tabela de referência</h2><table><tr><th>Prefixo</th><th>Máscara</th><th>Bloco (octeto)</th><th>Hosts</th></tr><tr><td>/16</td><td>255.255.0.0</td><td>— (só 255 e 0)</td><td>65.534</td></tr><tr><td>/20</td><td>255.255.240.0</td><td>16 (3º)</td><td>4.094</td></tr><tr><td>/21</td><td>255.255.248.0</td><td>8 (3º)</td><td>2.046</td></tr><tr><td>/22</td><td>255.255.252.0</td><td>4 (3º)</td><td>1.022</td></tr><tr><td>/23</td><td>255.255.254.0</td><td>2 (3º)</td><td>510</td></tr><tr><td>/24</td><td>255.255.255.0</td><td>— (só 255 e 0)</td><td>254</td></tr><tr><td>/25</td><td>255.255.255.128</td><td>128 (4º)</td><td>126</td></tr><tr><td>/26</td><td>255.255.255.192</td><td>64 (4º)</td><td>62</td></tr><tr><td>/27</td><td>255.255.255.224</td><td>32 (4º)</td><td>30</td></tr><tr><td>/28</td><td>255.255.255.240</td><td>16 (4º)</td><td>14</td></tr><tr><td>/29</td><td>255.255.255.248</td><td>8 (4º)</td><td>6</td></tr><tr><td>/30</td><td>255.255.255.252</td><td>4 (4º)</td><td>2</td></tr><tr><td>/31</td><td>255.255.255.254</td><td>2 (4º)</td><td>2 (ponto a ponto)</td></tr><tr><td>/32</td><td>255.255.255.255</td><td>—</td><td>1 endereço</td></tr></table></div>
+<div class="card"><h2>Bits emprestados</h2><table><tr><th>Sub-redes pedidas</th><td>2</td><td>3–4</td><td>5–8</td><td>9–16</td><td>17–32</td></tr><tr><th>Bits</th><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr></table></div>`,
+sim:{titulo:"Simulação: a conta no chamado",intro:"Escolha a resposta certa.",fim:"Ache o octeto interessante antes de qualquer outra coisa.",casos:[
+{p:"🖥️ Host 10.20.33.200/21, gateway 10.20.40.1. A rede local funciona, nada fora dela.",o:["Gateway fora da sub-rede do host","Problema no DNS"],c:0,e:"10.20.32.0 × 10.20.40.0."},
+{p:"🧾 Pedido de firewall: liberar “a rede 10.20.33.0/21”.",o:["Corrigir para 10.20.32.0/21","Liberar como está"],c:0,e:"33 desce ao múltiplo de 8: 32."},
+{p:"🔢 Um técnico diz que 10.0.0.255/23 não pode ser host.",o:["Pode: está no meio de 10.0.0.0–10.0.1.255","Não pode: termina em .255"],c:0,e:"Só a conta decide."},
+{p:"📡 Um servidor recebeu 10.5.7.255/22 e não funciona.",o:["É o broadcast de 10.5.4.0/22","O /22 não existe"],c:0,e:"7 desce a 4; broadcast 4 + 4 − 1 = 7, .255."},
+{p:"🏢 Dividir 192.168.10.0/24 para 5 andares, tamanhos iguais.",o:["/27, com 3 sub-redes de reserva","/26, com 5 sub-redes"],c:0,e:"5 pede 3 bits: 8 sub-redes."},
+{p:"🧮 Quantos hosts num /27?",o:["30","32"],c:0,e:"Não esqueça o −2."},
+{p:"📍 Em que sub-rede /27 está 192.168.10.77?",o:["192.168.10.64","192.168.10.32"],c:0,e:"Múltiplos de 32: 64 ≤ 77 < 96."},
+{p:"🧭 Num /20, onde está o bloco 16?",o:["No 3º octeto","No 4º octeto"],c:0,e:"Máscara 255.255.240.0."}]},
+quiz:[
+{p:"Rede de 172.16.35.123/20:",o:["172.16.32.0","172.16.35.0","172.16.16.0"],c:0,e:"Bloco 16 no 3º octeto; o maior múltiplo de 16 até 35 é 32."},
+{p:"Broadcast de 10.1.1.130/26:",o:["10.1.1.191","10.1.1.255","10.1.1.127"],c:0,e:"Bloco 64; o 130 está no bloco de 128 a 191."},
+{p:"Bloco de um /28 no 4º octeto:",o:["16","28","14"],c:0,e:"256 − 240."},
+{p:"Hosts num /22:",o:["1.022","1.024","510"],c:0,e:"São 10 bits de host: 2^10 − 2 = 1.022."},
+{p:"10.20.33.200/21 e 10.20.40.1 estão:",o:["Em sub-redes diferentes","Na mesma sub-rede","Na mesma, se o gateway for .1"],c:0,e:"Bloco 8 no 3º octeto: 33 está no bloco de 32 a 39, e 40 começa o seguinte."},
+{p:"Dividir um /24 em 8 sub-redes iguais dá:",o:["/27","/26","/28"],c:0,e:"8 = 2^3: são 3 bits a mais, de /24 para /27."},
+{p:"Pelo menos 12 sub-redes pedem quantos bits?",o:["4","3","12"],c:0,e:"3 bits só dão 8."},
+{p:"Máscara para blocos de 32 no 4º octeto:",o:["224","192","240"],c:0,e:"256 − 32."},
+{p:"10.0.0.255/23 é:",o:["Host válido","Broadcast","Rede"],c:0,e:"A sub-rede vai de 10.0.0.0 a 10.0.1.255; o .0.255 fica no meio dela."},
+{p:"Qual é o 1º passo do método?",o:["Achar o octeto interessante","Converter tudo para binário","Subtrair 2"],c:0,e:"Sem saber em que octeto a conta acontece, o bloco é usado no lugar errado."}],
+flash:[["Octeto interessante","Onde a máscara não é 255 nem 0."],["Bloco","256 − máscara no octeto interessante."],["Rede","Maior múltiplo do bloco ≤ valor; à direita, 0."],["Broadcast","Rede + bloco − 1; à direita, 255."],["Hosts","2^(32 − prefixo) − 2."],["/26","192 · bloco 64 · 62 hosts."],["/27","224 · bloco 32 · 30 hosts."],["/28","240 · bloco 16 · 14 hosts."],["/20","255.255.240.0 · bloco 16 no 3º · 4.094."],["Por que funciona","Bits de rede só formam múltiplos do bloco."],["Mesma sub-rede","Mesma máscara → mesmo endereço de rede."],["Bit emprestado","Dobra o número de sub-redes."],["Não é potência de 2","Arredonde os bits para cima."],["Atalho inverso","Máscara = 256 − tamanho do bloco."],[".0 e .255","Podem ser hosts com prefixo < /24."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: dez contas no papel</h2>
+<p class="aviso"><b>Situação:</b> lista de exercícios desta página, para fazer no papel e conferir com a calculadora. Os laboratórios com equipamentos do módulo começam no Lab 4.1, na aula 4.4.</p>
+<ol><li>192.168.50.77/27: rede, broadcast, faixa e hosts.</li><li>10.10.130.5/18: idem.</li><li>172.20.15.200/23: idem.</li><li>10.0.3.255/22: é host, rede ou broadcast?</li><li>172.16.8.0/21: é host, rede ou broadcast?</li><li>Host 192.168.1.130/25 com gateway 192.168.1.1: mesma sub-rede?</li><li>Host 10.8.15.9/20 com gateway 10.8.1.1: mesma sub-rede?</li><li>Divida 10.50.0.0/16 em 6 sub-redes iguais: prefixo e as duas primeiras.</li><li>Divida 192.168.100.0/24 em sub-redes de 14 hosts: prefixo e quantas cabem.</li><li>Em que sub-rede da questão 9 está 192.168.100.200?</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Pelo menos 9 de 10 certas, conferidas na calculadora.</li><li>Para cada erro, o passo do método em que ele aconteceu.</li><li>O tempo total anotado, para comparar numa segunda rodada.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

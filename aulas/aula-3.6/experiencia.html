@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select{font:inherit;padding:3px 5px;border-radius:6px}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:3em}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mcfg{display:grid;grid-template-columns:auto auto 1fr;gap:4px 8px;font-size:14px;align-items:center;margin-top:6px}
+.barra{height:14px;border-radius:7px;background:#2563eb;display:inline-block;vertical-align:middle}.barra.cheia{background:#dc2626}
+.linhas button{display:block;width:100%;text-align:left;font:12.5px/1.4 ui-monospace,Consolas,monospace;margin:4px 0;white-space:pre;overflow-x:auto}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- montagem do canal: regras da aula 3.6; saídas ilustrativas ---------- */
+const MODOS=[["none","sem channel-group"],["active","active (LACP)"],["passive","passive (LACP)"],["desirable","desirable (PAgP)"],["auto","auto (PAgP)"],["on","on (estático)"]];
+const PROT=m=>m==="active"||m==="passive"?"LACP":m==="desirable"||m==="auto"?"PAgP":m==="on"?"-":"";
+const INICIA=m=>m==="active"||m==="desirable";
+const DIF=[["igual","igual às outras"],["nativa","VLAN nativa 10 (as outras: 999)"],["allowed","allowed vlan 10 (as outras: 10,20,30,99)"],["acesso","modo acesso (as outras: trunk)"],["vel","speed 100 (as outras: 1000)"]];
+const E={n:2,m1:"active",m2:"passive",up:[true,true,true,true],dif:["igual","igual","igual","igual"]};
+const porta=i=>"Gi0/"+(i+1);
+function avalia(){const a=E.m1,b=E.m2,pa=PROT(a),pb=PROT(b),R={forma:false,lado1:[],nota:"",tipo:"ok",stpBloq:[],cap:1};
+ const idx=[...Array(E.n).keys()],vivos=idx.filter(i=>E.up[i]);
+ if(a==="none"&&b==="none"){R.nota="Sem EtherChannel: são enlaces separados. O STP bloqueia todos menos um, do lado do SW2.";R.tipo="med";R.stpBloq=vivos.slice(1);R.cap=vivos.length?1:0;R.lado1=idx.map(i=>"");return R}
+ let forma=false,motivoNao="";
+ if(a==="on"&&b==="on")forma=true;
+ else if(a==="on"||b==="on"){motivoNao="on";}
+ else if(a==="none"||b==="none"){motivoNao="sem";}
+ else if(pa!==pb){motivoNao="mistura";}
+ else if(!INICIA(a)&&!INICIA(b)){motivoNao="ninguem";}
+ else forma=true;
+ if(forma){const ok=vivos.filter(i=>E.dif[i]==="igual"),susp=vivos.filter(i=>E.dif[i]!=="igual");
+  R.forma=ok.length>0;R.lado1=idx.map(i=>!E.up[i]?"D":E.dif[i]!=="igual"?"s":"P");R.cap=ok.length;
+  if(!vivos.length){R.forma=false;R.nota="Todos os membros estão fora do ar: o Po1 cai.";R.tipo="ruim";return R}
+  if(!ok.length){R.nota="Nenhuma porta combina com a configuração do Po1: todas suspensas, o canal fica fora do ar.";R.tipo="ruim";return R}
+  R.nota=`Canal formado com ${pa==="-"?"o modo on (sem protocolo)":pa}. O STP vê só o Po1: nenhuma porta bloqueada. Capacidade somada: ${ok.length} Gb/s.`;
+  if(susp.length){R.tipo="med";R.nota+=` ${susp.map(porta).join(", ")} ${susp.length>1?"ficaram suspensas":"ficou suspensa"} (s): a configuração não combina com a das outras portas.`+(a==="on"?" Com o modo on, o SW2 não sabe disso e continua mandando quadros por essa porta: pode haver perda.":" O canal segue com as outras.")}
+  if(vivos.length<E.n)R.nota+=` ${idx.filter(i=>!E.up[i]).map(porta).join(", ")} fora do ar (D): o canal continua, e o STP segue vendo o mesmo Po.`;
+  return R}
+ R.cap=vivos.length?1:0;
+ if(motivoNao==="on"){const ladoOn=a==="on"?"SW1":"SW2",outro=a==="on"?"SW2":"SW1";R.tipo="ruim";
+  R.lado1=idx.map(i=>!E.up[i]?"D":a==="on"?"P":"I");R.poUp=a==="on";
+  R.nota=`O ${ladoOn} (on) trata os cabos como um canal; o ${outro} não forma canal e os trata como enlaces separados. Um lado acha que há um enlace, o outro acha que há ${E.n}: pode haver laço ou perda de tráfego, porque o on não negocia. Num Catalyst, o EtherChannel guard costuma pôr as portas em err-disabled. É por isso que se prefere o LACP.`;
+  return R}
+ R.lado1=idx.map(i=>!E.up[i]?"D":a==="none"?"":(motivoNao==="ninguem"&&pa==="LACP")?"w":"I");
+ R.stpBloq=vivos.slice(1);R.tipo="ruim";
+ R.nota=motivoNao==="sem"?`Um lado está em ${a==="none"?b:a} e o outro não tem channel-group: o canal não se forma. As portas funcionam soltas (I), e o STP bloqueia todas menos uma.`
+  :motivoNao==="mistura"?"LACP de um lado e PAgP do outro: os protocolos não conversam. O canal não se forma, e o STP bloqueia as portas extras."
+  :`${pa==="LACP"?"passive com passive":"auto com auto"}: os dois lados só respondem, ninguém pede. O canal não se forma${pa==="LACP"?"; no lab do curso (EVE-NG), os membros apareceram como (w), aguardando":""}.`;
+ return R}
+function initAnim(){const $=id=>document.getElementById(id);
+ const sel=(id,v)=>`<select id="${id}" aria-label="${id==="m1"?"Modo no SW1":"Modo no SW2"}">${MODOS.map(([k,t])=>`<option value="${k}" ${v===k?"selected":""}>${t}</option>`).join("")}</select>`;
+ $("modos").innerHTML=`<label>SW1 ${sel("m1",E.m1)}</label><label>SW2 ${sel("m2",E.m2)}</label><label>Cabos <select id="nc" aria-label="Número de cabos"><option>2</option><option>3</option><option>4</option></select></label>`;
+ const montaM=()=>{$("mcfg").innerHTML="<b>Porta do SW1</b><b>No ar</b><b>Configuração da porta</b>"+[...Array(E.n).keys()].map(i=>`<span>${porta(i)}</span><input type="checkbox" data-u="${i}" ${E.up[i]?"checked":""} aria-label="${porta(i)} no ar"><select data-d="${i}" aria-label="Configuração da ${porta(i)}">${DIF.map(([k,t])=>`<option value="${k}" ${E.dif[i]===k?"selected":""}>${t}</option>`).join("")}</select>`).join("");
+  document.querySelectorAll("[data-u]").forEach(e=>e.onchange=()=>{E.up[+e.dataset.u]=e.checked;desenha()});
+  document.querySelectorAll("[data-d]").forEach(e=>e.onchange=()=>{E.dif[+e.dataset.d]=e.value;desenha()})};
+ $("m1").onchange=()=>{E.m1=$("m1").value;desenha()};$("m2").onchange=()=>{E.m2=$("m2").value;desenha()};
+ $("nc").onchange=()=>{E.n=+$("nc").value;montaM();desenha()};
+ $("rst").onclick=()=>{E.m1="active";E.m2="passive";E.n=2;E.up=[true,true,true,true];E.dif=["igual","igual","igual","igual"];$("m1").value="active";$("m2").value="passive";$("nc").value="2";montaM();desenha()};
+ const desenha=()=>{const R=avalia(),n=E.n;
+  $("res").innerHTML=`<span class="${R.tipo}">${R.tipo==="ok"?"Tudo certo.":R.tipo==="med"?"Funciona, com ressalva.":"Problema."}</span> ${R.nota}<br>Capacidade útil entre os switches: <b>${R.cap} Gb/s</b>${R.cap>1?" (somada entre fluxos; cada fluxo fica em 1 Gb/s)":""}.`;
+  /* desenho */
+  let s=`<svg viewBox="0 0 600 ${80+n*40}" width="100%" role="img" aria-label="SW1 e SW2 ligados por ${n} cabos">`;
+  const y0=50,dy=40,H=n*dy;
+  s+=`<rect x="20" y="${y0-25}" width="110" height="${H+10}" rx="8" fill="var(--bg,#fff)" stroke="currentColor"/><text x="75" y="${y0-8}" text-anchor="middle" font-weight="700">SW1</text><text x="75" y="${y0+6}" text-anchor="middle" font-size="10">${E.m1==="none"?"sem canal":E.m1}</text>`;
+  s+=`<rect x="470" y="${y0-25}" width="110" height="${H+10}" rx="8" fill="var(--bg,#fff)" stroke="currentColor"/><text x="525" y="${y0-8}" text-anchor="middle" font-weight="700">SW2</text><text x="525" y="${y0+6}" text-anchor="middle" font-size="10">${E.m2==="none"?"sem canal":E.m2}</text>`;
+  if(R.forma)s+=`<ellipse cx="300" cy="${y0+16+(n-1)*dy/2}" rx="105" ry="${n*dy/2+8}" fill="none" stroke="#16a34a" stroke-width="2" stroke-dasharray="4 3"/><text x="300" y="${y0+16+(n-1)*dy/2+n*dy/2+22}" text-anchor="middle" fill="#16a34a" font-weight="700">Po1 (um enlace lógico)</text>`;
+  for(let i=0;i<n;i++){const y=y0+16+i*dy,f=R.lado1[i],bl=R.stpBloq.includes(i),cor=!E.up[i]?"#94a3b8":f==="s"||bl?"#dc2626":f==="P"?"#16a34a":"currentColor";
+   s+=`<line x1="130" y1="${y}" x2="470" y2="${y}" stroke="${cor}" stroke-width="3" ${!E.up[i]||f==="s"||bl?'stroke-dasharray="6 5"':""}/><text x="150" y="${y-5}" font-size="10">${porta(i)}${f?" ("+f+")":""}</text><text x="450" y="${y-5}" font-size="10" text-anchor="end">${porta(i)}${bl?" · Altn BLK":""}</text>`}
+  $("topo").innerHTML=s+"</svg>";
+  /* show */
+  const nada=E.m1==="none";
+  const L=["SW1# show etherchannel summary","Flags:  D - down        P - bundled in port-channel","        I - stand-alone s - suspended","        R - Layer3      S - Layer2","        U - in use      w - waiting to be aggregated","","Group  Port-channel  Protocol    Ports","------+-------------+-----------+-----------------------------------"];
+  if(nada)L.push("(nenhum grupo configurado no SW1)");else L.push(`1      Po1(S${R.forma||R.poUp?"U":"D"})${" ".repeat(9)}${(PROT(E.m1)||"-").padEnd(10)}`+R.lado1.map((f,i)=>`${porta(i)}(${f})`).join("    "));
+  if(!R.forma&&R.stpBloq.length)L.push("","SW2# show spanning-tree vlan 10 | include Gi0","Gi0/1               Root FWD 4         128.25   P2p",...R.stpBloq.map(i=>`${porta(i).padEnd(20)}Altn BLK 4         128.${25+i}   P2p`));
+  if(R.forma)L.push("","SW1# show interfaces trunk","Port        Mode             Encapsulation  Status        Native vlan","Po1         on               802.1q         trunking      999");
+  $("sh").textContent=L.join("\n")};
+ montaM();desenha();
+ /* ---------- divisão de carga por hash (ilustrativa: XOR dos bits finais dos campos escolhidos) ---------- */
+ const MET=[["src-mac","src-mac"],["dst-mac","dst-mac"],["src-dst-mac","src-dst-mac"],["src-ip","src-ip"],["dst-ip","dst-ip"],["src-dst-ip","src-dst-ip"]];
+ const CEN={
+  esc:{nome:"Escritório: 12 PCs da VLAN 10 acessando o gateway 10.10.10.1",fl:[...Array(12).keys()].map(k=>({o:`10.10.10.${11+k}`,d:"10.10.10.1",om:`0000.5e00.53${(17+k).toString(16).padStart(2,"0")}`,dm:"0000.5e00.5301",r:60}))},
+  srv:{nome:"Servidores: 8 PCs, cada um com um servidor diferente (10.10.20.11 a .18)",fl:[...Array(8).keys()].map(k=>({o:`10.10.10.${11+k}`,d:`10.10.20.${11+k}`,om:`0000.5e00.53${(17+k).toString(16).padStart(2,"0")}`,dm:"0000.5e00.5301",r:150}))},
+  bkp:{nome:"Backup: um único fluxo de 10.10.20.50 para 10.10.20.60, querendo 2.500 Mb/s",fl:[{o:"10.10.20.50",d:"10.10.20.60",om:"0000.5e00.5350",dm:"0000.5e00.5360",r:2500}]}};
+ $("hMet").innerHTML=MET.map(([k,t])=>`<option ${k==="src-dst-ip"?"selected":""}>${t}</option>`).join("");
+ $("hCen").innerHTML=Object.entries(CEN).map(([k,c])=>`<option value="${k}">${c.nome}</option>`).join("");
+ const chave=(f,m)=>{const so=m.includes("ip")?f.o:f.om,de=m.includes("ip")?f.d:f.dm;return m.startsWith("src-dst")?so+">"+de:m.startsWith("src")?so:de};
+ const hash=(f,m,n)=>{let h=2166136261;for(const c of chave(f,m)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}h^=h>>>16;h=Math.imul(h,0x85ebca6b)>>>0;h^=h>>>13;return (h>>>0)%n};
+ const calcH=()=>{const m=$("hMet").value,n=+$("hN").value,c=CEN[$("hCen").value],carga=Array(n).fill(0),lin=[];
+  c.fl.forEach(f=>{const p=hash(f,m,n),uso=Math.min(f.r,1000);carga[p]+=uso;lin.push(`<tr><td>${f.o} → ${f.d}</td><td>${porta(p)}</td><td>${f.r>1000?`<span class="ruim">${f.r} pedidos, ${uso} possíveis</span>`:f.r+" Mb/s"}</td></tr>`)});
+  $("hTab").innerHTML=`<tr><th>Fluxo</th><th>Porta escolhida</th><th>Taxa</th></tr>`+lin.join("");
+  const tot=c.fl.reduce((a,f)=>a+f.r,0),usados=carga.filter(x=>x>0).length;
+  $("hBar").innerHTML=carga.map((x,i)=>`<div>${porta(i)} <span class="barra ${x>=1000?"cheia":""}" style="width:${Math.max(2,Math.min(x,1000)/1000*60)}%"></span> ${Math.min(x,1000)} Mb/s${x>1000?` <span class="ruim">(pediram ${x}: a porta satura)</span>`:""}</div>`).join("");
+  const sat=carga.some(y=>y>1000);
+  $("hOut").innerHTML=c.fl.length===1?`<span class="ruim">Um fluxo só usa uma porta.</span> Com ${n} portas de 1 Gb/s, a transferência fica em 1.000 Mb/s, seja qual for o método.`
+   :usados<n?`<span class="med">Só ${usados} de ${n} portas recebem tráfego.</span> `+(new Set(c.fl.map(f=>chave(f,m))).size===1?`Com o método ${m}, o campo usado é o mesmo em todos os fluxos, e o hash dá sempre a mesma porta. Experimente outro método.`:`Com poucos fluxos, a divisão pode ficar desigual mesmo com campos diferentes. Experimente outro método.`)
+   :`<span class="ok">As ${n} portas recebem tráfego.</span> Total pedido: ${tot} Mb/s.`+(sat?` <span class="ruim">Alguma porta passou de 1 Gb/s.</span>`:"")};
+ ["hMet","hN","hCen"].forEach(id=>$(id).onchange=calcH);calcH();
+ /* ---------- leitura de linhas ---------- */
+ const LINHAS=[
+  ["1      Po1(SU)         LACP      Gi0/1(P)    Gi0/2(P)","Canal de camada 2 em uso, negociado pelo LACP, com as duas portas dentro. O estado normal."],
+  ["1      Po1(SU)         LACP      Gi0/1(P)    Gi0/2(s)","A Gi0/2 está suspensa: a configuração dela não combina. O canal funciona só com a Gi0/1, com metade da capacidade e sem nenhuma queda visível."],
+  ["1      Po1(SU)         LACP      Gi0/1(P)    Gi0/2(D)","A Gi0/2 está fora do ar (cabo, porta desligada). O canal continua com a Gi0/1, e o STP segue vendo o Po1."],
+  ["1      Po1(SD)         LACP      Gi0/1(w)    Gi0/2(w)","O canal está fora do ar e as portas aguardam. Foi o que o lab do curso mostrou no EVE-NG com passive nos dois lados: ninguém pede."],
+  ["1      Po1(SD)         LACP      Gi0/1(I)    Gi0/2(I)","Portas soltas (stand-alone): do outro lado não há LACP. No Packet Tracer 9.2.0, aparece também com passive nos dois lados; no IOS, seria (w). O canal não se forma, e o STP volta a bloquear uma delas."],
+  ["2      Po2(RU)         LACP      Gi1/0/23(P) Gi1/0/24(P)","Canal de camada 3 (R), em uso. O Po2 tem endereço IP, como uma porta roteada."],
+  ["1      Po1(SU)          -        Gi0/1(P)    Gi0/2(P)","Protocolo “-”: modo on, sem negociação. Funciona, mas o switch não confere se o outro lado concorda."],
+  ["%EC-5-CANNOT_BUNDLE2: Et0/2 is not compatible with Et0/1 and will be suspended (native vlan of Et0/2 is 10, Et0/1 id 999)","Mensagem real do lab do curso (EVE-NG): a Et0/2 recebeu outra VLAN nativa e foi suspensa. A mensagem já diz o que difere."],
+  ["Gi0/1     SA      bndl      32768","De show interfaces gi0/1 etherchannel: S = envia LACPDUs no ritmo lento, A = modo ativo, bndl = no canal (bundled). 32768 é a prioridade LACP da porta (Silvério, p. 223)."]];
+ $("linhas").innerHTML=LINHAS.map((l,k)=>`<button class="btn sec" data-l="${k}">${l[0].replace(/</g,"&lt;")}</button>`).join("");
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lOut").innerHTML=LINHAS[+b.dataset.l][1]})}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.6 — EtherChannel com LACP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Silvério)",
+deck:window.DECK,
+mapa:{centro:["EtherChannel","vários cabos, um enlace lógico"],ramos:[["Por quê",["gargalo de um cabo","STP bloqueia o segundo","capacidade somada"]],["Negociação",["LACP: active · passive","PAgP: desirable · auto","on: sem protocolo"]],["Requisitos",["velocidade e duplex","modo acesso ou trunk","VLANs permitidas e nativa"]],["Configuração",["channel-group N mode","trunk no port-channel","camada 3: no switchport + IP"]],["Carga",["hash por fluxo","um fluxo ≤ uma porta","port-channel load-balance"]],["Limites",["8 ativas","+8 em espera (LACP)"]],["Verificação",["show etherchannel summary","P · s · I · w · D","show interfaces … etherchannel"]]]},
+anim:{html:`<div class="card"><h2>Monte o canal</h2>
+<p class="muted">SW1 e SW2 ligados por cabos de 1 Gb/s, trunk nas duas pontas. Regras da aula; saídas ilustrativas, no formato do IOS.</p>
+<div class="ops" id="modos"></div>
+<div class="mcfg" id="mcfg"></div>
+<div class="ops"><button class="btn sec" id="rst">Voltar ao início (active × passive)</button></div>
+<p class="reco" id="res" aria-live="polite"></p>
+<div id="topo"></div>
+<div class="term" id="sh"></div></div>
+<div class="card"><h2>Para onde vai cada fluxo</h2><p class="muted">Cálculo ilustrativo: uma função de hash sobre os campos do método, com resto pelo número de portas. Cada modelo de switch tem a própria fórmula; o comportamento por fluxo é o mesmo. Endereços na convenção do curso.</p>
+<div class="ops"><label>Cenário <select id="hCen" aria-label="Cenário de tráfego"></select></label></div>
+<div class="ops"><label>Método <select id="hMet" aria-label="Método de distribuição"></select></label><label>Portas no canal <select id="hN" aria-label="Portas no canal"><option>2</option><option selected>4</option></select></label></div>
+<div id="hBar" style="margin-top:8px"></div>
+<p class="reco" id="hOut" aria-live="polite"></p>
+<table class="res" id="hTab"></table></div>
+<div class="card"><h2>Decifre a linha</h2><p>Linhas de <code>show etherchannel summary</code> e mensagens do IOS. Clique numa linha.</p><div class="linhas" id="linhas"></div><p class="reco" id="lOut" aria-live="polite">Explique a linha antes de clicar.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Os modos formam canal?</h2><table><tr><th>SW1 \\ SW2</th><th>active</th><th>passive</th><th>desirable</th><th>auto</th><th>on</th></tr><tr><td>active</td><td class="ok">Sim</td><td class="ok">Sim</td><td>Não</td><td>Não</td><td>Não</td></tr><tr><td>passive</td><td class="ok">Sim</td><td>Não</td><td>Não</td><td>Não</td><td>Não</td></tr><tr><td>desirable</td><td>Não</td><td>Não</td><td class="ok">Sim</td><td class="ok">Sim</td><td>Não</td></tr><tr><td>auto</td><td>Não</td><td>Não</td><td class="ok">Sim</td><td>Não</td><td>Não</td></tr><tr><td>on</td><td>Não</td><td>Não</td><td>Não</td><td>Não</td><td class="ok">Sim</td></tr></table></div>
+<div class="card"><h2>Comandos de verificação</h2><table><tr><th>Comando</th><th>Para quê</th></tr><tr><td><code>show etherchannel summary</code></td><td>Estado do canal e de cada porta</td></tr><tr><td><code>show interfaces gi0/1 etherchannel</code></td><td>Lado LACP de uma porta: flags locais e do vizinho (não existe no Packet Tracer)</td></tr><tr><td><code>show etherchannel load-balance</code></td><td>Método de distribuição em uso</td></tr><tr><td><code>show interfaces trunk</code></td><td>O trunk aparece como Po1</td></tr><tr><td><code>show spanning-tree vlan 10</code></td><td>O STP vê o Po1, não as portas</td></tr></table></div>`,
+sim:{titulo:"Simulação: o canal no plantão",intro:"Escolha a resposta certa.",fim:"Canal com problema? Leia as letras do summary: s, I, w e D apontam causas diferentes.",casos:[
+{p:"🐌 \"Pusemos 4 × 1 Gb/s em EtherChannel e o backup continua em 1 Gb/s.\"",o:["Normal: um fluxo usa uma porta só","O canal está com defeito"],c:0,e:"A carga é dividida por fluxo."},
+{p:"🟠 O summary mostra Gi0/2(s).",o:["A Gi0/2 está configurada diferente das outras","O cabo da Gi0/2 está rompido"],c:0,e:"Suspensa por configuração; cabo rompido seria D."},
+{p:"⏳ Depois de uma mudança, o Po1 caiu e as portas aparecem como (w).",o:["Os dois lados ficaram em passive","Os cabos foram invertidos"],c:0,e:"Ninguém pede o canal."},
+{p:"🧩 Do lado do SW1 aparece (I) em todas as portas.",o:["O SW2 não fala LACP nessas portas","As portas estão suspensas"],c:0,e:"Stand-alone: sem parceiro LACP."},
+{p:"🌀 Um técnico pôs on de um lado e nada do outro. A rede ficou instável.",o:["O on não confere o outro lado: laço ou perda de tráfego","Falta PortFast"],c:0,e:"Prefira o LACP."},
+{p:"🛠️ Precisa trocar a VLAN nativa do uplink em canal.",o:["Na interface port-channel 1","Em cada porta física"],c:0,e:"O switch copia para as portas."},
+{p:"📉 O monitoramento diz que o uplink está no ar, mas a capacidade caiu à metade.",o:["Um membro está fora ou suspenso","O STP bloqueou o Po1"],c:0,e:"Alarme por membro, não só por canal."},
+{p:"🔀 Quase todo o tráfego vai para o gateway e só uma porta do canal trabalha.",o:["O método usa só o destino: mude para src-dst-ip","Acrescente mais portas"],c:0,e:"Mais portas com o mesmo método não ajudam."}]},
+quiz:[
+{p:"Por que o STP não bloqueia as portas de um EtherChannel?",o:["Porque o canal desliga o STP","Porque vê o canal como um enlace só","Porque as portas são de camada 3"],c:1,e:"A árvore é calculada com o port-channel, e não com cada porta."},
+{p:"active com passive:",o:["Forma o canal","Não forma","Forma só com PAgP"],c:0,e:"O lado active começa a negociação, e o passive responde."},
+{p:"passive com passive:",o:["Forma o canal","Não forma: ninguém pede","Forma com o modo on"],c:1,e:"Os dois lados esperam, e ninguém começa."},
+{p:"O LACP é definido no padrão:",o:["IEEE 802.1Q","IEEE 802.1AX (antes 802.3ad)","IEEE 802.1w"],c:1,e:"Antes, ele fazia parte da IEEE 802.3ad."},
+{p:"Onde se configura o trunk de um canal de camada 2?",o:["Em cada porta física","Na interface port-channel","No modo global"],c:1,e:"O switch repassa a configuração às portas do grupo."},
+{p:"Um fluxo num canal de 4 × 1 Gb/s chega a:",o:["1 Gb/s","2 Gb/s","4 Gb/s"],c:0,e:"Cada fluxo usa uma porta só. Os 4 Gb/s são a soma de vários fluxos."},
+{p:"Máximo de portas ativas num canal:",o:["4","8","16"],c:1,e:"Com LACP, mais 8 em espera."},
+{p:"No summary, (s) significa:",o:["Camada 2","Suspensa","Em espera"],c:1,e:"S maiúsculo é camada 2."},
+{p:"Num EtherChannel de camada 3, o endereço IP vai:",o:["Na interface port-channel, com no switchport","Na SVI da VLAN","Na primeira porta física"],c:0,e:"As portas recebem só no switchport e channel-group."},
+{p:"Qual comando mostra o método de distribuição em uso?",o:["show etherchannel summary","show etherchannel load-balance","show interfaces trunk"],c:1,e:"O método é global e muda com port-channel load-balance."}],
+flash:[["EtherChannel","Várias portas físicas como uma interface lógica (port-channel)."],["LAG","Link Aggregation Group: o nome IEEE do canal."],["LACP","Padrão IEEE 802.1AX; modos active e passive."],["PAgP","Protocolo Cisco; modos desirable e auto."],["Modo on","Canal sem protocolo; não confere o outro lado."],["active × passive","Forma. passive × passive não forma."],["Requisitos","Velocidade, duplex, modo e VLANs iguais."],["Trunk no canal","Configurado no port-channel; o switch copia para as portas."],["Canal de camada 3","no switchport nas portas e no Po; IP no Po."],["Hash","Escolhe a porta de cada fluxo; um fluxo ≤ uma porta."],["port-channel load-balance","Método global de distribuição."],["Limite","8 portas ativas; com LACP, +8 em espera."],["(s)","Porta suspensa: configuração não combina."],["(I) e (w)","Solta, sem LACP do outro lado; aguardando."],["LACPDU","Mensagem que o LACP troca em cada porta."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: o uplink em LACP</h2>
+<p class="aviso"><b>Situação:</b> é o Lab 3.4 do curso, executado nas ondas 1 a 3: passos 1 a 4 aprovados no Packet Tracer (dois 2960) e passos 1 a 6 aprovados no EVE-NG (IOL L2). Use o Packet Tracer 9.2.0 nos passos 1 a 4 e 6: nele, <code>passive</code> dos dois lados não forma canal, como nos equipamentos (o 9.0.1 forma). O passo 5 pede o EVE-NG: no Packet Tracer, a porta continua <code>(P)</code> (nota E.8).</p>
+<ol><li>Ligue dois cabos entre SW1 e SW2 com trunk simples e veja o STP bloquear uma porta.</li><li>Configure LACP <code>active</code> no SW1 e <code>passive</code> no SW2, e o trunk no port-channel 1.</li><li>Confira <code>Po1(SU)</code> com as duas portas <code>(P)</code> e o STP mostrando o Po1. (O Packet Tracer 9.2.0 pode listar também uma das portas; isso é do simulador.)</li><li>Com ping contínuo de PC1 a PC2, desligue e religue a Gi0/1 do SW1.</li><li>Mude a VLAN nativa só na Gi0/2 física do SW1 e veja a porta ser suspensa (só no EVE-NG); desfaça.</li><li>Ponha <code>passive</code> também no SW1 e explique o resultado; volte a <code>active</code>.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>As saídas do summary dos passos 3 e 6 (e do 5, se usou o EVE-NG), cada uma com uma frase explicando as letras.</li><li>O número de pings perdidos no passo 4.</li><li>A explicação de por que passive com passive não forma o canal.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

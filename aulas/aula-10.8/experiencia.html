@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form select{width:100%;box-sizing:border-box;max-width:260px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:70px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.saida{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+/* ---------- 1. seis perguntas ---------- */
+const ETAPAS=["endereço, gateway e DNS","nome","alcance","porta","resposta do serviço"];
+const CAMPOS=[
+["sA","1. Endereço, gateway e DNS",[["","não testei"],["ok","corretos"],["apipa","169.254.x.x"],["err","gateway ou DNS errado"]]],
+["sB","2. O nome resolve?",[["","não testei"],["ok","sim, no endereço certo"],["velho","sim, no endereço antigo"],["nx","NXDOMAIN"],["sf","SERVFAIL"],["to","DNS não responde"]]],
+["sC","3. Ping no endereço",[["","não testei"],["ok","responde"],["to","não responde"]]],
+["sD","4. A porta",[["","não testei"],["ok","abre"],["rst","recusada na hora"],["to","tempo esgotado"]]],
+["sE","5. O serviço",[["","não testei"],["ok","200, conteúdo certo"],["4","erro 4xx"],["5","erro 5xx"],["vz","não responde nada"],["tls","erro de TLS ou certificado"]]],
+["sF","Quem tem o problema?",[["","não sei"],["um","só um usuário"],["rede","uma rede inteira"],["todos","todos"],["fora","só quem está fora"]]]];
+function roteiro(a,b,c,d,e,f){let onde,c1,prox,nota="";
+ /* a evidência mais adiantada manda */
+ if(e==="ok"){onde="O serviço está saudável neste teste";c1="ok";prox="Repita o teste do lado de quem reclamou: mesmo cliente, mesmo nome, mesma rede."}
+ else if(e==="4"){onde="No pedido ou na permissão";c1="med";prox="O serviço respondeu. Veja o código exato (401, 403, 404, 429) e o endereço pedido; compare com um usuário que consegue."}
+ else if(e==="5"){onde="Na aplicação";c1="ruim";prox="A rede entregou o pedido. Leve o horário e o código ao responsável pelo serviço e olhe os logs do servidor."}
+ else if(e==="vz"){onde="Na aplicação ou num intermediário";c1="ruim";prox="A conexão abriu e nada voltou. Olhe os logs do serviço; se houver proxy ou balanceador, teste direto no servidor."}
+ else if(e==="tls"){onde="No TLS";c1="ruim";prox="Confira o relógio do cliente, a validade e o nome do certificado, e se a porta fala mesmo HTTPS."}
+ else if(d==="ok"){onde="Depois da porta: no serviço";c1="med";prox="A porta abre. Peça a página com curl.exe -v e leia o código HTTP."}
+ else if(d==="rst"){onde=f==="fora"?"Na publicação (NAT) ou no serviço":"No serviço parado ou na porta errada";c1="ruim";prox=f==="fora"?"Alguém respondeu com reset, talvez o próprio roteador. Olhe show ip nat statistics e show ip nat translations.":"O destino foi alcançado, mas ninguém escuta nessa porta. No servidor, confira se o serviço está no ar e em que endereço escuta."}
+ else if(d==="to"){onde=c==="ok"?"Num filtro de porta no caminho ou no servidor":"No caminho: rota, filtro ou destino desligado";c1="ruim";prox=c==="ok"?"O ping passa e a porta não: procure uma regra de firewall, no caminho e no servidor. Capture nas duas pontas.":"Siga com tracert até onde houver resposta e confira a rota de volta."}
+ else if(c==="to"){onde="Ainda não dá para dizer";c1="med";prox="O ping pode estar bloqueado com o serviço no ar. Teste a porta antes de concluir."}
+ else if(c==="ok"){onde="Ainda não dá para dizer";c1="med";prox="Há alcance. Teste a porta do serviço com Test-NetConnection -Port."}
+ else if(b==="velho"){onde="No cache de DNS";c1="ruim";prox="Compare o autoritativo com o resolvedor e veja o TTL restante. Limpe o cache do resolvedor, não só o do cliente."}
+ else if(b==="nx"){onde="Nos dados do DNS";c1="ruim";prox="O nome não existe para quem respondeu. Confira a digitação e a zona no servidor autoritativo."}
+ else if(b==="sf"){onde="No servidor de DNS ou na delegação";c1="ruim";prox="Teste outro resolvedor. Se todos falham, confira a delegação e o DNSSEC do domínio."}
+ else if(b==="to"){onde="No caminho até o DNS";c1="ruim";prox="Faça ping no servidor DNS e teste outro resolvedor. Confira se a porta 53 está liberada."}
+ else if(a==="apipa"){onde="No DHCP";c1="ruim";prox="O cliente não recebeu endereço. Confira o cabo, a VLAN, o servidor DHCP e o relay."}
+ else if(a==="err"){onde="Na configuração do cliente";c1="ruim";prox="Corrija o gateway ou o DNS e teste de novo. Se veio do DHCP, o erro está no escopo e atinge mais gente."}
+ else if(b==="ok"){onde="Ainda não dá para dizer";c1="med";prox="O nome está certo. Faça ping no endereço e teste a porta."}
+ else if(a==="ok"){onde="Ainda não dá para dizer";c1="med";prox="O cliente está bem configurado. Confira se o nome resolve."}
+ else{onde="Sem evidências";c1="med";prox="Comece perguntando quem tem o problema e o que mudou; depois, a pergunta 1."}
+ /* o que já está provado */
+ const prova=e&&e!==""?4:d==="ok"?3:d==="rst"?3:c==="ok"?3:0;
+ const desc=prova===4?"endereço, alcance e porta estão provados: o serviço (ou um intermediário) respondeu ou aceitou a conexão":d==="ok"?"há alcance, e o TCP conectou":d==="rst"?"há alcance até quem enviou o reset":c==="ok"?"há caminho de ida e volta até o destino":"";
+ const inc=[];
+ if(a==="apipa"&&(c==="ok"||d==="ok"||e==="ok"||e==="4"||e==="5"))inc.push("com 169.254.x.x, o cliente não sairia da própria rede: confira se os testes foram feitos na mesma máquina");
+ if((d==="rst"||d==="to")&&e)inc.push("a porta não abriu, mas o serviço deu uma resposta: os testes foram para o mesmo endereço e a mesma porta?");
+ if((b==="nx"||b==="sf"||b==="to")&&(d||e))inc.push("o nome não resolve, mas a porta foi testada: você usou o IP? Então o defeito que o usuário vê está no DNS, mesmo que o serviço esteja bom");
+ if(b==="velho"&&(d||e))inc.push("o nome aponta para o servidor antigo: os testes seguintes podem ter ido para ele");
+ if(f==="um"&&(e==="5"||d==="rst"))nota="Só um usuário tem o problema, mas a falha parece do serviço: confirme se os outros usam o mesmo endereço.";
+ else if(f==="rede"&&(d==="to"||c==="to"))nota="Uma rede inteira: compare com uma rede que funciona. ACL do NAT, rota de volta e firewall são os primeiros suspeitos.";
+ else if(f==="todos"&&(b==="nx"||e==="5"||d==="rst"))nota="Todos têm o problema: combina com defeito no serviço ou nos dados, não no cliente.";
+ return{onde,c1,prox,desc,inc,nota}}
+const ROT=[["Filial B (10.8.1)","ok|ok|to||rede".split("|"),1],["Migração de DNS","ok|velho||||todos".split("|")],["Erro 503","ok|ok|to|ok|5|todos".split("|")],["Serviço parado","ok|ok|ok|rst||todos".split("|")],["Publicado, só de fora","|||rst||fora".split("|")],["Porta filtrada","ok|ok|ok|to||rede".split("|")],["Sem DHCP","apipa|||||um".split("|")]];
+ROT[0][1]=["ok","ok","to","to","","rede"];
+
+/* ---------- 2. mensagens ---------- */
+const PAD=[
+[/curl:\s*\(6\)|could not resolve host/i,"nome","O nome não virou endereço.","Nada saiu para o servidor. Teste com nslookup e compare os resolvedores.","ruim"],
+[/curl:\s*\(7\)|failed to connect|connection refused|recusou|actively refused/i,"porta","Não conectou.","Se a falha veio na hora, alguém recusou: serviço parado ou porta errada. Se demorou, pense em filtro ou rota.","ruim"],
+[/resolving timed out/i,"nome","A consulta ao DNS não terminou a tempo.","Confira o alcance até o servidor DNS e teste outro resolvedor.","ruim"],
+[/curl:\s*\(28\).*(0 bytes received|bytes received)|operation timed out/i,"resposta do serviço","Conectou, mas a resposta não veio a tempo.","Rede e porta estão boas. Olhe a aplicação: travada, sobrecarregada ou esperando outro serviço.","ruim"],
+[/curl:\s*\(28\)|connection timed out|connect timed out/i,"alcance","Ninguém respondeu à abertura da conexão.","Filtro que descarta, falta de rota (ida ou volta) ou destino desligado. Siga com tracert e captura.","ruim"],
+[/curl:\s*\(22\)/i,"resposta do serviço","O servidor respondeu com um erro HTTP (400 ou mais).","Leia o código na mensagem. Este aviso só aparece com a opção -f.","med"],
+[/curl:\s*\(35\)|ssl connect error|handshake fail/i,"resposta do serviço (TLS)","A porta abriu, mas a negociação do TLS falhou.","Confira se a porta fala mesmo HTTPS e as versões de TLS aceitas.","ruim"],
+[/curl:\s*\(52\)|empty reply/i,"resposta do serviço","A porta abriu, e o serviço fechou sem responder.","Olhe os logs do serviço; se houver proxy ou balanceador, teste sem ele.","ruim"],
+[/curl:\s*\(56\)/i,"resposta do serviço","A conexão foi cortada durante a transferência.","Procure reset na captura: serviço reiniciado, firewall ou balanceador.","ruim"],
+[/curl:\s*\(60\)|certificate.*(verify|authenticated|trusted)/i,"resposta do serviço (TLS)","O certificado não foi aceito.","Confira o emissor, a validade, o nome e o relógio do cliente. Não ignore com -k em produção.","ruim"],
+[/non-existent domain|nxdomain|nome dns n[ãa]o existe|dns name does not exist/i,"nome","NXDOMAIN: o nome não existe para quem respondeu.","O servidor DNS funciona. Confira a digitação e a zona autoritativa.","ruim"],
+[/server failed|servfail|server failure/i,"nome","SERVFAIL: o servidor DNS não conseguiu processar.","Teste outro resolvedor; depois, a delegação e o DNSSEC.","ruim"],
+[/query refused|\brefused\b/i,"nome","REFUSED: o servidor DNS se recusa a responder, por política.","Você perguntou ao servidor certo? Um autoritativo costuma recusar nomes que não são dele.","med"],
+[/dns request timed out|no response from server/i,"nome","O servidor DNS não respondeu.","Confira o alcance até ele e a porta 53.","ruim"],
+[/tcptestsucceeded\s*:\s*true/i,"porta","A porta abre.","Isso não prova que o serviço está bom: peça a página com curl.exe -v. Ignore o PingSucceeded.","ok"],
+[/tcptestsucceeded\s*:\s*false/i,"porta","A porta não abriu.","O comando não diz se foi recusa ou silêncio. Use curl.exe -v para separar os dois.","ruim"],
+[/server reset connection/i,"porta","Alguém respondeu com reset (mensagem do Packet Tracer).","Pode ser o servidor ou o próprio roteador, se faltar a regra de publicação. Olhe o NAT.","ruim"],
+[/HTTP(\/[\d.]+)?\s+([1-5]\d\d)/i,"resposta do serviço",null,null,null],
+[/request timed out|esgotado o tempo limite/i,"alcance","Nenhuma resposta ao ping.","O ICMP pode estar bloqueado com o serviço no ar. Teste a porta antes de concluir.","med"],
+[/destination host unreachable|host de destino inacess/i,"alcance","Um equipamento avisou que não há como chegar.","Veja qual endereço enviou o aviso: o problema está nele ou logo depois dele.","ruim"],
+[/reply from|resposta de/i,"alcance","O ping respondeu.","Há caminho de ida e volta. Falta testar a porta.","ok"]];
+function le(l){for(const[r,et,a,b,c]of PAD){const m=r.exec(l);if(!m)continue;if(a)return{et,a,b,c};
+  const n=+m[2],k=n<200?["med","Resposta provisória.","Espere o código final."]:n<300?["ok","O serviço respondeu com sucesso.","Se o usuário ainda reclama, compare o conteúdo, o cliente e a rede dele."]:n<400?["med","O serviço mandou ir a outro endereço.","Siga o destino (cabeçalho Location) e teste de lá."]:n<500?["med","O serviço respondeu que o pedido não serve.","Confira o endereço pedido, o login e a permissão."]:["ruim","A falha é da aplicação ou de algo atrás dela.","A rede está boa. Leve o horário aos logs do servidor."];
+  return{et,a:`HTTP ${n}: ${k[1].charAt(0).toLowerCase()+k[1].slice(1)}`,b:k[2],c:k[0]}}return null}
+const MSG=[["Porta fechada","curl: (7) Failed to connect to 127.0.0.1:8085 after 1 ms: Could not connect to server"],["Dois tempos esgotados","curl: (28) Operation timed out after 4001 milliseconds with 0 bytes received\ncurl: (28) Connection timed out after 4004 milliseconds"],["Vazio e TLS","curl: (52) Empty reply from server\ncurl: (35) schannel: next InitializeSecurityContext failed: SEC_E_INVALID_TOKEN (0x80090308)"],["Nome","curl: (6) Could not resolve host: nome-inexistente.invalid\n*** UnKnown can't find nome-inexistente.invalid: Non-existent domain"],["HTTP","HTTP/1.1 503 Service Unavailable\nHTTP/1.1 200 OK"],["Test-NetConnection","PingSucceeded    : False\nTcpTestSucceeded : True"]];
+
+/* ---------- 3. chamado às cegas ---------- */
+const ESTAT="tcp 203.0.113.2:8080   10.3.3.10:80   ---   ---";
+const NATC=[
+{q:"O site da filial B (http://203.0.113.2:8080) parou de abrir de fora.",fora:"Server Reset Connection",st:"Outside Interfaces:\nInside Interfaces: GigabitEthernet0/0 , GigabitEthernet0/2\nHits: 0  Misses: 0",tr:ESTAT,run:"ip nat inside        (G0/0)\nip nat inside        (G0/2)\nip nat inside source list NAT-INTERNO interface GigabitEthernet0/1 overload\nip nat inside source static tcp 10.3.3.10 80 203.0.113.2 8080",acl:"permit 10.1.1.0 0.0.0.255\npermit 10.3.3.0 0.0.0.255",c:0,e:"A interface de fora não está marcada: <span class=\"mono\">Outside Interfaces:</span> vazio. A linha estática continua na tabela e engana. Correção: <span class=\"mono\">interface g0/1</span> e <span class=\"mono\">ip nat outside</span>.",min:"show ip nat statistics"},
+{q:"O site da filial B (http://203.0.113.2:8080) parou de abrir de fora.",fora:"Server Reset Connection",st:"Total translations: 0 (0 static, 0 dynamic, 0 extended)\nOutside Interfaces: GigabitEthernet0/1\nInside Interfaces: GigabitEthernet0/0 , GigabitEthernet0/2",tr:"(vazio)",run:"ip nat inside        (G0/0)\nip nat outside       (G0/1)\nip nat inside        (G0/2)\nip nat inside source list NAT-INTERNO interface GigabitEthernet0/1 overload",acl:"permit 10.1.1.0 0.0.0.255\npermit 10.3.3.0 0.0.0.255",c:1,e:"As interfaces estão certas, e a tabela não tem a linha da 8080 (<span class=\"mono\">0 static</span>). Correção: <span class=\"mono\">ip nat inside source static tcp 10.3.3.10 80 203.0.113.2 8080</span>.",min:"show ip nat statistics ou translations"},
+{q:"A LAN-B (10.3.3.0/24) ficou sem Internet. A LAN-A funciona.",fora:"A página padrão do servidor abre",st:"Outside Interfaces: GigabitEthernet0/1\nInside Interfaces: GigabitEthernet0/0 , GigabitEthernet0/2",tr:ESTAT+"\n(durante os pings, só entradas de 10.1.1.x)",run:"ip nat inside        (G0/0)\nip nat outside       (G0/1)\nip nat inside        (G0/2)\nip nat inside source list NAT-INTERNO interface GigabitEthernet0/1 overload\nip nat inside source static tcp 10.3.3.10 80 203.0.113.2 8080",acl:"permit 10.1.1.0 0.0.0.255",c:2,e:"A ACL só inclui a LAN-A. O site publicado continua no ar, porque a regra estática não depende da ACL. Correção: <span class=\"mono\">permit 10.3.3.0 0.0.0.255</span>.",min:"show ip access-lists"}];
+const CMD=[["fora","Abrir o site de fora"],["st","show ip nat statistics"],["tr","show ip nat translations"],["acl","show ip access-lists"],["run","Linhas de NAT da configuração"]];
+const DIAG=["Falta ip nat outside na G0/1","Falta a regra estática da 8080","Falta a LAN-B na ACL do PAT"];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const r=roteiro(...CAMPOS.map(c=>$(c[0]).value));
+  $("rOut").innerHTML=`<p style="margin:0"><b>Onde procurar:</b> <span class="${r.c1}">${r.onde}</span></p><p style="margin:6px 0 0"><b>Próximo passo:</b> ${r.prox}</p>${r.desc?`<p style="margin:6px 0 0"><b>Já provado:</b> ${r.desc}.</p>`:""}${r.nota?`<p style="margin:6px 0 0">${r.nota}</p>`:""}${r.inc.map(x=>`<p style="margin:6px 0 0"><span class="med">Confira:</span> ${x}${/\?$/.test(x)?"":"."}</p>`).join("")}`};
+ CAMPOS.forEach(c=>$(c[0]).onchange=R1);
+ document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const p=ROT[+b.dataset.k][1];CAMPOS.forEach((c,i)=>$(c[0]).value=p[i]||"");R1()});document.querySelector("[data-k]").click();
+ /* 2 */
+ const R2=()=>{const L=$("mI").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),o=$("mOut");if(!L.length){o.innerHTML=erro(["Cole pelo menos uma linha."]);return}
+  if(L.length>30){o.innerHTML=erro(["Cole no máximo 30 linhas: só as mensagens principais."]);return}
+  const A=L.map(l=>[l,le(l)]),ok=A.filter(x=>x[1]),no=A.length-ok.length;
+  o.innerHTML=ok.length?ok.map(([l,r])=>`<p style="margin:0 0 8px"><span class="mono" style="font-size:12px;word-break:break-word">${esc(l)}</span><br><span class="${r.c}">${r.a}</span> ${r.b}<br><span class="muted">Passo do roteiro: ${r.et}</span></p>`).join("")+(no?`<p class="muted" style="margin:0">${no===1?"1 linha sem mensagem conhecida foi ignorada":no+" linhas sem mensagem conhecida foram ignoradas"}.</p>`:""):`<span class="med">Não reconheci nenhuma mensagem.</span> Cole a linha do erro do curl, do nslookup, do ping ou do Test-NetConnection.`};
+ $("mI").oninput=R2;document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{$("mI").value=MSG[+b.dataset.m][1];R2()});document.querySelector("[data-m]").click();
+ /* 3 */
+ let at=-1,vistos=[];
+ const novo=n=>{at=n;vistos=[];$("zQ").textContent=NATC[at].q;$("zEv").innerHTML="";$("zOut").innerHTML=`<span class="muted">Peça uma evidência ou dê o diagnóstico.</span>`};
+ $("zNovo").onclick=()=>{let n;do n=Math.floor(Math.random()*NATC.length);while(n===at);novo(n)};
+ document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{const k=b.dataset.w;if(vistos.includes(k))return;vistos.push(k);$("zEv").insertAdjacentHTML("beforeend",`<p style="margin:8px 0 0"><b>${CMD.find(c=>c[0]===k)[1]}</b></p><pre class="saida mono">${esc(NATC[at][k])}</pre>`)});
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const c=NATC[at],n=vistos.length,ev=n===0?"sem nenhuma evidência":n===1?"com 1 evidência":`com ${n} evidências`;
+  $("zOut").innerHTML=+b.dataset.d===c.c?`<p style="margin:0"><span class="ok">Certo</span>, ${ev}.${n===0?" Foi um palpite: peça a evidência que prova.":""}</p><p style="margin:6px 0 0">${c.e}</p><p style="margin:6px 0 0">O caminho mais curto: ${c.min}.</p>`:`<span class="ruim">As evidências não sustentam isso.</span> ${n<2?"Peça mais uma evidência.":"Compare com a configuração do Lab 10.2: o que está faltando?"}`});
+ novo(0)}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.8 — Troubleshooting de serviços",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCNA v2.0 2.4; CCST 5.3 · Conteúdo da aula, o Lab 10.4 (Packet Tracer 9.0.1) e testes no Windows 11",
+deck:window.DECK,
+mapa:{centro:["Chamado"],ramos:[["Cliente",["endereço","gateway","DNS"]],["Nome",["NXDOMAIN","SERVFAIL","cache antigo"]],["Alcance",["ping","tracert","rota de volta"]],["Porta",["abre","recusada","silêncio"]],["Serviço",["código HTTP","vazio","TLS"]],["Caminho",["NAT","firewall","captura"]]]},
+anim:{html:`<div class="card"><h2>Seis perguntas</h2>
+<div class="form">${CAMPOS.map(c=>`<label for="${c[0]}">${c[1]}</label><select id="${c[0]}">${c[2].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("")}</select>`).join("")}</div>
+<div class="ops">${ROT.map((p,i)=>`<button class="btn sec" data-k="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="rOut" aria-live="polite"></div></div>
+<div class="card"><h2>O que esta mensagem prova?</h2>
+<label class="rot" for="mI">Mensagens do curl, nslookup, ping ou Test-NetConnection</label><textarea id="mI" class="cola" spellcheck="false"></textarea>
+<div class="ops">${MSG.map((p,i)=>`<button class="btn sec" data-m="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="mOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Não cole saídas com senhas, tokens ou nomes internos. A ferramenta funciona só nesta página; nada é enviado.</p></div>
+<div class="card"><h2>O chamado às cegas (Lab 10.4, chamado D)</h2>
+<p style="margin:0"><b>Chamado:</b> depois de uma "limpeza" no R2: <span id="zQ"></span></p>
+<div class="ops">${CMD.map(c=>`<button class="btn sec" data-w="${c[0]}">${c[1]}</button>`).join("")}</div>
+<div id="zEv"></div>
+<p style="margin:10px 0 0"><b>Seu diagnóstico:</b></p><div class="ops">${DIAG.map((t,i)=>`<button class="btn sec" data-d="${i}">${t}</button>`).join("")}</div>
+<div class="reco" id="zOut" aria-live="polite"></div>
+<div class="ops"><button class="btn" id="zNovo">Outro chamado</button></div>
+<p class="muted" style="margin:6px 0 0">Os três defeitos foram provocados no Packet Tracer 9.0.1 em 04/12/2026 (Labs 10.2 e 10.4). As saídas estão resumidas a partir das fichas: só as linhas que interessam ao diagnóstico.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Do sintoma à evidência</h2><table><tr><td>Parte dos usuários no servidor antigo</td><td>autoritativo × resolvedor, TTL</td></tr><tr><td>Por IP funciona, por nome não</td><td class="mono">nslookup</td></tr><tr><td>Uma rede sem Internet</td><td>tabela do NAT e ACL</td></tr><tr><td>Publicado, não abre de fora</td><td class="mono">show ip nat statistics</td></tr><tr><td>E-mail recusado</td><td class="mono">Authentication-Results</td></tr><tr><td>Horários desencontrados</td><td class="mono">show ntp status</td></tr><tr><td>Gráfico absurdo</td><td>contador de 32 bits</td></tr></table></div>
+<div class="card"><h2>Códigos do curl</h2><table><tr><td>6</td><td>nome não resolve</td></tr><tr><td>7</td><td>não conectou</td></tr><tr><td>22</td><td>HTTP 400 ou mais (só com -f)</td></tr><tr><td>28</td><td>tempo esgotado</td></tr><tr><td>35 · 60</td><td>TLS · certificado</td></tr><tr><td>52</td><td>resposta vazia</td></tr></table></div>
+<div class="card"><h2>Erros do DNS</h2><table><tr><td>NXDOMAIN (3)</td><td>o nome não existe</td></tr><tr><td>SERVFAIL (2)</td><td>falha do servidor</td></tr><tr><td>REFUSED (5)</td><td>recusa por política</td></tr></table></div>`,
+sim:{titulo:"Simulação: fila de chamados",intro:"Escolha a melhor próxima ação.",fim:"Uma evidência vale mais que três palpites.",casos:[
+{p:"🌍 O sistema abre pelo IP e não abre pelo nome.",o:["Consultar o nome no resolvedor e no autoritativo","Reiniciar o servidor"],c:0,e:"É o DNS."},
+{p:"🚪 O teste de porta dá True, mas a tela mostra erro 503.",o:["Levar aos responsáveis pela aplicação","Abrir a porta no firewall"],c:0,e:"A porta já abre."},
+{p:"🧱 O ping responde; a porta 443 dá tempo esgotado.",o:["Procurar um filtro de porta","Trocar o cabo"],c:0,e:"Há alcance."},
+{p:"⚡ A conexão é recusada em 1 ms.",o:["Ver se o serviço está no ar","Aumentar o tempo limite"],c:0,e:"Alguém respondeu."},
+{p:"📮 A devolução diz que o SPF falhou depois de contratar uma plataforma de envio.",o:["Incluir a plataforma no registro SPF existente","Criar um segundo registro SPF"],c:0,e:"Um registro só."},
+{p:"🧭 A linha estática está na tabela do NAT e o site não abre.",o:["Ver as interfaces em show ip nat statistics","Recriar a linha"],c:0,e:"Falta o outside?"},
+{p:"🏠 curl http://localhost funciona no servidor, mas ninguém acessa de fora.",o:["Ver em que endereço o serviço escuta","Trocar o DNS dos clientes"],c:0,e:"Pode ser só 127.0.0.1."},
+{p:"✅ Corrigi a ACL. Posso fechar o chamado?",o:["Só depois de testar do PC de quem reclamou","Sim, o comando foi aceito"],c:0,e:"Verificação."}]},
+quiz:[
+{p:"Conexão recusada na hora indica:",o:["Alguém respondeu com reset","Perda de pacotes","Cache de DNS antigo"],c:0,e:"O destino, ou um equipamento no caminho, disse não."},
+{p:"curl (52) significa:",o:["Conectou, e a resposta veio vazia","O nome não resolve","Certificado inválido"],c:0,e:"A porta abriu: o problema está na aplicação ou num intermediário."},
+{p:"NXDOMAIN é um problema de:",o:["Dados: o nome não existe","Rota","Porta bloqueada"],c:0,e:"O nome não existe na zona, ou foi digitado errado."},
+{p:"TcpTestSucceeded: True prova que:",o:["O TCP conectou","O serviço está saudável","O ping funciona"],c:0,e:"Não prova que o serviço responde direito."},
+{p:"Sem ip nat outside, a linha estática:",o:["Continua na tabela","Some da tabela","Vira dinâmica"],c:0,e:"Por isso, olhe antes o show ip nat statistics."},
+{p:"Tirar a LAN-B da ACL do PAT causa:",o:["LAN-B sem Internet","Site publicado fora do ar","LAN-A sem Internet"],c:0,e:"A regra estática não depende da ACL: o site publicado continua abrindo."},
+{p:"Recebeu HTTP 503. O que já está provado?",o:["Nome, alcance e porta","Só o nome","Nada"],c:0,e:"Só há código HTTP se alguém respondeu."},
+{p:"Para um script perceber erros HTTP:",o:["curl.exe -f","curl.exe -s","ping -t"],c:0,e:"Sem -f, o curl termina com código 0 mesmo com 503."},
+{p:"SERVFAIL aponta para:",o:["Servidor DNS ou delegação","Nome digitado errado","Porta 80 fechada"],c:0,e:"O código estendido, quando vem, diz o motivo."},
+{p:"A verificação final é feita:",o:["Do lado de quem reclamou","No próprio servidor","No console do roteador"],c:0,e:"Funcionar no servidor não basta."}],
+flash:[["Primeira pergunta","Quem mais tem o problema?"],["Segunda pergunta","O que mudou?"],["Recusada","Reset: alguém respondeu."],["Tempo esgotado","Ninguém respondeu."],["HTTP 503","Rede boa; aplicação com falha."],["curl 6","O nome não resolve."],["curl 7","Não conectou."],["curl 28","Tempo esgotado: ao conectar ou ao esperar."],["curl 52","Resposta vazia."],["NXDOMAIN","O nome não existe."],["SERVFAIL","O servidor DNS falhou."],["TcpTestSucceeded","O TCP conectou."],["Outside vazio","Falta ip nat outside."],["clear ip nat translation *","Apaga traduções antigas."],["Seis campos","Sintoma, evidências, causa, correção, verificação, prevenção."]],
+pratica:{aba:"Serviços com defeito e Lab 10.4",html:`<div class="card"><h2>1. Cinco portas, cinco diagnósticos</h2>
+<p class="aviso">Usa o <span class="mono">servicos_teste.py</span> desta pasta, só em 127.0.0.1. Para terminar, Ctrl+C.</p>
+<ol class="passos"><li>Numa janela do PowerShell, nesta pasta: <span class="mono">python servicos_teste.py</span></li>
+<li>Em outra janela, para cada porta de 8081 a 8085: <span class="mono">curl.exe -v -m 4 http://127.0.0.1:8081/</span></li>
+<li>Antes de olhar o comentário do programa, escreva o defeito de cada porta.</li>
+<li>Repita com <span class="mono">Test-NetConnection 127.0.0.1 -Port 8082</span>. O que ele deixa de mostrar?</li>
+<li>Peça HTTPS a uma porta que só fala HTTP: <span class="mono">curl.exe https://127.0.0.1:8081/</span></li></ol>
+<details><summary>Resultado medido (18/12/2026)</summary><div class="tw"><table><tr><th>Destino</th><th>curl</th><th>Tempo</th></tr>
+<tr><td>8081</td><td>HTTP 200, código 0</td><td>3 ms</td></tr><tr><td>8082</td><td>HTTP 503, código 0 (22 com <span class="mono">-f</span>)</td><td>3 ms</td></tr><tr><td>8083</td><td>(52) resposta vazia</td><td>2 ms</td></tr><tr><td>8084</td><td>(28) <span class="mono">0 bytes received</span></td><td>4 s</td></tr><tr><td>8085</td><td>(7) não conectou</td><td>2 ms</td></tr><tr><td>HTTPS na 8081</td><td>(35) falha no TLS</td><td>18 ms</td></tr><tr><td><span class="mono">192.0.2.1</span></td><td>(28) <span class="mono">Connection timed out</span></td><td>4 s</td></tr></table></div>
+<p style="margin:6px 0 0"><span class="mono">Test-NetConnection</span>: <span class="mono">True</span> na 8081 e <span class="mono">False</span> na 8085. Levou 12 s e 7 s, e o <span class="mono">PingSucceeded</span> saiu <span class="mono">False</span> justamente na porta aberta.</p></details></div>
+<div class="card"><h2>2. Os chamados do Lab 10.4</h2>
+<p><b>A.</b> O portal mudou de servidor ontem, com TTL de 86.400 s. Hoje, parte dos usuários não abre.</p>
+<details><summary>Gabarito A</summary><p>Resolvedores guardam o endereço antigo por até 24 h. Prova: <span class="mono">dig @&lt;autoritativo&gt;</span> e <span class="mono">dig @&lt;resolvedor&gt;</span> diferem. Agora: limpar o cache dos resolvedores internos e manter o servidor antigo respondendo. Da próxima vez: baixar o TTL antes.</p></details>
+<p><b>B.</b> Uma página com 40 objetos, RTT de 80 ms, HTTP/1.1 com até 6 conexões. Quanto melhora com HTTP/2?</p>
+<details><summary>Gabarito B</summary><div class="tw"><table><tr><th></th><th>Sem TLS</th><th>Com TLS 1.3</th></tr><tr><td>HTTP/1.1</td><td>2 + 1 + 7 = 10 RTTs = 800 ms</td><td>12 RTTs = 960 ms</td></tr><tr><td>HTTP/2</td><td>2 + 1 = 3 RTTs = 240 ms</td><td>4 RTTs = 320 ms</td></tr></table></div><p style="margin:6px 0 0">O HTTP/1.1 paga o TLS duas vezes: na primeira conexão e nas cinco adicionais, abertas juntas.</p></details>
+<p><b>C.</b> A nova plataforma de marketing envia como <span class="mono">example.com</span>, e as mensagens são recusadas. O domínio publica <span class="mono">v=spf1 ip4:192.0.2.25 -all</span> e <span class="mono">p=reject</span>.</p>
+<details><summary>Gabarito C</summary><p>O IP da plataforma não está no SPF e, se ela não assina com DKIM de <span class="mono">example.com</span>, o DMARC falha, e o domínio pede a recusa (<span class="mono">p=reject</span>); quem recebe decide. Acrescente o <span class="mono">include:</span> dela no <b>mesmo</b> registro SPF e configure o DKIM com o seu domínio.</p></details>
+<p><b>D.</b> Use a ferramenta "O chamado às cegas" ou peça a um colega que remova uma linha do R2 no Packet Tracer.</p>
+<details><summary>Relatório modelo (D, medido em 04/12/2026)</summary><div class="tw"><table><tr><td>Sintoma</td><td>de fora, <span class="mono">http://203.0.113.2:8080</span> → <span class="mono">Server Reset Connection</span></td></tr><tr><td>Evidências</td><td><span class="mono">Outside Interfaces:</span> vazio, <span class="mono">Hits: 0</span>; a linha estática existe</td></tr><tr><td>Causa</td><td><span class="mono">ip nat outside</span> removido da G0/1</td></tr><tr><td>Correção</td><td><span class="mono">interface g0/1</span>, <span class="mono">ip nat outside</span></td></tr><tr><td>Verificação</td><td>a página abre no PC-EXT</td></tr><tr><td>Prevenção</td><td>comparar com a versão salva antes de "limpezas"</td></tr></table></div></details>
+<h3>Critério de aprovação</h3><p>Um relatório de seis campos por chamado, em que cada causa esteja ligada a uma evidência que você viu, e não a um palpite.</p></div>`}
+});
+</script>
+</body>
+</html>

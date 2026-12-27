@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+.fila{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.fila span{border-radius:6px;padding:2px 8px;font:12px ui-monospace,Consolas,monospace;color:#fff}
+.cv{background:#7c3aed}.cd{background:#0891b2}.ce{background:#64748b}
+.barra{height:20px;border-radius:6px;background:rgba(148,163,184,.25);overflow:hidden;display:flex;margin:6px 0}
+.barra i{display:block;height:20px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const fmt=(x,d=1)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+/* Quem sai primeiro: seis pacotes na fila, na ordem de chegada. Voz de 218 B (Exemplo 6.3.2); dados e melhor esforço de 1500 B. */
+const PK=[["D1","d",1500],["E1","e",1500],["V1","v",218],["D2","d",1500],["E2","e",1500],["V2","v",218]];
+function ordem(disc,jaSai){let rest=PK.slice(),saida=[];if(jaSai){saida.push(rest.shift())}
+ if(disc==="fifo")saida=saida.concat(rest);
+ else if(disc==="prio")saida=saida.concat(rest.filter(p=>p[1]==="v"),rest.filter(p=>p[1]!=="v"));
+ else{const q={v:rest.filter(p=>p[1]==="v"),d:rest.filter(p=>p[1]==="d"),e:rest.filter(p=>p[1]==="e")};while(q.v.length||q.d.length||q.e.length)for(const c of["v","d","e"])if(q[c].length)saida.push(q[c].shift())}
+ return saida}
+/* Divisão da banda: prioridade (com ou sem limite) e duas classes ponderadas com conservação de trabalho. */
+function divide(R,vd,llq,lim,A,B){const prio=Math.min(vd,llq?Math.min(lim,R):R);let rest=R-prio;const cl=[{...A,g:0},{...B,g:0}];
+ let ativas=cl.filter(c=>c.d>0);while(rest>1e-9&&ativas.length){const sw=ativas.reduce((s,c)=>s+c.w,0);let sobra=0;const prox=[];for(const c of ativas){const quota=rest*c.w/sw;const falta=c.d-c.g;if(falta<=quota){c.g+=falta;sobra+=quota-falta}else{c.g+=quota;prox.push(c)}}rest=sobra;ativas=prox}
+ return{prio,vdesc:vd-prio,a:cl[0].g,b:cl[1].g,livre:R-prio-cl[0].g-cl[1].g}}
+const CODEC={g711:[64,"G.711"],g729:[8,"G.729"]};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const O=()=>{const disc=$("oD").value,v=+$("oV").value,js=$("oJ").checked,s=ordem(disc,js);let t=0;const lin=s.map(p=>{const ini=t;t+=p[2]*8/(v*1000);return{p,ini,fim:t}});
+  const voz=lin.filter(x=>x.p[1]==="v");
+  $("oOut").innerHTML=`<div class="fila" aria-label="Ordem de saída">${s.map(p=>`<span class="c${p[1]}">${p[0]}</span>`).join("")}</div>
+  <table><tr><th>Pacote</th><th>Começa a sair</th><th>Termina</th></tr>${lin.map(x=>`<tr><td class="mono">${x.p[0]} (${x.p[2]} B)</td><td class="mono">${fmt(x.ini,3)} ms</td><td class="mono">${fmt(x.fim,3)} ms</td></tr>`).join("")}</table>
+  <p style="margin:6px 0 0"><b>Espera da voz:</b> V1 ${fmt(voz[0].ini,3)} ms, V2 ${fmt(voz[1].ini,3)} ms. ${disc==="prio"&&js?`<span class="med">Mesmo com prioridade, a voz esperou o D1 inteiro (${fmt(1500*8/(v*1000),3)} ms): a prioridade não interrompe quem já está saindo.</span>`:disc==="prio"?'<span class="ok">Com prioridade, a voz sai antes de todos.</span> Os outros seguem na ordem de chegada.':disc==="fifo"?'<span class="ruim">No FIFO, a voz espera os pacotes grandes que chegaram antes.</span>':'No rodízio, a voz sai na vez da classe dela, uma vez por volta.'}</p>`};
+ ["oD","oV"].forEach(i=>$(i).onchange=O);$("oJ").onchange=O;O();
+ const D=()=>{const R=+$("dR").value,vd=+$("dV").value,llq=$("dL").checked,lim=+$("dLim").value,A={w:+$("dAw").value,d:+$("dAd").value},B={w:+$("dBw").value,d:+$("dBd").value},o=$("dOut");
+  const nums=[R,vd,lim,A.w,A.d,B.w,B.d];
+  if(nums.some(x=>!isFinite(x)||x<0)||$("dR").value===""){o.innerHTML='<span class="ruim">Preencha todos os campos com números a partir de zero.</span>';return}
+  if(!(R>0)){o.innerHTML='<span class="ruim">O enlace precisa ser maior que zero.</span>';return}
+  if(!(A.w>0&&B.w>0)){o.innerHTML='<span class="ruim">Os pesos precisam ser maiores que zero.</span>';return}
+  if(llq&&!(lim>0)){o.innerHTML='<span class="ruim">Com a LLQ ligada, o limite precisa ser maior que zero.</span>';return}
+  const r=divide(R,vd,llq,lim,A,B),pc=x=>x/R*100;
+  const fome=!llq&&vd>=R&&(A.d>0||B.d>0);
+  o.innerHTML=`<div class="barra" aria-hidden="true"><i style="width:${pc(r.prio)}%;background:#7c3aed"></i><i style="width:${pc(r.a)}%;background:#0891b2"></i><i style="width:${pc(r.b)}%;background:#64748b"></i></div>
+  <table><tr><th>Voz (prioridade)</th><td class="mono">${fmt(r.prio,2)} Mb/s${r.vdesc>0?` <span class="ruim">(${fmt(r.vdesc,2)} Mb/s descartados)</span>`:""}</td></tr><tr><th>Classe A (peso ${A.w})</th><td class="mono">${fmt(r.a,2)} de ${fmt(A.d,2)} Mb/s pedidos</td></tr><tr><th>Classe B (peso ${B.w})</th><td class="mono">${fmt(r.b,2)} de ${fmt(B.d,2)} Mb/s pedidos</td></tr><tr><th>Sobra</th><td class="mono">${fmt(r.livre,2)} Mb/s</td></tr></table>
+  <p style="margin:6px 0 0">${fome?'<span class="ruim">Inanição:</span> a prioridade sem limite ocupou o enlace inteiro e as outras classes ficaram sem nada. Ligue a LLQ.':llq&&r.vdesc>0?'<span class="med">O limite da LLQ entrou:</span> o excesso da voz foi descartado, e as outras classes continuaram sendo atendidas.':(A.d===0||B.d===0)&&r.livre<1e-9?'<span class="ok">Conservação de trabalho:</span> a classe ociosa não usou a parte dela, e a outra ficou com tudo o que pediu.':'Cada classe recebeu a parte do peso dela, ou o que pediu, se pediu menos.'}${llq&&lim>R/3?' <span class="med">O limite passa de um terço do enlace, acima da recomendação dos guias de projeto da Cisco.</span>':""}</p>`};
+ ["dR","dV","dLim","dAw","dAd","dBw","dBd"].forEach(i=>$(i).oninput=D);$("dL").onchange=D;
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const v=b.dataset.d.split(",");["dR","dV","dL","dLim","dAw","dAd","dBw","dBd"].forEach((i,k)=>{if(i==="dL")$(i).checked=v[k]==="1";else $(i).value=v[k]});D()});D();
+ const V=()=>{const c=CODEC[$("vC").value],it=+$("vI").value,n=+$("vN").value,l2=+$("vL").value,cls=+$("vK").value,o=$("vOut");
+  if(!(it>0)||!(n>=1&&Number.isInteger(n))||!(cls>0)){o.innerHTML='<span class="ruim">Use intervalo e classe maiores que zero e um número inteiro de chamadas a partir de 1.</span>';return}
+  const voz=c[0]*1000*it/1000/8,pkt=voz+40+l2,pps=1000/it,kb=pkt*8*pps/1000,tot=kb*n;
+  o.innerHTML=`<table><tr><th>Voz por pacote</th><td class="mono">${fmt(voz,1)} B</td></tr><tr><th>Pacote inteiro</th><td class="mono">${fmt(voz,1)} + 40 (RTP, UDP, IP)${l2?" + 18 (Ethernet)":""} = ${fmt(pkt,1)} B</td></tr><tr><th>Pacotes por segundo</th><td class="mono">${fmt(pps,2)}</td></tr><tr><th>Por chamada, cada sentido</th><td class="mono">${fmt(kb,2)} kb/s</td></tr><tr><th>${n} chamada${n>1?"s":""}</th><td class="mono">${fmt(tot,1)} kb/s</td></tr></table>
+  <p style="margin:6px 0 0">${tot<=cls?`<span class="ok">Cabe</span> na classe prioritária de ${fmt(cls)} kb/s (${fmt(tot/cls*100)}% dela).`:`<span class="ruim">Não cabe</span> na classe de ${fmt(cls)} kb/s: cabem ${Math.floor(cls/kb)} chamadas. As outras precisam ser recusadas pelo controle de admissão.`} Os cabeçalhos são ${fmt((40+l2)/pkt*100)}% de cada pacote.</p>`};
+ ["vI","vN","vK"].forEach(i=>$(i).oninput=V);["vC","vL"].forEach(i=>$(i).onchange=V);
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v.split(",");["vC","vI","vN","vL","vK"].forEach((i,k)=>$(i).value=v[k]);V()});V()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.3 — Escalonamento: quem sai primeiro",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · Além do CCNA · Conteúdo da aula; LLQ medida no Lab 6.2",
+deck:window.DECK,
+mapa:{centro:["Escalona-","mento"],ramos:[["Simples",["FIFO","round robin"]],["Prioridade",["estrita","inanição","não preemptiva"]],["Ponderadas",["WFQ / WRR","R · wᵢ ÷ Σw","conservação"]],["IOS",["CBWFQ: bandwidth","LLQ: priority","policiamento embutido"]],["Contas",["serialização","codec","87,2 kb/s"]],["Projeto",["≤ 1/3 prioridade","soma ≤ contrato","admissão"]]]},
+anim:{html:`<div class="card"><h2>Quem sai primeiro</h2>
+<p>Na fila, na ordem de chegada: <span class="fila" style="display:inline-flex">${PK.map(p=>`<span class="c${p[1]}">${p[0]}</span>`).join("")}</span></p>
+<p class="muted" style="margin:0">V = voz (218 B) · D = dados · E = melhor esforço (1500 B).</p>
+<div class="form"><label for="oD">Disciplina</label><select id="oD"><option value="fifo">FIFO</option><option value="prio">Prioridade estrita para a voz</option><option value="rr">Round robin (voz, dados, esforço)</option></select>
+<label for="oV">Enlace</label><select id="oV"><option value="1">1 Mb/s</option><option value="10">10 Mb/s</option><option value="1000">1 Gb/s</option></select>
+<label for="oJ">D1</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="oJ"> já estava saindo quando a voz chegou</label></div>
+<div class="reco" id="oOut" aria-live="polite"></div></div>
+<div class="card"><h2>Divisão da banda</h2>
+<div class="form"><label for="dR">Enlace (Mb/s)</label><input type="number" id="dR" value="100" min="0" step="any">
+<label for="dV">Voz pede (Mb/s)</label><input type="number" id="dV" value="10" min="0" step="any">
+<label for="dL">LLQ</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dL" checked> prioridade com limite</label>
+<label for="dLim">Limite (Mb/s)</label><input type="number" id="dLim" value="33" min="0" step="any">
+<label for="dAw">Classe A: peso</label><input type="number" id="dAw" value="3" min="0" step="any">
+<label for="dAd">Classe A: pede (Mb/s)</label><input type="number" id="dAd" value="100" min="0" step="any">
+<label for="dBw">Classe B: peso</label><input type="number" id="dBw" value="1" min="0" step="any">
+<label for="dBd">Classe B: pede (Mb/s)</label><input type="number" id="dBd" value="100" min="0" step="any"></div>
+<div class="ops"><button class="btn sec" data-d="100,10,1,33,3,100,1,100">Exemplo 6.3.1</button><button class="btn sec" data-d="100,10,1,33,3,0,1,100">Crítica ociosa</button><button class="btn sec" data-d="100,100,0,33,3,100,1,100">Prioridade sem limite</button><button class="btn sec" data-d="100,100,1,33,3,100,1,100">Mesma, com LLQ</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Roxo: voz. Azul: classe A. Cinza: classe B. Modelo da aula: pesos com conservação de trabalho; no IOS, o <code>bandwidth</code> é dado em kb/s ou em porcentagem.</p></div>
+<div class="card"><h2>Calculadora de voz</h2>
+<div class="form"><label for="vC">Codec</label><select id="vC"><option value="g711">G.711 (64 kb/s)</option><option value="g729">G.729 (8 kb/s)</option></select>
+<label for="vI">Intervalo (ms)</label><input type="number" id="vI" value="20" min="0" step="any">
+<label for="vN">Chamadas</label><input type="number" id="vN" value="10" min="1" step="1">
+<label for="vL">Enlace</label><select id="vL"><option value="18">Ethernet (+18 B)</option><option value="0">só a parte IP</option></select>
+<label for="vK">Classe prioritária (kb/s)</label><input type="number" id="vK" value="1000" min="0" step="any"></div>
+<div class="ops"><button class="btn sec" data-v="g711,20,10,18,1000">Exemplo 6.3.2</button><button class="btn sec" data-v="g729,20,10,18,1000">G.729</button><button class="btn sec" data-v="g711,20,15,18,1000">15 chamadas</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Disciplinas</h2><table><tr><th>Disciplina</th><th>Regra</th><th>Cuidado</th></tr><tr><td>FIFO</td><td>Ordem de chegada</td><td>Sem preferência</td></tr><tr><td>Prioridade estrita</td><td>Sempre a classe maior</td><td>Inanição</td></tr><tr><td>Round robin</td><td>Uma vez cada</td><td>Pacotes grandes levam mais</td></tr><tr><td>WFQ / WRR</td><td>R · wᵢ ÷ Σw (no WRR, só com pacotes iguais)</td><td>Sobra vai às outras</td></tr></table></div>
+<div class="card"><h2>IOS</h2><table><tr><th>Comando</th><th>Faz</th></tr><tr><td>bandwidth</td><td>Mínimo garantido (CBWFQ)</td></tr><tr><td>priority</td><td>Fila prioritária com policiamento (LLQ)</td></tr><tr><td>fair-queue</td><td>Divide a class-default entre fluxos</td></tr></table></div>
+<div class="card"><h2>Contas</h2><table><tr><th>Conta</th><th>Valor</th></tr><tr><td>1500 B a 1 / 10 / 1000 Mb/s</td><td>12 ms / 1,2 ms / 12 µs</td></tr><tr><td>G.711, 20 ms, Ethernet</td><td>218 B · 87,2 kb/s</td></tr><tr><td>G.729, 20 ms, Ethernet</td><td>78 B · 31,2 kb/s</td></tr><tr><td>Prioridade</td><td>≤ ~1/3 do enlace</td></tr></table></div>`,
+sim:{titulo:"Simulação: projeto de escalonamento",intro:"Escolha a melhor resposta.",fim:"Prioridade pequena e limitada; mínimos que somam menos que o contrato.",casos:[
+{p:"📞 A voz picota atrás de downloads num enlace FIFO.",o:["Dar prioridade (LLQ) à voz","Aumentar a fila"],c:0,e:"Na FIFO, ninguém tem preferência."},
+{p:"⭐ \"Vamos pôr ERP, vídeo e voz em prioridade.\"",o:["Se tudo é prioritário, nada é","Ótima ideia"],c:0,e:"Prioridade é para tráfego pequeno e sensível."},
+{p:"📏 \"bandwidth 25% limita o vídeo a 25%.\"",o:["É um mínimo; sem congestionamento ele usa mais","Correto"],c:0,e:"Quem limita é o policiamento."},
+{p:"⏱️ Num enlace de 1 Mb/s, a voz atrasa 12 ms mesmo com LLQ.",o:["Esperou um pacote de 1500 B que já saía","A LLQ está desligada"],c:0,e:"Prioridade não preemptiva."},
+{p:"🧮 15 chamadas G.711 numa classe de 1 Mb/s.",o:["Não cabem: 1308 kb/s","Cabem com folga"],c:0,e:"87,2 × 15."},
+{p:"📉 Lab 6.2: b/w exceed drops na VOZ com média de 382 kb/s. Causa mais provável?",o:["Rajadas acima do burst da LLQ","A classe está mal configurada"],c:0,e:"É a causa provável, não verificada no lab: o limite vale também a cada rajada."},
+{p:"🧯 Prioridade sem limite com 100% de voz.",o:["As outras classes ficam sem serviço","Nada muda"],c:0,e:"Inanição."},
+{p:"📞 A 16ª chamada entra numa classe dimensionada para 15.",o:["Todas sofrem; recuse-a no controle de admissão","Só ela sofre"],c:0,e:"O policiamento descarta o excesso de todas."}]},
+quiz:[
+{p:"FIFO significa:",o:["O primeiro a entrar é o primeiro a sair","A fila mais rápida sai primeiro","Prioridade para pacotes pequenos"],c:0,e:"Ninguém tem preferência: vale a ordem de chegada."},
+{p:"Risco da prioridade estrita sem limite:",o:["Inanição das outras classes","Bloqueio HOL","Fragmentação"],c:0,e:"Se a prioritária não para, as outras nunca são atendidas."},
+{p:"Peso 3 e peso 1 dividindo 90 Mb/s, ambas saturadas:",o:["67,5 e 22,5","45 e 45","90 e 0"],c:0,e:"90 × 3/4 = 67,5 e 90 × 1/4 = 22,5."},
+{p:"Conservação de trabalho significa:",o:["O enlace não fica ocioso com pacote na fila","A banda é sempre dividida igualmente","A prioridade nunca descarta"],c:0,e:"Por isso a banda que uma classe não usa vai para as outras."},
+{p:"No CBWFQ, bandwidth é:",o:["Mínimo garantido no congestionamento","Limite máximo","Velocidade da interface"],c:0,e:"Com banda livre, a classe pode usar mais."},
+{p:"LLQ acrescenta:",o:["Fila prioritária com policiamento","Moldagem","Marcação DSCP"],c:0,e:"O limite impede que a voz pare as outras classes."},
+{p:"1500 B a 10 Mb/s levam:",o:["1,2 ms","12 ms","12 µs"],c:0,e:"1500 × 8 ÷ 10 000 000 = 0,0012 s."},
+{p:"Prioridade não preemptiva:",o:["Não interrompe o pacote que já está saindo","Interrompe qualquer pacote","Só vale para TCP"],c:0,e:"Num enlace lento, essa espera pesa na voz."},
+{p:"G.711 a cada 20 ms carrega:",o:["160 B de voz","20 B de voz","218 B de voz"],c:0,e:"64 000 × 0,020 ÷ 8 = 160 B; com cabeçalhos, 218 B."},
+{p:"Recomendação para a fila prioritária:",o:["Até cerca de um terço do enlace","Pelo menos metade","100% se necessário"],c:0,e:"Acima disso, as outras aplicações podem começar a sofrer."}],
+flash:[["FIFO","First In, First Out: ordem de chegada."],["Prioridade estrita","A classe maior sai sempre primeiro."],["Inanição","Starvation: classes sem serviço."],["Round robin","Varredura cíclica: uma vez cada."],["WFQ","Weighted Fair Queuing: R · wᵢ ÷ Σw."],["Conservação de trabalho","Enlace nunca ocioso com fila."],["CBWFQ","Mínimo por classe: bandwidth."],["LLQ","Prioridade com policiamento: priority."],["Não preemptiva","Não interrompe quem já saiu."],["Serialização","1500 B: 12 ms a 1 Mb/s."],["Codec","Converte voz em bits."],["G.711","64 kb/s; 87,2 kb/s com cabeçalhos."],["G.729","8 kb/s; 31,2 kb/s com cabeçalhos."],["1/3","Teto recomendado da prioridade."],["Controle de admissão","Recusa a chamada que não cabe."]],
+pratica:{aba:"Lab 6.2 (filas)",html:`<div class="card"><h2>Lab 6.2 — a parte de escalonamento</h2>
+<p class="aviso"><b>Situação:</b> o Lab 6.2 foi executado no EVE-NG com IOL 15.5(2)T (09/12/2026) e aprovado com ajuste, com geradores substitutos (IP SLA para a voz, ping em rajada de dois hosts para o "backup"). Ficha em <span class="mono">etapa3/fichas/lab-6.2.md</span>. A configuração MQC completa é a aula 6.4.</p>
+<ol><li>Com a moldagem de 10 Mb/s e as rajadas do Lab 6.2, aplique a política WAN-FILAS (LLQ de 10% para a VOZ, CBWFQ para VIDEO e CRITICOS, fair-queue na class-default).</li><li>Durante as rajadas, leia <code>show policy-map interface</code> na saída do R1.</li><li>Ache a linha <code>Priority</code> e a <code>b/w exceed drops</code> da VOZ, e os descartes da class-default.</li><li>Compare a perda e o RTT da voz com o teste só com moldagem.</li></ol>
+<h3>O que a execução mostrou</h3><table><tr><th>Teste</th><th>Voz: perda</th><th>RTT médio (máx.)</th></tr><tr><td>Só moldagem</td><td>64%</td><td>24 ms (86)</td></tr><tr><td>Com LLQ + CBWFQ</td><td>1,7%</td><td>1 ms (7)</td></tr></table>
+<ul><li><span class="mono">Priority: 10% (1000 kbps), burst bytes 25000, b/w exceed drops: 29</span>, com média de 382 kb/s.</li><li><span class="mono">bandwidth 25% (2500 kbps)</span> na saída real, igual à porcentagem da política.</li><li>class-default: 226 404 pacotes descartados, quase todos por fila cheia, 3210 pelo WRED.</li><li>A voz marcada com <span class="mono">tos 184</span> caiu em <span class="mono">Match: dscp ef (46)</span>.</li></ul>
+<h3>Critério de aprovação</h3><p>A tabela das duas rodadas e uma frase explicando por que a VOZ teve descartes com a média abaixo do limite.</p></div>`}
+});
+</script>
+</body>
+</html>

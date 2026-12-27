@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select,.form textarea{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select,.form textarea{width:100%}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const fmt=n=>n.toLocaleString("pt-BR");
+
+/* Lê "R1 R2 4", "R1-R2 4" ou "R1–R2 4", uma por linha. */
+function leEnlaces(txt){const L=[],nos=[],par=new Set();let n=0;
+ for(const bruta of txt.split(/\n/)){n++;const t=bruta.trim();if(!t)continue;
+  const m=t.match(/^([A-Za-z0-9_]{1,12})\s*(?:[-–—]|\s)\s*([A-Za-z0-9_]{1,12})\s+(\d+)$/);
+  if(!m)return{erro:`Linha ${n}: escreva "nó nó custo", por exemplo R1 R2 4 (nomes com letras, números e _, até 12 caracteres).`};
+  const[,a,b,c]=m;if(a===b)return{erro:`Linha ${n}: um enlace liga dois nós diferentes.`};
+  if(!(+c>=1&&+c<=65535))return{erro:`Linha ${n}: o custo é um inteiro de 1 a 65.535 (o campo de custo do OSPF tem 16 bits).`};
+  const k=[a,b].sort().join("|");if(par.has(k))return{erro:`Linha ${n}: o enlace ${a}–${b} aparece duas vezes.`};par.add(k);
+  [a,b].forEach(x=>{if(!nos.includes(x))nos.push(x)});L.push({a,b,c:+c,id:`${a}–${b}`})}
+ if(!L.length)return{erro:"Escreva pelo menos um enlace."};
+ if(L.length>30||nos.length>12)return{erro:"Use no máximo 30 enlaces e 12 nós."};
+ return{L,nos}}
+
+function dijkstra(L,nos,o){const d={},prev={},fix=new Set(),rows=[],adj={};nos.forEach(n=>{d[n]=Infinity;prev[n]=[];adj[n]=[]});
+ L.forEach(l=>{adj[l.a].push([l.b,l.c]);adj[l.b].push([l.a,l.c])});d[o]=0;
+ const relax=u=>{const mud=new Set();for(const[v,c]of adj[u]){if(fix.has(v))continue;const nd=d[u]+c;
+   if(nd<d[v]){d[v]=nd;prev[v]=[u];mud.add(v)}else if(nd===d[v]&&!prev[v].includes(u)){prev[v].push(u);mud.add(v)}}return mud};
+ const foto=(u,mud,antes)=>({u,cel:nos.filter(n=>n!==o).map(n=>antes.has(n)||n===u?"—":d[n]===Infinity?"∞":(mud.has(n)?"<b>":"")+`${d[n]}, ${prev[n].join("/")}`+(mud.has(n)?"</b>":""))});
+ fix.add(o);rows.push(foto(o,relax(o),new Set()));
+ for(;;){let u=null;for(const n of nos)if(!fix.has(n)&&d[n]<Infinity&&(u===null||d[n]<d[u]))u=n;if(u===null)break;
+  const antes=new Set(fix);fix.add(u);rows.push(foto(u,relax(u),antes))}
+ const memo={},fh=v=>memo[v]||(memo[v]=[...new Set(prev[v].flatMap(p=>p===o?[v]:fh(p)))]);
+ const cam=v=>{const c=[v];let x=v;while(x!==o){x=prev[x][0];c.push(x)}return c.join(" ← ")};
+ const tab=nos.filter(n=>n!==o).map(n=>d[n]===Infinity?{n,inal:true}:{n,d:d[n],fh:fh(n),cam:cam(n)});
+ return{rows,tab}}
+
+function initAnim(){const $=id=>document.getElementById(id);let passo=0,res=null;
+ const opts=(sel,vals,keep,first)=>{const atual=keep??sel.value;sel.innerHTML=(first||"")+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");if([...sel.options].some(x=>x.value===atual))sel.value=atual};
+ const pinta=()=>{const o=$("dOut");if(!res)return;const{r,nos,orig,fora}=res,tot=r.rows.length;passo=Math.max(1,Math.min(passo,tot));
+  const cab=`<tr><th>Passo</th><th>Fixado</th>${nos.filter(n=>n!==orig).map(n=>`<th>${esc(n)}</th>`).join("")}</tr>`;
+  const lin=r.rows.slice(0,passo).map((x,i)=>`<tr><td>${i}</td><td>${esc(x.u)}</td>${x.cel.map(c=>`<td class="mono">${c}</td>`).join("")}</tr>`).join("");
+  let fim="";if(passo>=tot){fim=`<h3 style="margin:10px 0 4px">Tabela de repasse de ${esc(orig)}</h3><div class="tw"><table><tr><th>Destino</th><th>Custo</th><th>Primeiro salto</th><th>Caminho</th></tr>${r.tab.map(t=>t.inal?`<tr><td>${esc(t.n)}</td><td colspan="3"><span class="ruim">inalcançável</span></td></tr>`:`<tr><td>${esc(t.n)}</td><td class="mono">${t.d}</td><td>${t.fh.map(esc).join(" e ")}${t.fh.length>1?' <span class="ok">ECMP</span>':""}</td><td class="mono">${esc(t.cam)}${t.fh.length>1?" (e outro de mesmo custo)":""}</td></tr>`).join("")}</table></div>`;
+   const vz=res.L.filter(l=>l.a===orig||l.b===orig).map(l=>l.a===orig?l.b:l.a),usados=new Set(r.tab.flatMap(t=>t.fh||[])),parados=vz.filter(v=>!usados.has(v));
+   fim+=`<p style="margin:6px 0 0">${parados.length?`<span class="med">Enlaces de ${esc(orig)} sem uso:</span> ${parados.map(v=>esc(orig+"–"+v)).join(", ")}. Nenhum destino tem o menor custo por eles; só entram se outro enlace cair.`:"Todos os enlaces de "+esc(orig)+" levam a algum destino."}${fora?` O enlace ${esc(fora)} está fora do ar nesta conta.`:""}</p>`}
+  else fim=`<p class="muted" style="margin:6px 0 0">Passo ${passo-1} de ${tot-1}. Negrito: distância que mudou neste passo. "a/b" no anterior: dois caminhos de mesmo custo.</p>`;
+  o.innerHTML=`<div class="tw"><table>${cab}${lin}</table></div>${fim}`};
+ const D=()=>{const o=$("dOut"),p=leEnlaces($("lT").value);res=null;
+  if(p.erro){o.innerHTML=`<span class="ruim">${esc(p.erro)}</span>`;return}
+  opts($("lO"),p.nos);opts($("lF"),p.L.map(l=>l.id),null,'<option value="">nenhum</option>');
+  const fora=$("lF").value,L=p.L.filter(l=>l.id!==fora),orig=$("lO").value;
+  res={r:dijkstra(L,p.nos,orig),nos:p.nos,orig,fora,L};passo=1;pinta()};
+ $("lT").oninput=D;$("lO").onchange=D;$("lF").onchange=D;
+ $("bA").onclick=()=>{passo++;pinta()};$("bV").onclick=()=>{passo--;pinta()};$("bT").onclick=()=>{passo=99;pinta()};
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lT").value=b.dataset.l.split("|").join("\n");D();$("lO").value=b.dataset.o;$("lF").value=b.dataset.f||"";D();passo=99;pinta()});
+ document.querySelector("[data-l]").click();
+
+ const C=()=>{const o=$("cOut"),rs=$("cR").value.trim(),bs=$("cB").value.trim().replace(",","."),ks=$("cK").value.trim(),u=$("cU").value;
+  if(!/^\d+$/.test(rs)||+rs<1||+rs>4294967){o.innerHTML='<span class="ruim">A referência é um inteiro de 1 a 4.294.967 Mb/s.</span>';return}
+  if(!/^\d+(\.\d+)?$/.test(bs)||+bs<=0){o.innerHTML='<span class="ruim">A banda é um número maior que zero.</span>';return}
+  if(ks&&(!/^\d+$/.test(ks)||+ks<1||+ks>65535)){o.innerHTML='<span class="ruim">O custo manual é um inteiro de 1 a 65.535, ou fica vazio.</span>';return}
+  const ref=+rs,kb=+bs*({kb:1,mb:1e3,gb:1e6}[u]);
+  if(kb<1){o.innerHTML='<span class="ruim">A banda mínima é 1 kb/s.</span>';return}
+  const bruto=ref*1000/kb,calc=Math.max(1,Math.floor(bruto)),final=ks?+ks:calc,mb=kb/1000;
+  const nomeV=x=>x>=1e6?fmt(x/1e6)+" Gb/s":x>=1e3?fmt(x/1e3)+" Mb/s":fmt(x)+" kb/s";
+  let t=`<p style="margin:0">${fmt(ref)} Mb/s ÷ ${nomeV(kb)} = ${fmt(Math.round(bruto*1000)/1000)} → ${bruto<1?"abaixo de 1, fica <b>1</b>":Number.isInteger(bruto)?`<b>${fmt(calc)}</b>`:`arredonda para baixo: <b>${fmt(calc)}</b>`}.</p>`;
+  if(ks)t+=`<p style="margin:6px 0 0"><span class="med">ip ospf cost ${ks}</span> substitui a conta: a interface anuncia <b>${fmt(final)}</b>, qualquer que seja a referência.</p>`;
+  if(calc>65535&&!ks)t+=`<p style="margin:6px 0 0"><span class="ruim">A conta passa de 65.535,</span> o maior custo que cabe no campo de 16 bits do OSPF. Use uma referência menor ou um custo manual.</p>`;
+  if(!ks&&mb>ref)t+=`<p style="margin:6px 0 0"><span class="med">A interface é mais rápida que a referência:</span> ela custa 1, igual a qualquer outra acima de ${fmt(ref)} Mb/s. É o custo que engana (Exemplo 7.2.2).</p>`;
+  const vel=[[1e4,"10 Mb/s"],[1e5,"100 Mb/s"],[1e6,"1 Gb/s"],[1e7,"10 Gb/s"],[4e7,"40 Gb/s"],[1e8,"100 Gb/s"]],cs=vel.map(([k])=>Math.max(1,Math.floor(ref*1000/k))),uns=vel.filter((v,i)=>cs[i]===1).length;
+  t+=`<div class="tw"><table style="margin-top:8px"><tr><th>Com ${fmt(ref)} Mb/s</th>${vel.map(v=>`<th>${v[1]}</th>`).join("")}</tr><tr><td>Custo</td>${cs.map(c=>`<td class="mono">${fmt(c)}</td>`).join("")}</tr></table></div>`;
+  t+=`<p style="margin:6px 0 0">${uns>1?`<span class="med">${uns} velocidades empatam em 1:</span> o OSPF não as distingue.`:'<span class="ok">Cada velocidade comum tem um custo diferente.</span>'} Lembre: a mesma referência em todos os roteadores.</p>`;
+  o.innerHTML=t};
+ ["cR","cB","cK"].forEach(i=>$(i).oninput=C);$("cU").onchange=C;
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const v=b.dataset.c.split(",");["cR","cB","cU","cK"].forEach((i,k)=>$(i).value=v[k]||"");C()});
+ document.querySelector("[data-c]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.2 — Dijkstra e o custo OSPF",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.1 e 3.3 · Conteúdo da aula; medições dos Labs 7.1 e 7.2",
+deck:window.DECK,
+mapa:{centro:["Custo","OSPF"],ramos:[["Dijkstra",["fixar o menor","atualizar vizinhos","anterior → 1º salto"]],["Custo da interface",["referência ÷ banda","mínimo 1","soma das saídas"]],["Referência",["padrão 100 Mb/s","engana acima de 100","igual em todos"]],["Ajustes",["auto-cost","bandwidth","ip ospf cost"]],["ECMP",["custos iguais","até 4 no IOS","por fluxo"]],["Cuidados",["não segue a carga","ida ≠ volta","SPF leva segundos"]]]},
+anim:{html:`<div class="card"><h2>Dijkstra passo a passo</h2>
+<div class="form"><label for="lT">Enlaces</label><textarea id="lT" rows="6" spellcheck="false"></textarea>
+<label for="lO">Origem</label><select id="lO"></select>
+<label for="lF">Enlace fora</label><select id="lF"></select></div>
+<div class="ops"><button class="btn sec" id="bV">◀ Passo</button><button class="btn sec" id="bA">Passo ▶</button><button class="btn sec" id="bT">Até o fim</button></div>
+<div class="ops"><button class="btn sec" data-l="R1 R2 4|R1 R3 1|R3 R2 2|R2 R4 5|R3 R4 8|R3 R5 10|R4 R5 2|R4 R6 6|R5 R6 2" data-o="R1">Exemplo 7.2.1</button><button class="btn sec" data-l="R1 R2 4|R1 R3 1|R3 R2 2|R2 R4 5|R3 R4 8|R3 R5 10|R4 R5 2|R4 R6 6|R5 R6 2" data-o="R1" data-f="R1–R3">7.2.1 sem R1–R3</button><button class="btn sec" data-l="R1 R2 1|R2 R4 1|R1 R4 1" data-o="R1">7.2.2 padrão</button><button class="btn sec" data-l="R1 R2 10|R2 R4 10|R1 R4 100" data-o="R1">7.2.2 com 100.000</button><button class="btn sec" data-l="R1 R2 10|R2 R4 10|R1 R4 100|R4 LAN_B 1000" data-o="R1">Lab 7.2 medido</button><button class="btn sec" data-l="R1 R2 10|R2 R4 10|R1 R4 20|R4 LAN_B 1000" data-o="R1">Lab 7.2 ECMP</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo: cada enlace tem o mesmo custo nos dois sentidos. No OSPF, o custo é da interface de saída e pode ser diferente em cada ponta. No Lab 7.2, LAN_B é a rede do PC-B (FastEthernet, custo 1000).</p></div>
+<div class="card"><h2>Calculadora de custo</h2>
+<div class="form"><label for="cR">Referência (Mb/s)</label><input type="text" id="cR" inputmode="numeric">
+<label for="cB">Banda da interface</label><input type="text" id="cB" inputmode="decimal">
+<label for="cU">Unidade</label><select id="cU"><option value="kb">kb/s (como no comando bandwidth)</option><option value="mb">Mb/s</option><option value="gb">Gb/s</option></select>
+<label for="cK">ip ospf cost</label><input type="text" id="cK" inputmode="numeric" placeholder="vazio = calcular"></div>
+<div class="ops"><button class="btn sec" data-c="100,1,gb,">1 Gb/s, padrão</button><button class="btn sec" data-c="100000,10,gb,">10 Gb/s, 100.000</button><button class="btn sec" data-c="100000,100,mb,">PC-PT no Lab 7.2</button><button class="btn sec" data-c="100000,10000000,kb,">bandwidth 10000000</button><button class="btn sec" data-c="100000,1,gb,20">Custo 20 manual</button><button class="btn sec" data-c="100,10,mb,">10 Mb/s, padrão</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Fórmula</h2><p class="mono">custo = referência (Mb/s) ÷ banda (Mb/s), para baixo, mínimo 1</p><p>Custo do caminho: soma das interfaces de saída, inclusive a da rede de destino.</p></div>
+<div class="card"><h2>Comandos</h2><table><tr><th>Comando</th><th>Onde</th><th>Muda</th></tr><tr><td class="mono">auto-cost reference-bandwidth</td><td>router ospf</td><td>A referência</td></tr><tr><td class="mono">bandwidth</td><td>interface</td><td>A banda do cálculo (kb/s)</td></tr><tr><td class="mono">ip ospf cost</td><td>interface</td><td>O custo direto</td></tr><tr><td class="mono">maximum-paths</td><td>router ospf</td><td>Caminhos ECMP (padrão 4)</td></tr></table></div>
+<div class="card"><h2>Custo inesperado?</h2><table><tr><th>Veja</th><th>Com</th></tr><tr><td>Custo de cada interface</td><td class="mono">show ip ospf interface brief</td></tr><tr><td>Banda usada</td><td class="mono">show interfaces (campo BW)</td></tr><tr><td>Caminho e métrica</td><td class="mono">show ip route &lt;rede&gt;</td></tr><tr><td>Ida e volta</td><td class="mono">traceroute nos dois sentidos</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de custo",intro:"Escolha a melhor resposta.",fim:"Some as interfaces de saída e confira a referência.",casos:[
+{p:"🆕 Enlace novo de 10 Gb/s, dois saltos, e o tráfego segue no direto de 1 Gb/s (referência padrão).",o:["Referência 100 Mb/s: tudo custa 1","Enlace novo com defeito"],c:0,e:"2 contra 1: conta saltos."},
+{p:"🛠️ Mudei a referência só no roteador novo.",o:["Ida e volta podem divergir","Nada muda"],c:0,e:"Medido no Lab 7.2."},
+{p:"🐢 Quero tirar tráfego de um enlace cobrado por uso sem desligá-lo.",o:["ip ospf cost maior nele","bandwidth menor no vizinho"],c:0,e:"Engenharia de tráfego simples."},
+{p:"📥 Com ECMP de dois caminhos, um download não ficou mais rápido.",o:["Normal: um fluxo usa um caminho","ECMP quebrado"],c:0,e:"Divisão por fluxo."},
+{p:"🔢 Os dois caminhos somam 1020 e 1021.",o:["Só o de 1020 entra","Os dois entram"],c:0,e:"ECMP exige custo exatamente igual."},
+{p:"⚙️ Configurei bandwidth 10000000 numa porta Gigabit.",o:["Muda só o cálculo","A porta fica 10 vezes mais rápida"],c:0,e:"Não muda a velocidade."},
+{p:"📈 Por que não pôr a carga do enlace no custo?",o:["As rotas oscilariam","O OSPF não tem campo para isso"],c:0,e:"Tráfego vai e volta."},
+{p:"⏱️ Mudei o custo e a rota não mudou na hora.",o:["Repetir o show ip route em alguns segundos","Reiniciar o roteador"],c:0,e:"O SPF leva alguns segundos."}]},
+quiz:[
+{p:"No Dijkstra, a cada passo se fixa:",o:["O nó não fixado de menor distância","O vizinho mais próximo da origem","O nó de mais enlaces"],c:0,e:"A menor distância é contada desde a origem, e não a partir do último nó fixado."},
+{p:"Exemplo 7.2.1: a distância final de R1 a R2 é:",o:["3, via R3","4, direto","5"],c:0,e:"1 até R3 mais 2 até R2; o direto custa 4."},
+{p:"O primeiro salto sai:",o:["Da cadeia de anteriores","Do menor enlace da origem","Da AD"],c:0,e:"Volte do destino até o vizinho da origem."},
+{p:"Referência padrão do IOS:",o:["100 Mb/s","1 Gb/s","100 Gb/s"],c:0,e:"Por isso, tudo de 100 Mb/s para cima custa 1."},
+{p:"1 Gb/s com referência 100.000 Mb/s custa:",o:["100","10","1000"],c:0,e:"100.000 ÷ 1.000 = 100."},
+{p:"Com a referência padrão, 10 Gb/s custa:",o:["1","10","0,01"],c:0,e:"A conta daria 0,01, mas o mínimo é 1."},
+{p:"bandwidth na interface muda:",o:["O valor usado no cálculo","A velocidade real","A AD"],c:0,e:"A velocidade vem da porta e da negociação, e não desse comando."},
+{p:"Caminhos ECMP padrão no IOS:",o:["4","2","16"],c:0,e:"O maximum-paths muda esse número."},
+{p:"O custo de um caminho é a soma das interfaces:",o:["De saída","De entrada","Mais rápidas"],c:0,e:"Inclua a interface da rede de destino."},
+{p:"Lab 7.2 (PT): por R2 contra direto:",o:["1020 × 1100","120 × 200","12 × 101 nos três"],c:0,e:"A LAN do PC-B, a 100 Mb/s, custa 1000 nos dois caminhos."}],
+flash:[["Dijkstra","Fixa o menor, atualiza vizinhos."],["SPF","Nome do cálculo no OSPF."],["Anterior","Cadeia que dá o 1º salto."],["Empate","Tanto faz qual fixar."],["Custo","Referência ÷ banda."],["Arredondamento","Para baixo, mínimo 1."],["Referência padrão","100 Mb/s."],["Custo que engana","Acima de 100 Mb/s, tudo 1."],["auto-cost","Igual em todos."],["bandwidth","Só o cálculo."],["ip ospf cost","Custo direto."],["ECMP","Custos iguais; até 4."],["Por fluxo","Um download, um caminho."],["Carga","Fora do custo: evita oscilação."],["Loopback","Custou 12 com 100.000 (Lab 7.1)."]],
+pratica:{aba:"Lab 7.2",html:`<div class="card"><h2>Lab 7.2 — Custos, ECMP e convergência</h2>
+<p class="aviso"><b>Situação:</b> executado no Packet Tracer 9.0.1 em 03/12/2026 e aprovado. O texto do lab já traz os números do PT (custo 1000 da LAN com PC FastEthernet). O item "volta atrás" foi testado no EVE-NG (IOL 15.5) em 10/12. Ficha: <span class="mono">etapa3/fichas/lab-7.2.md</span>.</p>
+<p><b>Topologia:</b> R1, R2 e R4 em triângulo; R1–R2 e R2–R4 "10G" (<span class="mono">bandwidth 10000000</span>), R1–R4 1G; LAN em cada ponta.</p>
+<ol><li>OSPF sem mudar a referência: veja o caminho de R1 até 10.4.4.0/24 (<span class="mono">show ip route 10.4.4.0</span>).</li>
+<li><span class="mono">auto-cost reference-bandwidth 100000</span> só no R1; depois nos três. Compare com <span class="mono">show ip ospf interface brief</span>.</li>
+<li>Some os custos dos dois caminhos e confira com o simulador ("Lab 7.2 medido").</li>
+<li><span class="mono">ip ospf cost 20</span> no enlace R1–R4, nas duas pontas: dois próximos saltos.</li>
+<li>Ping de 60 pacotes do PC e <span class="mono">shutdown</span> no enlace R1–R2: conte as perdas; religue.</li></ol>
+<table><tr><th>Passo</th><th>Medido no PT</th></tr><tr><td>1</td><td>Custos 1; direto, métrica 2</td></tr><tr><td>2 (só R1)</td><td>R1: métrica 12 via R2; R4 volta direto (1001)</td></tr><tr><td>3</td><td>1020 via R2 × 1100 direto</td></tr><tr><td>4</td><td>Dois próximos saltos, 1020; TTL do PC alternando 126 e 125</td></tr><tr><td>5</td><td>1 resposta perdida em 60; vizinho caiu no mesmo segundo</td></tr></table>
+<h3>Critério de aprovação</h3><p>A tabela de custos antes e depois, conferida à mão, e o plano de mudança: referência em todos os roteadores na mesma janela, verificação nos dois sentidos e como voltar atrás (<span class="mono">no auto-cost reference-bandwidth 100000</span>).</p></div>`}
+});
+</script>
+</body>
+</html>

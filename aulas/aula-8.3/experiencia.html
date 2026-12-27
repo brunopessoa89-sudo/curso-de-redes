@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:320px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const msk=l=>l===0?0:(0xFFFFFFFF<<(32-l))>>>0;
+function pfx(s){const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/);if(!m)return{e:"formato a.b.c.d/n"};const o=m.slice(1,5).map(Number),l=+m[5];
+ if(o.some(x=>x>255))return{e:"octeto acima de 255"};if(l>32)return{e:"tamanho acima de 32"};const n=o.reduce((a,x)=>a*256+x,0);
+ if(((n&msk(l))>>>0)!==n)return{e:"há bits ligados depois do /"+l+"; escreva o endereço de rede"};return{n,l,t:m[0]}}
+const cobre=(a,b)=>a.l<=b.l&&((b.n&msk(a.l))>>>0)===a.n;
+
+/* ---------- 1. Para quem anunciar? ---------- */
+const DE={proprio:"do próprio AS",cliente:"de um cliente",provedor:"de um provedor",par:"de um par"};
+const PARA={cliente:"a um cliente",provedor:"a um provedor",par:"a um par"};
+function anuncia(de,para){const sim=de==="proprio"||de==="cliente"||para==="cliente";
+ const pq=de==="proprio"?"São as nossas rotas: anunciá-las é o motivo de ter BGP.":de==="cliente"?"O cliente paga para ser alcançado pela Internet inteira.":para==="cliente"?"O cliente paga para alcançar a Internet inteira.":`Repassar uma rota ${DE[de]} ${PARA[para]} faz do nosso AS um trânsito de graça entre os dois: é o vazamento de rotas.`;
+ return{sim,pq}}
+
+/* ---------- 2. Testador de prefix-list ---------- */
+function lePL(t){const E=[],L=[];let auto=0;
+ t.split(/\n/).map(x=>x.trim()).filter(Boolean).forEach((x,i)=>{const m=x.match(/^(?:ip\s+prefix-list\s+\S+\s+)?(?:seq\s+(\d+)\s+)?(permit|deny)\s+(\S+)(?:\s+ge\s+(\d+))?(?:\s+le\s+(\d+))?$/i);
+  if(!m){E.push(`Linha ${i+1}: use "seq N permit|deny a.b.c.d/n [ge X] [le Y]".`);return}
+  const p=pfx(m[3]);if(p.e){E.push(`Linha ${i+1}: prefixo ${esc(m[3])}: ${p.e}.`);return}
+  const ge=m[4]!==undefined?+m[4]:null,le=m[5]!==undefined?+m[5]:null;
+  if(ge!==null&&(ge<p.l||ge>32))E.push(`Linha ${i+1}: ge entre ${p.l} e 32.`);if(le!==null&&(le<p.l||le>32))E.push(`Linha ${i+1}: le entre ${p.l} e 32.`);if(ge!==null&&le!==null&&ge>le)E.push(`Linha ${i+1}: ge não pode passar do le.`);
+  const seq=m[1]!==undefined?+m[1]:auto+5;auto=Math.max(auto,seq);if(L.some(y=>y.seq===seq))E.push(`Linha ${i+1}: seq ${seq} repetido.`);
+  L.push({seq,ac:m[2].toLowerCase(),p,ge,le,txt:x})});
+ L.sort((a,b)=>a.seq-b.seq);return{E,L}}
+const faixa=e=>e.ge===null&&e.le===null?[e.p.l,e.p.l]:[e.ge!==null?e.ge:e.p.l,e.le!==null?e.le:32];
+function testaPL(L,t){for(const e of L){const[a,b]=faixa(e);if(cobre(e.p,t)&&t.l>=a&&t.l<=b)return e}return null}
+
+/* ---------- 3. Testador de AS_PATH ---------- */
+function rx(c){return new RegExp(c.replace(/_/g,"(?:^|$|[ ,{}()])"))}
+
+/* ---------- 5. Validação de origem (RFC 6811) ---------- */
+function leROA(t){const E=[],R=[];t.split(/\n/).map(x=>x.trim()).filter(Boolean).forEach((x,i)=>{const m=x.match(/^(\S+)\s+(?:max\s+)?(\d+)\s+(?:AS)?(\d+)$/i);
+ if(!m){E.push(`ROA ${i+1}: use "prefixo/n máximo AS", por exemplo 198.51.100.0/24 24 64500.`);return}const p=pfx(m[1]);if(p.e){E.push(`ROA ${i+1}: ${p.e}.`);return}
+ const mx=+m[2],as=int(m[3],0,4294967295);if(mx<p.l||mx>32)E.push(`ROA ${i+1}: o tamanho máximo vai de ${p.l} a 32.`);if(as===null)E.push(`ROA ${i+1}: AS de 0 a 4294967295.`);R.push({p,mx,as})});return{E,R}}
+function rov(R,a,orig){const C=R.filter(r=>cobre(r.p,a));if(!C.length)return{s:"não encontrada",c:"med",why:"Nenhuma ROA cobre o prefixo anunciado."};
+ const ok=C.find(r=>r.as!==0&&r.as===orig&&a.l<=r.mx);if(ok)return{s:"válida",c:"ok",why:`A ROA ${ok.p.t} (máximo /${ok.mx}, AS ${ok.as}) autoriza o AS ${orig} a originar este prefixo.`};
+ const w=C.map(r=>r.as===0?`${r.p.t} é de AS 0: ninguém pode originar`:r.as!==orig?`${r.p.t} autoriza o AS ${r.as}, não o ${orig}`:`${r.p.t} autoriza o AS ${r.as} só até /${r.mx}`).join("; ");
+ return{s:"inválida",c:"ruim",why:`Há ROA que cobre o prefixo, mas nenhuma casa: ${w}.`}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const A=()=>{const de=$("aDe").value,para=$("aPara").value,r=anuncia(de,para);
+  $("aOut").innerHTML=`<p style="margin:0">Rota aprendida ${DE[de]}, anunciada ${PARA[para]}: <span class="${r.sim?"ok":"ruim"}">${r.sim?"anunciar":"não anunciar"}</span>.</p><p style="margin:6px 0 0">${r.pq}</p>${de==="provedor"&&para==="provedor"?'<p class="muted" style="margin:6px 0 0">No Lab 8.2, sem filtros, a BORDA fez exatamente isso: o P2 recebeu a rota do P1 com o caminho 64500 64501 64503.</p>':""}${de==="cliente"&&para!=="cliente"?'<p class="muted" style="margin:6px 0 0">A lista <span class="mono">^$</span> do Exemplo 8.3.1 barraria esta rota: ela só deixa sair o que nasceu no próprio AS. Com clientes BGP, o filtro de saída precisa incluir os prefixos deles.</p>':""}`};
+ ["aDe","aPara"].forEach(i=>$(i).onchange=A);
+ document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const v=b.dataset.a.split(",");$("aDe").value=v[0];$("aPara").value=v[1];A()});document.querySelector("[data-a]").click();
+ /* 2 */
+ const P=()=>{const o=$("pOut"),r=lePL($("pL").value),t=pfx($("pT").value);const E=r.E.slice();if(!r.L.length&&!E.length)E.push("Escreva pelo menos uma linha.");if(t.e)E.push(`Prefixo de teste: ${t.e}.`);
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const e=testaPL(r.L,t),rows=r.L.map(x=>{const[a,b]=faixa(x),c=cobre(x.p,t),f=t.l>=a&&t.l<=b;return`<tr${x===e?' style="font-weight:700"':""}><td>${x.seq}</td><td>${x.ac} ${x.p.t}${x.ge!==null?" ge "+x.ge:""}${x.le!==null?" le "+x.le:""}</td><td>/${a}${b!==a?" a /"+b:""}</td><td>${!c?"fora do bloco":!f?"tamanho fora":"casa"}</td></tr>`}).join("");
+  o.innerHTML=`<div class="tw"><table><tr><th>seq</th><th>Linha</th><th>Tamanhos</th><th>${esc(t.t)}</th></tr>${rows}</table></div><p style="margin:6px 0 0">${e?`Primeira que casa: seq ${e.seq}. <span class="${e.ac==="permit"?"ok":"ruim"}">${e.ac==="permit"?"Permitido":"Negado"}</span>.`:'Nenhuma linha casa: <span class="ruim">negado pelo deny implícito</span>.'}</p>`};
+ ["pL","pT"].forEach(i=>$(i).oninput=P);
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const v=b.dataset.p.split("|");$("pT").value=v.shift();$("pL").value=v.join("\n");P()});document.querySelector("[data-p]").click();
+ /* 3 */
+ const R=()=>{const o=$("rOut"),c=$("rE").value.trim();if(!c){o.innerHTML='<span class="ruim">Escreva a expressão.</span>';return}let re;try{re=rx(c)}catch(e){o.innerHTML='<span class="ruim">Expressão inválida.</span>';return}
+  const L=$("rP").value.split(/\n/).map(x=>x.trim()).filter(Boolean);if(!L.length){o.innerHTML='<span class="ruim">Escreva um caminho por linha; "(vazio)" para uma rota originada no próprio AS.</span>';return}
+  const bad=L.find(x=>x!=="(vazio)"&&!/^\d+( \d+)*$/.test(x));if(bad){o.innerHTML=`<span class="ruim">Caminho "${esc(bad)}": só números de AS separados por um espaço, ou "(vazio)".</span>`;return}
+  const n=L.filter(x=>re.test(x==="(vazio)"?"":x)).length;
+  o.innerHTML=`<div class="tw"><table><tr><th>AS_PATH</th><th class="mono">${esc(c)}</th></tr>${L.map(x=>{const s=re.test(x==="(vazio)"?"":x);return`<tr><td class="mono">${esc(x)}</td><td class="${s?"ok":"ruim"}">${s?"casa":"não casa"}</td></tr>`}).join("")}</table></div><p style="margin:6px 0 0">${n} de ${L.length} caminhos casam.</p>${$("rE").dataset.nota?`<p class="muted" style="margin:6px 0 0">${$("rE").dataset.nota}</p>`:""}`};
+ ["rE","rP"].forEach(i=>$(i).oninput=()=>{delete $("rE").dataset.nota;R()});
+ const PATHS="(vazio)\n64501 64503\n64502 64503\n64501\n64502 64504 64503\n64501 64500 64503\n164501 64503";
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{$("rE").value=b.dataset.r;$("rP").value=PATHS;if(b.dataset.nota)$("rE").dataset.nota=b.dataset.nota;else delete $("rE").dataset.nota;R()});document.querySelector("[data-r]").click();
+ /* 4 */
+ const N=()=>{const o=$("eOut"),n=int($("eN").value,0,10);if(n===null){o.innerHTML='<span class="ruim">Repetições do prepend: de 0 a 10.</span>';return}
+  const pol=$("eP").value,sp=$("eS").checked,fa=$("eF").value,p1=fa!=="p1"&&fa!=="ambos",p2=fa!=="p2"&&fa!=="ambos";
+  const c1="64501 64500",c2="64502 "+Array(n+1).fill("64500").join(" "),T=[];
+  if(!p1&&!p2){o.innerHTML='<span class="ruim">Com os dois provedores fora, ninguém alcança 198.51.100.0/24.</span>';return}
+  const rot=[];if(p1)rot.push({v:"P1",c:c1,k:2});if(p2)rot.push({v:"P2",c:c2,k:n+2});
+  let best;if(rot.length===1)best=rot[0];else if(pol==="lp2")best=rot.find(r=>r.v==="P2");else best=rot[0].k<=rot[1].k?(rot[0].k<rot[1].k?rot[0]:null):rot[1];
+  T.push(`<div class="tw"><table><tr><th>No INT, para 198.51.100.0/24</th><th>AS_PATH</th><th>ASs</th></tr>${rot.map(r=>`<tr${best===r?' style="font-weight:700"':""}><td>via ${r.v}${best===r?" (melhor)":""}</td><td class="mono">${r.c}</td><td>${r.k}</td></tr>`).join("")}</table></div>`);
+  if(rot.length===2){if(pol==="lp2")T.push(`<p style="margin:6px 0 0">O AS remoto dá LOCAL_PREF maior às rotas do P2. A LOCAL_PREF vem antes do AS_PATH: <span class="ruim">o prepend não adianta</span>, e a entrada é pelo P2.</p>`);
+   else if(!best)T.push('<p style="margin:6px 0 0"><span class="med">Empate no AS_PATH:</span> o INT decide pelos critérios seguintes. Sem prepend, a entrada não é controlada por nós.</p>');
+   else T.push(`<p style="margin:6px 0 0">Quem decide só pelo tamanho do AS_PATH entra pelo <b>${best.v}</b>.${n===2&&best.v==="P1"?' <span class="ok">Medido no Lab 8.2</span> (EVE-NG): exatamente esses dois caminhos no INT, com o via P1 como melhor.':""}</p>`)}
+  if(sp){T.push(p1?`<p style="margin:6px 0 0">As /25 (198.51.100.0/25 e 198.51.100.128/25) só pelo P1: o prefixo mais longo vence em qualquer AS que as aceite, <b>antes</b> de qualquer critério do BGP. A /24 pelos dois é a reserva.</p>`:`<p style="margin:6px 0 0">As /25 sumiram com o P1. A /24, anunciada pelos dois, mantém o bloco alcançável pelo P2.</p>`);
+   T.push('<p class="muted" style="margin:6px 0 0">Muitos provedores não aceitam prefixos IPv4 mais longos que /24; aí as /25 não passam e só a /24 conta.</p>')}
+  if(!p1||!p2)T.push(`<p style="margin:6px 0 0">Com o ${p1?"P2":"P1"} fora, só sobra um caminho, qualquer que seja o prepend.</p>`);
+  o.innerHTML=T.join("")};
+ $("eN").oninput=N;["eP","eF"].forEach(i=>$(i).onchange=N);$("eS").onchange=N;
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const v=b.dataset.e.split(",");$("eN").value=v[0];$("eP").value=v[1];$("eS").checked=v[2]==="1";$("eF").value=v[3];N()});document.querySelector("[data-e]").click();
+ /* 5 */
+ const V=()=>{const o=$("vOut"),r=leROA($("vR").value),a=pfx($("vA").value),orig=int($("vO").value,1,4294967295),E=r.E.slice();
+  if(a.e)E.push(`Prefixo anunciado: ${a.e}.`);if(orig===null)E.push("AS de origem: de 1 a 4294967295.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const s=rov(r.R,a,orig),b=document.querySelector("[data-v].on");
+  o.innerHTML=`<p style="margin:0">${esc(a.t)} originado pelo AS ${orig}: <span class="${s.c}">${s.s}</span>.</p><p style="margin:6px 0 0">${s.why}</p><p style="margin:6px 0 0">${s.s==="inválida"?"A prática recomendada é descartar a rota.":s.s==="válida"?"Aceita. A ROV só confere a origem: o resto do caminho não é validado.":"Aceita normalmente: a ROV não tem o que dizer."}</p>${b&&b.dataset.nota?`<p class="muted" style="margin:6px 0 0">${b.dataset.nota}</p>`:""}`};
+ ["vR","vA","vO"].forEach(i=>$(i).oninput=()=>{document.querySelectorAll("[data-v]").forEach(x=>x.classList.remove("on"));V()});
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v.split("|");$("vA").value=v[0];$("vO").value=v[1];$("vR").value=v.slice(2).join("\n");document.querySelectorAll("[data-v]").forEach(x=>x.classList.toggle("on",x===b));V()});document.querySelector("[data-v]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.3 — BGP: política e segurança do roteamento",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · Além do CCNA · Conteúdo da aula; medições do Lab 8.2 e do Exemplo 8.3.3 (EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["Política BGP"],ramos:[["Regra de ouro",["só o nosso e o dos clientes","vazamento"]],["Filtros",["prefix-list","as-path access-list","route-map"]],["Saída",["LOCAL_PREF: controle total"]],["Entrada",["prepend","mais específicas","MED"]],["Communities",["etiqueta","send-community","NO_EXPORT"]],["Segurança",["bogons","maximum-prefix","RPKI e ROV","MANRS"]]]},
+anim:{html:`<div class="card"><h2>Para quem anunciar?</h2>
+<div class="form"><label for="aDe">Rota aprendida</label><select id="aDe"><option value="proprio">do próprio AS</option><option value="cliente">de um cliente</option><option value="provedor">de um provedor</option><option value="par">de um par</option></select>
+<label for="aPara">Anunciar</label><select id="aPara"><option value="provedor">a um provedor</option><option value="par">a um par</option><option value="cliente">a um cliente</option></select></div>
+<div class="ops"><button class="btn sec" data-a="proprio,provedor">Nosso bloco</button><button class="btn sec" data-a="provedor,provedor">P1 → P2 (Lab 8.2)</button><button class="btn sec" data-a="par,provedor">Par → provedor</button><button class="btn sec" data-a="provedor,cliente">Provedor → cliente</button><button class="btn sec" data-a="cliente,par">Cliente → par</button></div>
+<div class="reco" id="aOut" aria-live="polite"></div></div>
+<div class="card"><h2>Testador de prefix-list</h2>
+<div class="form"><label for="pL">Linhas</label><textarea id="pL" rows="4" spellcheck="false"></textarea>
+<label for="pT">Prefixo de teste</label><input id="pT" spellcheck="false"></div>
+<div class="ops"><button class="btn sec" data-p="198.51.100.0/24|seq 5 permit 198.51.100.0/24">MEUS: a /24</button><button class="btn sec" data-p="198.51.100.0/25|seq 5 permit 198.51.100.0/24">MEUS: uma /25</button><button class="btn sec" data-p="203.0.113.0/24|seq 5 permit 198.51.100.0/24">MEUS: rota do INT</button><button class="btn sec" data-p="10.20.0.0/16|seq 5 permit 10.0.0.0/8 le 24">le 24</button><button class="btn sec" data-p="10.20.30.0/25|seq 5 permit 10.0.0.0/8 le 24">le 24: uma /25</button><button class="btn sec" data-p="192.0.2.0/24|seq 5 deny 10.0.0.0/8 le 32|seq 10 deny 172.16.0.0/12 le 32|seq 15 deny 192.168.0.0/16 le 32|seq 20 deny 192.0.2.0/24 le 32|seq 100 permit 0.0.0.0/0 le 24">Bogons</button><button class="btn sec" data-p="0.0.0.0/0|seq 5 permit 0.0.0.0/0">Só a rota padrão</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Sem seq, o testador numera de 5 em 5, como o IOS. Sem ge nem le, o tamanho tem de ser exatamente o da linha.</p></div>
+<div class="card"><h2>Testador de AS_PATH</h2>
+<div class="form"><label for="rE">Expressão</label><input id="rE" spellcheck="false">
+<label for="rP">Caminhos</label><textarea id="rP" rows="5" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-r="^$" data-nota="Medido no Lab 8.2: com ^$ na saída, cada provedor passou a receber da BORDA um prefixo só.">^$</button><button class="btn sec" data-r="^64501_">^64501_</button><button class="btn sec" data-r="_64503$">_64503$</button><button class="btn sec" data-r="_64500_" data-nota="Um caminho com o nosso próprio AS no meio é um laço: o BGP já o descarta na chegada.">_64500_</button><button class="btn sec" data-r="64501" data-nota="Sem os _, 64501 também casa com 164501: o _ marca a borda do número.">64501 (sem _)</button><button class="btn sec" data-r=".*">.*</button></div>
+<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Um caminho por linha; "(vazio)" é a rota originada no próprio AS. O _ é traduzido como espaço, vírgula, chave, parêntese, início ou fim.</p></div>
+<div class="card"><h2>Por onde a Internet entra?</h2>
+<p class="muted" style="margin:0">Topologia do Lab 8.1: a BORDA (AS 64500) anuncia 198.51.100.0/24 ao P1 e ao P2, e o INT (AS 64503) escolhe.</p>
+<div class="form"><label for="eN">Prepend no anúncio ao P2</label><input id="eN" inputmode="numeric">
+<label for="eP">Política do INT</label><select id="eP"><option value="tam">decide pelo AS_PATH</option><option value="lp2">LOCAL_PREF maior para o P2</option></select>
+<label for="eS">/25 só pelo P1</label><input id="eS" type="checkbox" style="width:auto">
+<label for="eF">Falha</label><select id="eF"><option value="">nenhuma</option><option value="p1">P1 fora</option><option value="p2">P2 fora</option><option value="ambos">os dois fora</option></select></div>
+<div class="ops"><button class="btn sec" data-e="0,tam,0,">Sem prepend</button><button class="btn sec" data-e="2,tam,0,">Prepend 2 (Lab 8.2)</button><button class="btn sec" data-e="2,lp2,0,">Prepend × LOCAL_PREF</button><button class="btn sec" data-e="0,tam,1,">/25 pelo P1</button><button class="btn sec" data-e="0,tam,1,p1">/25 e P1 fora</button></div>
+<div class="reco" id="eOut" aria-live="polite"></div></div>
+<div class="card"><h2>Validação de origem (ROV)</h2>
+<div class="form"><label for="vR">ROAs</label><textarea id="vR" rows="3" spellcheck="false"></textarea>
+<label for="vA">Prefixo anunciado</label><input id="vA" spellcheck="false">
+<label for="vO">AS de origem</label><input id="vO" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-v="198.51.100.0/24|64500|198.51.100.0/24 24 64500">Origem certa</button><button class="btn sec" data-v="198.51.100.0/24|64666|198.51.100.0/24 24 64500">Sequestro</button><button class="btn sec" data-v="198.51.100.0/25|64500|198.51.100.0/24 24 64500" data-nota="Até o dono fica inválido ao anunciar uma /25, se a ROA limita a /24. Para anunciar /25, aumente o máximo ou crie ROAs para elas.">/25 além do máximo</button><button class="btn sec" data-v="198.51.100.0/25|64500|198.51.100.0/24 25 64500" data-nota="Com o máximo em /25 e só a /24 anunciada, um atacante com a origem forjada como 64500 ainda emplacaria uma /25 válida. Por isso a RFC 9319 recomenda não usar máximo maior que o anunciado.">Sequestro de /25</button><button class="btn sec" data-v="203.0.113.0/24|64503|198.51.100.0/24 24 64500">Sem ROA</button><button class="btn sec" data-v="198.51.100.0/24|64500|198.51.100.0/24 24 64500" data-nota="Vazamento: a mesma rota, repassada por um AS que não deveria. A origem continua 64500, e a ROV diz válida. O que protege é o filtro de saída.">Vazamento</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Algoritmo da RFC 6811. Uma ROA por linha: prefixo, tamanho máximo e AS. Exemplos ilustrativos, com blocos de documentação.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Ferramentas de filtro</h2><table><tr><td class="mono">ip prefix-list</td><td>prefixo e tamanho; ge e le</td></tr><tr><td class="mono">ip as-path access-list</td><td>expressão sobre o AS_PATH</td></tr><tr><td class="mono">route-map</td><td>match e set; cláusula final vazia</td></tr><tr><td colspan="2">As três terminam em deny implícito.</td></tr></table></div>
+<div class="card"><h2>Expressões</h2><table><tr><td class="mono">^</td><td>início</td></tr><tr><td class="mono">$</td><td>fim</td></tr><tr><td class="mono">_</td><td>separador ou borda</td></tr><tr><td class="mono">.</td><td>qualquer caractere</td></tr><tr><td class="mono">*</td><td>repetição</td></tr></table></div>
+<div class="card"><h2>Saída e entrada</h2><table><tr><td>Saída</td><td>LOCAL_PREF: total</td></tr><tr><td>Entrada</td><td>prepend: parcial</td></tr><tr><td>Entrada</td><td>mais específicas: forte, aumenta a tabela</td></tr><tr><td>Mesmo vizinho</td><td>MED</td></tr></table></div>
+<div class="card"><h2>Defesas</h2><table><tr><td>Bogons</td><td>privados, documentação, não alocados</td></tr><tr><td class="mono">maximum-prefix</td><td>limite por vizinho</td></tr><tr><td>ROV</td><td>barra origem errada, não vazamento</td></tr><tr><td>MANRS</td><td>práticas mínimas</td></tr></table></div>`,
+sim:{titulo:"Simulação: a política da BORDA",intro:"Escolha a melhor resposta.",fim:"Só o nosso e o dos clientes; o resto, filtrado.",casos:[
+{p:"📤 O P2 recebe da BORDA a rota do INT via P1.",o:["Filtro de saída: ^$ e MEUS","Aumentar o weight"],c:0,e:"Exemplo 8.3.1."},
+{p:"🧹 Depois de um route-map de LOCAL_PREF, sumiram as rotas do P1.",o:["Falta a cláusula final permit","Falta o send-community"],c:0,e:"Reproduzido no Lab 8.2."},
+{p:"🔧 Aplicou o route-map no vizinho e nada mudou.",o:["clear ip bgp * soft","Reiniciar o roteador"],c:0,e:"Reaplica sem derrubar."},
+{p:"📥 Quer que a Internet entre pelo P1.",o:["Prepend nos anúncios ao P2","LOCAL_PREF nas rotas do P1"],c:0,e:"LOCAL_PREF é saída."},
+{p:"🏷️ As rotas marcadas pelo P1 chegam sem community.",o:["Falta send-community no P1","Falta ip bgp-community new-format na BORDA"],c:0,e:"Conferido no EVE-NG."},
+{p:"🕵️ Outro AS anuncia o nosso /24 como origem.",o:["ROA + ROV barram","Prepend resolve"],c:0,e:"Sequestro."},
+{p:"🌊 Um cliente manda 50 mil rotas por engano.",o:["maximum-prefix","network"],c:0,e:"Limite de prefixos."},
+{p:"🔀 Um provedor repassa rotas de outro provedor; a origem está certa.",o:["Filtro de saída de quem vazou","ROV"],c:0,e:"A ROV não detecta vazamento."}]},
+quiz:[
+{p:"A regra de ouro manda anunciar a provedores:",o:["Só o nosso e o dos clientes","Tudo","Só o padrão"],c:0,e:"Rotas de outro provedor ou par só podem ir para clientes."},
+{p:"^$ casa com:",o:["Rotas originadas no próprio AS","Tudo","Nada"],c:0,e:"Início e fim sem nada no meio: o AS_PATH está vazio."},
+{p:"_64503$ casa com rotas:",o:["Originadas pelo AS 64503","Vindas direto do 64503","Sem AS"],c:0,e:"O último AS da lista é o que originou o prefixo."},
+{p:"Fim de uma prefix-list:",o:["deny implícito","permit implícito","nada"],c:0,e:"O que não casou com nenhuma linha é recusado, como nas ACLs e nos route-maps."},
+{p:"permit 10.0.0.0/8 le 24 casa com 10.1.0.0/16?",o:["Sim","Não"],c:0,e:"Começa por 10, e 16 está entre 8 e 24."},
+{p:"Controle total sobre a saída:",o:["LOCAL_PREF","Prepend","MED"],c:0,e:"Prepend e MED tentam influenciar decisões de outros ASs."},
+{p:"Sem send-community:",o:["A community não é enviada","A sessão cai","Nada muda"],c:0,e:"A sessão e as rotas continuam; só a etiqueta se perde."},
+{p:"A ROV detecta:",o:["Origem errada","Vazamento","Laço"],c:0,e:"No vazamento, a origem está certa; o laço, o próprio AS_PATH evita."},
+{p:"Reaplicar filtros sem derrubar sessões:",o:["clear ip bgp * soft","clear ip bgp *","reload"],c:0,e:"Sem o soft, todas as sessões caem e recomeçam."},
+{p:"advertised-routes para o P2 no Lab 8.2 mostrou o prepend?",o:["Não; só no vizinho","Sim"],c:0,e:"Medido no IOL 15.5. Confira o prepend no vizinho."}],
+flash:[["Regra de ouro","Provedores e pares: só o nosso e o dos clientes."],["Vazamento","Rota de um provedor repassada a outro."],["Sequestro","Prefixo alheio anunciado."],["prefix-list","Prefixo e tamanho."],["ge / le","Faixa de tamanhos."],["^$","Originadas aqui."],["_","Borda do número de AS."],["route-map","se… então."],["Cláusula final vazia","Evita o deny implícito."],["clear ip bgp * soft","Reaplica sem derrubar."],["Prepend","Alonga o AS_PATH."],["Community","Etiqueta AS:valor."],["NO_EXPORT","Não sai do AS que recebe."],["ROA","Quem pode originar, até que tamanho."],["maximum-prefix","Limite de prefixos por vizinho."]],
+pratica:{aba:"Lab 8.2",html:`<div class="card"><h2>Lab 8.2 — Política sem trânsito, saída e entrada</h2>
+<p class="aviso"><b>Situação:</b> aprovado com ajuste no EVE-NG (IOL 15.5, 09/12/2026). Ficha: <span class="mono">etapa3/fichas/lab-8.2.md</span>. No Packet Tracer, <span class="mono">show ip bgp &lt;prefixo&gt;</span> e <span class="mono">advertised-routes</span> não existem.</p>
+<ol><li><b>Vazamento:</b> no provedor que não é o caminho escolhido pela BORDA, <span class="mono">show ip bgp 203.0.113.0</span>.</li><li><b>Correção:</b> MEUS e <span class="mono">^$</span> na saída para os dois; <span class="mono">clear ip bgp * soft</span>.</li><li><b>Saída por P1:</b> DE-P1 (LOCAL_PREF 200) na entrada do P1.</li><li><b>Entrada por P1:</b> PARA-P2 (prepend) na saída para o P2; compare no INT.</li><li><b>Limite:</b> <span class="mono">neighbor 192.0.2.1 maximum-prefix 10</span>.</li></ol>
+<div class="tw"><table><tr><th>Passo</th><th>Medido (EVE-NG)</th></tr>
+<tr><td>1</td><td>no P2: <span class="mono">64500 64501 64503</span>, válida, não a melhor. Depois de derrubar e religar o P1 (Lab 8.1), o vazamento aparece no P1</td></tr>
+<tr><td>2</td><td><span class="mono">advertised-routes</span> para os dois: "Total number of prefixes 1"</td></tr>
+<tr><td>3</td><td class="mono">*&gt; 203.0.113.0 192.0.2.1 200 0 64501 64503 i</td></tr>
+<tr><td>4</td><td>no INT: via P1 <span class="mono">64501 64500</span> (best) e via P2 <span class="mono">64502 64500 64500 64500</span>. O <span class="mono">advertised-routes</span> da BORDA não mostra o prepend</td></tr>
+<tr><td>5</td><td>"Maximum prefixes allowed 10", aviso em 75%</td></tr>
+<tr><td>Erro</td><td>route-map com <span class="mono">match</span> que não casa e sem cláusula final: a rota via P1 sumiu</td></tr>
+<tr><td>Erro</td><td>pôr ou tirar o route-map: nada mudou até o <span class="mono">clear</span>; mudar o conteúdo: aplicado sozinho em até 20 s</td></tr></table></div>
+<details><summary>Por que, depois do passo 2, o P2 ainda alcança 203.0.113.0/24?</summary><p>Pelo INT, diretamente. O filtro só tirou o caminho que passava pela BORDA.</p></details>
+<details><summary>Por que o DE-P1 não precisa de cláusula final?</summary><p>A cláusula 10 não tem <span class="mono">match</span>: casa com tudo.</p></details>
+<h3>Critério de aprovação</h3><p>A resposta ao chamado: cada problema explicado, a configuração aplicada e a verificação de fora, no INT e nos provedores.</p></div>`}
+});
+</script>
+</body>
+</html>

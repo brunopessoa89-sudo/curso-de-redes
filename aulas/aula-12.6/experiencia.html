@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=s=>{const t=String(s).trim().replace(",",".");return /^\d+(\.\d+)?$/.test(t)?+t:NaN};
+const fmt=v=>v.toLocaleString("pt-BR",{maximumFractionDigits:2});
+
+/* ---------- 1. defesas do switch (comportamento da ficha do Lab 12.3) ---------- */
+const DF=[["sn","DHCP snooping na VLAN 10","ip dhcp snooping · ip dhcp snooping vlan 10"],["tr","Uplink confiável para o DHCP","ip dhcp snooping trust"],["o8","Switch sem a opção 82","no ip dhcp snooping information option"],["rn","Os PCs renovaram o endereço depois do snooping","ipconfig /renew"],["da","DAI na VLAN 10","ip arp inspection vlan 10"],["ta","Uplink confiável para o ARP","ip arp inspection trust"],["ac","ACL de ARP para o servidor de IP fixo","ip arp inspection filter SERVIDORES vlan 10"]];
+function rede(d){const dhcp=!d.sn||(d.tr&&d.o8),tab=d.sn&&dhcp&&d.rn,L=[];
+ L.push(["Um PC pede endereço ao servidor verdadeiro",1,dhcp,!d.sn?"Ninguém vigia o DHCP.":!d.tr?"A resposta do servidor chega por porta não confiável e é descartada.":!d.o8?"O pedido leva a opção 82, e o roteador da mesma VLAN o descarta.":"O servidor está na porta confiável."]);
+ L.push(["O roteador intruso oferece endereço",0,!d.sn,d.sn?"Oferta em porta não confiável é descartada.":"Ele pode responder antes do verdadeiro."]);
+ const pc=!d.da||(tab&&d.ta);L.push(["Um PC com DHCP fala com o gateway",1,pc,!d.da?"O ARP não é conferido.":!tab?"O PC não está na tabela do snooping, e o ARP dele é descartado.":!d.ta?"O gateway não está na tabela, e o ARP dele chega por porta não confiável.":"O par IP e MAC está na tabela."]);
+ L.push(["O atacante diz ser o gateway",0,!d.da,d.da?"O par IP e MAC não existe naquela porta.":"Todos acreditam no ARP falso."]);
+ const sv=!d.da||(d.ac&&d.ta);L.push(["O servidor de IP fixo fala com o gateway",1,sv,!d.da?"O ARP não é conferido.":!d.ac?"Com IP fixo, ele não está na tabela.":!d.ta?"O ARP do gateway chega por porta não confiável.":"A ACL de ARP autoriza o par dele."]);return L}
+
+/* ---------- 2. port security ---------- */
+function seg(q,max,modo){const T=[],R=[];let v=0,off=false;for(const m of q){if(off){R.push([m,0,"porta desligada"]);continue}if(T.includes(m)){R.push([m,1,"já conhecido"]);continue}if(T.length<max){T.push(m);R.push([m,1,"aprendido"]);continue}if(modo!=="protect")v++;if(modo==="shutdown")off=true;R.push([m,0,modo==="shutdown"?"violação: a porta cai":modo==="restrict"?"violação: descarta e avisa":"violação: descarta calado"])}return{T,R,v,off}}
+
+/* ---------- 3. storm control ---------- */
+function storm(S,sobe,desce,act){let b=false,off=false;return S.map(x=>{if(off)return[x,"desligada"];if(b){if(x<desce){b=false;return[x,"livre"]}return[x,"bloqueada"]}if(x>=sobe){if(act==="shutdown"){off=true;return[x,"desligou"]}b=true;return[x,"bloqueou"]}return[x,"livre"]})}
+
+/* ---------- 4. dupla etiqueta ---------- */
+function salto(a,n,v,tag,perm){const P=[`O atacante, na VLAN ${a}, envia o quadro com duas etiquetas: ${a} por fora e ${v} por dentro.`];
+ if(tag||a!==n){P.push(`O SW1 envia ao trunk com a etiqueta ${a} ainda por fora${tag&&a===n?", porque a nativa também é marcada":`, porque a nativa é a ${n}`}.`,`O SW2 lê ${a} e entrega na VLAN ${a}.`);return[false,P]}
+ P.push(`A VLAN ${a} é a nativa: o SW1 tira a etiqueta de fora e envia. Sobra a ${v}.`);if(!perm){P.push(`O SW2 lê ${v}, que não é permitida neste trunk, e descarta.`);return[false,P]}
+ P.push(`O SW2 lê ${v} e entrega na VLAN ${v}.`);return[true,P]}
+
+/* ---------- 5. 802.1X ---------- */
+function x1(ap,cr,mab,srv){if(!srv)return[0,"O servidor não respondeu, e o switch não decide sozinho."];if(ap==="pc")return cr?[1,"O servidor RADIUS aceitou a credencial."]:[0,"O servidor RADIUS recusou a credencial."];if(!mab)return[0,"O aparelho não responde ao 802.1X, e não há MAB."];return cr?[1,"O 802.1X esgotou o tempo, e o MAB aceitou o MAC cadastrado."]:[0,"O MAB consultou o MAC, que não está cadastrado."]}
+const HM={single:["single-host",()=>"<span class='ruim'>barrado</span>: só cabe um aparelho nesta porta."],multi:["multi-host",a=>a?"<span class='med'>entra de carona</span>: basta o primeiro se autenticar.":"<span class='ruim'>barrado</span>: o primeiro não abriu a porta."],auth:["multi-auth",()=>"<span class='ok'>precisa se autenticar também</span>: cada aparelho, uma autenticação."],dom:["multi-domain",()=>"<span class='ruim'>barrado</span>: cabem um computador e um telefone, e não dois computadores."]};
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");
+ const R1=()=>{const d={};DF.forEach(x=>d[x[0]]=$("d"+x[0]).checked);const L=rede(d),c=L.filter(x=>!!x[1]===!!x[2]).length;$("dfOut").innerHTML=`<ul class="lis" style="list-style:none;padding:0">${L.map(x=>`<li><b>${x[0]}:</b> <span class="${!!x[1]===!!x[2]?"ok":"ruim"}">${x[2]?"passa":"barrado"}</span>. ${x[3]}</li>`).join("")}</ul><p style="margin:8px 0 0"><span class="${c===5?"ok":"med"}">${c} de 5 como deveria.</span>${c===5?" Honestos passam, e falsos não.":""}</p>${d.da&&!d.sn?`<p style="margin:6px 0 0"><span class="med">A DAI está sem tabela:</span> ligue o snooping antes.</p>`:""}`};
+ DF.forEach(x=>$("d"+x[0]).onchange=R1);const PD=["","sn","sn tr","sn tr o8 da ta","sn tr o8 rn da ta ac"];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const l=PD[+b.dataset.d].split(" ");DF.forEach(x=>$("d"+x[0]).checked=l.includes(x[0]));R1()});document.querySelector("[data-d]").click();
+ const R2=()=>{const q=$("pQ").value.toUpperCase().replace(/[\s,]+/g,""),m=num($("pM").value),o=$("pOut"),E=[];if(!/^[A-Z]{1,30}$/.test(q))E.push("Escreva de 1 a 30 letras, uma por quadro.");if(!Number.isInteger(m)||m<1||m>100)E.push("Máximo: um inteiro de 1 a 100.");if(E.length){o.innerHTML=er(E);return}const r=seg([...q],m,$("pV").value),st=$("pS").checked;o.innerHTML=`<div class="tw"><table>${r.R.map(x=>`<tr><td>MAC ${x[0]}</td><td><span class="${x[1]?"ok":"ruim"}">${x[1]?"passa":"descartado"}</span></td><td>${x[2]}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">Estado: <span class="${r.off?"ruim":"ok"}">${r.off?"Secure-shutdown":"Secure-up"}</span>. MACs aceitos: ${r.T.join(", ")}. Violações contadas: <b>${r.v}</b>.</p><p style="margin:6px 0 0">${st?`Com sticky e a configuração salva, depois de reiniciar a porta ainda conhece ${r.T.join(", ")}.`:"Sem sticky, depois de reiniciar vale quem aparecer primeiro."}</p>`};
+ ["pQ","pM"].forEach(i=>$(i).oninput=R2);["pV","pS"].forEach(i=>$(i).onchange=R2);const PP=[["A A B A","1","shutdown",1],["A A B A B","1","restrict",1],["A A B A B","1","protect",1],["T P T P","1","shutdown",0],["T P T P","2","shutdown",0]];document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const p=PP[+b.dataset.p];$("pQ").value=p[0];$("pM").value=p[1];$("pV").value=p[2];$("pS").checked=!!p[3];R2()});document.querySelector("[data-p]").click();
+ const R3=()=>{const o=$("sOut"),v=+$("sV").value,s=num($("sS").value),dd=$("sD").value.trim(),d=dd===""?s:num(dd),q=$("sQ").value.trim().split(/[\s;]+/).map(num),E=[];if(!(s>=0&&s<=100))E.push("Limite de subida: de 0 a 100.");if(!(d>=0&&d<=s))E.push("Limite de descida: vazio, ou até o valor de subida.");if(!q.length||q.length>20||q.some(x=>!(x>=0&&x<=100)))E.push("Medições: até 20 números de 0 a 100, separados por espaço.");if(E.length){o.innerHTML=er(E);return}const L=storm(q,s,d,$("sA").value),bps=v*1e6*s/100;o.innerHTML=`<div class="tw"><table>${L.map((x,i)=>`<tr><td>${i+1} s</td><td>${fmt(x[0])}%</td><td><span class="${x[1]==="livre"?"ok":"ruim"}">${x[1]}</span></td></tr>`).join("")}</table></div><p style="margin:6px 0 0">${fmt(s)}% de ${v>=1000?v/1000+" Gb/s":v+" Mb/s"} são <b>${fmt(bps/1e6)} Mb/s</b>, ou até ${Math.floor(bps/672).toLocaleString("pt-BR")} quadros mínimos por segundo.</p>`};
+ ["sS","sD","sQ"].forEach(i=>$(i).oninput=R3);["sV","sA"].forEach(i=>$(i).onchange=R3);const PS=[["1000","1","","0,1 0,2 5 8 0,9 0,1","filtro"],["1000","5","1","0,5 6 4 2 0,8 0,5","filtro"],["100","1","","0,1 5 0,1 0,1","shutdown"]];document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const p=PS[+b.dataset.s];["sV","sS","sD","sQ","sA"].forEach((i,k)=>$(i).value=p[k]);R3()});document.querySelector("[data-s]").click();
+ const R4=()=>{const [a,n,v]=["hA","hN","hV"].map(i=>num($(i).value)),o=$("hOut"),E=[];if([a,n,v].some(x=>!Number.isInteger(x)||x<1||x>4094))E.push("VLANs: inteiros de 1 a 4094.");else if(a===v)E.push("Atacante e vítima já estão na mesma VLAN: não há salto.");if(E.length){o.innerHTML=er(E);return}const r=salto(a,n,v,$("hT").checked,$("hP").checked);o.innerHTML=`<ol class="passos" style="margin-top:0">${r[1].map(x=>`<li>${x}</li>`).join("")}</ol><p style="margin:6px 0 0">${r[0]?`<span class="ruim">O quadro saltou de VLAN.</span> A resposta da vítima não volta por esse caminho.`:`<span class="ok">O salto falhou.</span>`}</p>`};
+ ["hA","hN","hV"].forEach(i=>$(i).oninput=R4);["hT","hP"].forEach(i=>$(i).onchange=R4);const PH=[[1,1,20,0,1],[10,998,20,0,1],[1,1,20,1,1],[1,1,20,0,0]];document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const p=PH[+b.dataset.h];["hA","hN","hV"].forEach((i,k)=>$(i).value=p[k]);$("hT").checked=!!p[3];$("hP").checked=!!p[4];R4()});document.querySelector("[data-h]").click();
+ const R5=()=>{const r=x1($("xA").value,$("xC").checked,$("xM").checked,$("xS").checked),h=HM[$("xH").value];$("xOut").innerHTML=`<p style="margin:0">Primeiro aparelho: <span class="${r[0]?"ok":"ruim"}">${r[0]?"porta liberada":"porta fechada"}</span>. ${r[1]}</p><p style="margin:6px 0 0">Um segundo computador, num mini-switch ligado à mesma porta, com <code>${h[0]}</code>: ${h[1](r[0])}</p>${$("xA").value==="im"&&r[0]?`<p style="margin:6px 0 0"><span class="med">Cuidado:</span> quem copiar o MAC da impressora também entra. Deixe-a numa VLAN restrita.</p>`:""}`};["xA","xH","xC","xM","xS"].forEach(i=>$(i).onchange=R5);R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const ck=(id,t,c)=>`<label class="mar"><input type="checkbox" id="${id}"${c?" checked":""}> ${t}</label>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.6 — Segurança de camada 2 e 802.1X",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCNA 4.7 e 1.5 · CCST 6.3",
+deck:window.DECK,
+mapa:{centro:["Camada 2","protegida"],ramos:[["MAC",["port security","sticky","três reações"]],["DHCP",["snooping","porta confiável","tabela"]],["ARP",["DAI","ACL de ARP","15 por segundo"]],["Volume",["storm control","por segundo"]],["VLAN",["nativa sem uso","nonegotiate","porta livre desligada"]],["Identidade",["802.1X","RADIUS","MAB"]]]},
+anim:{html:`<div class="card"><h2>Ligue as defesas</h2>
+${DF.map(x=>ck("d"+x[0],`${x[1]}<br><span class="mono muted">${x[2]}</span>`)).join("")}
+${bt("d",["Nada ligado","Esqueceu o trust","Opção 82","DAI antes da hora","Tudo certo"])}<div class="reco" id="dfOut" aria-live="polite"></div></div>
+<div class="card"><h2>A porta que conta rostos</h2>
+<div class="form">${ci("pQ","Quadros, na ordem")}${ci("pM","Máximo de MACs")}<label for="pV">Violação</label>${op("pV",["shutdown","restrict","protect"].map(x=>[x,x]))}</div>${ck("pS","sticky")}
+${bt("p",["Intruso: shutdown","Intruso: restrict","Intruso: protect","Telefone + PC, máximo 1","Telefone + PC, máximo 2"])}<div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>A comporta</h2>
+<div class="form"><label for="sV">Porta</label>${op("sV",[["100","100 Mb/s"],["1000","1 Gb/s"],["10000","10 Gb/s"]])}${ci("sS","Limite de subida (%)")}${ci("sD","Limite de descida (%), opcional")}${ci("sQ","Broadcast por segundo (%)")}<label for="sA">Ação</label>${op("sA",[["filtro","bloquear o broadcast (padrão)"],["shutdown","shutdown: desligar a porta"]])}</div>
+${bt("s",["Um limite","Subida e descida","Com shutdown"])}<div class="reco" id="sOut" aria-live="polite"></div></div>
+<div class="card"><h2>O salto de VLAN</h2>
+<div class="form">${ci("hA","VLAN do atacante")}${ci("hN","VLAN nativa do trunk")}${ci("hV","VLAN da vítima")}</div>${ck("hT","Marcar também a nativa (vlan dot1q tag native)")}${ck("hP","O trunk permite a VLAN da vítima")}
+${bt("h",["Nativa 1 em uso","Nativa sem uso","Nativa marcada","VLAN fora do trunk"])}<div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>A porta com crachá</h2>
+<div class="form"><label for="xA">Aparelho</label>${op("xA",[["pc","computador com 802.1X"],["im","impressora sem 802.1X"]])}<label for="xH">Modo da porta</label>${op("xH",Object.entries(HM).map(([k,v])=>[k,v[0]]))}</div>${ck("xC","Credencial (ou MAC) cadastrada no servidor",1)}${ck("xM","MAB ligado na porta")}${ck("xS","Servidor RADIUS no ar",1)}<div class="reco" id="xOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Valores padrão (Catalyst 2960-X)</h2><table><tr><td>Port security</td><td>desligado; máximo 1; shutdown</td></tr><tr><td>DHCP snooping</td><td>portas não confiáveis; opção 82 ligada</td></tr><tr><td>DAI</td><td>15 ARPs por segundo na porta não confiável</td></tr><tr><td>Storm control</td><td>desligado; a ação é filtrar, sem aviso</td></tr></table></div>
+<div class="card"><h2>O que passa antes do 802.1X</h2><table><tr><td>EAPOL</td><td>a conversa da autenticação</td></tr><tr><td>CDP e STP</td><td>protocolos do próprio enlace</td></tr><tr><td>O resto</td><td>espera a porta abrir</td></tr></table></div>
+<div class="card"><h2>Onde olhar</h2><table><tr><td>show port-security interface</td><td>estado e violações</td></tr><tr><td>show ip dhcp snooping binding</td><td>quem ganhou qual IP</td></tr><tr><td>show ip arp inspection statistics</td><td>ARPs descartados</td></tr><tr><td>show authentication sessions</td><td>quem se autenticou</td></tr><tr><td>show interfaces status err-disabled</td><td>portas caídas e motivo</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados da camada 2",intro:"Escolha o próximo passo.",fim:"Descubra o motivo antes de religar a porta.",casos:[
+{p:"📡 Alguns PCs recebem 10.99.99.x, uma rede que não existe na empresa.",o:["Procurar um servidor DHCP intruso","Aumentar o pool"],c:0,e:"Outro equipamento está respondendo primeiro."},
+{p:"🔌 Você ligou o snooping, marcou o uplink, e ninguém ganha endereço.",o:["Verificar a opção 82","Desligar o STP"],c:0,e:"Foi o que aconteceu no laboratório."},
+{p:"☎️ A porta de telefone com PC atrás cai todo dia.",o:["Aumentar o máximo de MACs","Trocar o cabo"],c:0,e:"São dois aparelhos na mesma porta."},
+{p:"🖨️ A impressora de IP fixo sumiu depois da DAI.",o:["Criar uma ACL de ARP para ela","Desligar a DAI na empresa"],c:0,e:"Ela não está na tabela do snooping."},
+{p:"🔁 A porta volta sozinha e cai de novo a cada 5 minutos.",o:["Achar o intruso ainda ligado","Diminuir o intervalo"],c:0,e:"A recuperação não remove a causa."},
+{p:"🪪 Querem 802.1X em 500 portas na segunda-feira.",o:["Começar em modo de monitoramento","Ligar tudo com bloqueio"],c:0,e:"Primeiro, descubra quem não está pronto."},
+{p:"🏷️ O trunk usa a VLAN nativa 1, com PCs nela.",o:["Mudar a nativa para uma VLAN sem uso","Permitir todas as VLANs"],c:0,e:"Sem moradores, não há salto."},
+{p:"👋 Uma pessoa saiu da empresa, e o Wi-Fi é Empresarial.",o:["Desabilitar a conta no servidor","Trocar a senha de todos"],c:0,e:"Só a credencial dela muda."}]},
+quiz:[
+{p:"A violação padrão do port security é:",o:["shutdown","restrict","protect"],c:0,e:"A porta vai para err-disabled e precisa ser religada."},
+{p:"Qual modo descarta sem contar nem avisar?",o:["protect","restrict","shutdown"],c:0,e:"O restrict também descarta, mas avisa e conta."},
+{p:"Porta confiável no DHCP snooping é a que leva:",o:["Ao servidor DHCP","Aos usuários","A qualquer telefone"],c:0,e:"Ou ao relay. As portas de usuário ficam não confiáveis."},
+{p:"A DAI confere o ARP contra:",o:["A tabela do snooping","A tabela de rotas","O DNS"],c:0,e:"Por isso, o snooping vem antes e precisa já ter vínculos."},
+{p:"Para um host de IP fixo, a DAI exige:",o:["ACL de ARP ou porta confiável","Opção 82","RA guard"],c:0,e:"Ele não pediu endereço por DHCP, então não está na tabela."},
+{p:"O double tagging exige que o atacante esteja:",o:["Na VLAN nativa do trunk","Na VLAN da vítima","Fora da rede"],c:0,e:"Só assim o primeiro switch tira a etiqueta de fora."},
+{p:"No 802.1X, o switch é o:",o:["Autenticador","Requerente","Servidor"],c:0,e:"O requerente é o computador; quem decide é o servidor."},
+{p:"O MAB identifica o aparelho pelo:",o:["MAC","Certificado","Nome"],c:0,e:"É mais fraco, porque o MAC pode ser copiado."},
+{p:"O RA guard protege contra:",o:["Roteador IPv6 falso","Servidor DNS lento","Laço de STP"],c:0,e:"Ele descarta anúncios de roteador vindos da porta de usuário."},
+{p:"Porta sem uso deve ficar:",o:["Desligada e em VLAN isolada","Em dynamic auto","Na VLAN nativa"],c:0,e:"Assim, ligar um cabo ali não dá acesso a nada."}],
+flash:[["Port security","Limita os MACs da porta."],["sticky","Anota os MACs aprendidos; salve depois."],["err-disabled","Porta desligada por uma proteção."],["DHCP snooping","Só a porta confiável oferece endereço."],["Opção 82","Carimbo com o switch e a porta do cliente."],["DAI","Confere o par IP e MAC do ARP."],["ACL de ARP","Autoriza quem tem IP fixo."],["Storm control","Bloqueia ao atingir o limite."],["RA guard","Barra anúncio de roteador na porta de usuário."],["Double tagging","Duas etiquetas para saltar de VLAN."],["EAPOL","O EAP levado no cabo."],["Requerente","Quem apresenta a credencial."],["Autenticador","Quem abre a porta."],["MAB","O MAC como identidade."],["multi-auth","Cada aparelho se autentica."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. No laboratório (Lab 12.3)</h2>
+<ol class="passos"><li>Com o servidor intruso ligado, renove o endereço do PC cinco vezes. Anote o IP <b>e</b> o gateway.</li><li>Marque o uplink e ligue o snooping. Renove e observe a falha.</li><li>Retire a opção 82 no switch. Renove e veja a tabela.</li><li>Na F0/1, use <code>shutdown</code>; na F0/2, <code>restrict</code>. Troque o MAC de cada PC e compare o estado e o contador.</li><li>Volte o MAC original e só depois religue a F0/1.</li><li>Autentique o notebook no Wi-Fi Empresarial, apague a conta e tente de novo.</li></ol>
+<p>No Packet Tracer 9.0.1, a DAI é aceita, mas não descarta nada, e não há recuperação automática nem RA guard. Essas partes ficam para o EVE-NG.</p></div>
+<div class="card"><h2>2. Responda</h2>
+<p>a) Por que a DAI depende do snooping? b) Com limite de subida de 5% e de descida de 1%, o broadcast vai a 6% e cai para 2%. A porta já liberou? c) Numa porta <code>multi-host</code>, o que preocupa?</p>
+<details><summary>Gabarito</summary><p>a) Porque confere o ARP contra a tabela que o snooping monta. b) Não. Só abaixo de 1%. c) Basta um aparelho se autenticar para os outros entrarem de carona.</p></details>
+<h3>Critério de aprovação</h3><p>Uma tabela com ataque, defesa e evidência, e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

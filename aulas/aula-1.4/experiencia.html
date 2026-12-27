@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.campo{display:grid;grid-template-columns:170px 1fr;gap:8px;align-items:center;margin:8px 0}.campo input[type=range]{width:100%}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:700px){.duas{grid-template-columns:1fr}}
+.graf{display:flex;align-items:flex-end;gap:2px;height:150px;border-bottom:2px solid var(--tx2);position:relative;margin-top:22px}
+.graf i{flex:1;background:var(--c3);min-height:1px;transition:height .2s}.graf i.sat{background:var(--er)}.graf i.res{background:var(--c4)}
+.lim{position:absolute;left:0;right:0;border-top:2px dashed var(--er);font-size:11px;color:var(--er)}
+.num{font:600 22px system-ui}.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.sf{position:relative;height:140px;margin:14px 0}.sf .r{position:absolute;top:40px;width:70px;height:50px;border:2px solid var(--tx2);border-radius:8px;text-align:center;font-size:12px;padding-top:4px;background:var(--card)}
+.sf .ln{position:absolute;top:64px;height:3px;background:var(--bd)}.sf .pk{position:absolute;top:56px;height:18px;border-radius:4px;background:var(--c4);transition:none}
+.sf .buf{position:absolute;bottom:4px;height:8px;border-radius:3px;background:var(--c2);width:0}
+svg:not([data-lab]) .no{cursor:pointer}svg:not([data-lab]) .no rect{stroke:var(--tx2)}svg:not([data-lab]) .no.on rect{stroke:var(--pri);stroke-width:3}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const C=(n,k)=>{let r=1;for(let i=1;i<=k;i++)r=r*(n-k+i)/i;return r};
+const psat=n=>{let s=0;for(let k=11;k<=n;k++)s+=C(n,k)*Math.pow(.1,k)*Math.pow(.9,n-k);return s};
+const fmtP=p=>p===0?"0 (impossível: nunca há mais de 10)":p.toExponential(1).replace(".",",").replace("e-"," × 10⁻").replace(/\d+$/,m=>[...m].map(c=>"⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join(""));
+const NOS={
+acesso:["Provedores de acesso","Ligam os clientes: residências e empresas. Compram trânsito de um provedor regional (ou global)."],
+regional:["Provedores regionais","Agregam os provedores de acesso e compram trânsito dos globais."],
+global:["Provedores globais","No topo da hierarquia: vendem trânsito para a Internet inteira."],
+ixp:["Ponto de troca de tráfego (IXP)","Onde redes trocam tráfego diretamente por peering. No Brasil, o IX.br, operado pelo NIC.br, mantém pontos de troca em várias cidades."],
+conteudo:["Provedor de conteúdo","Grandes provedores de conteúdo mantêm redes próprias e se ligam diretamente a muitos provedores e IXPs."],
+transito:["Trânsito","Um provedor vende acesso à Internet inteira a outro (setas cheias)."],
+peering:["Peering","Duas redes trocam só o tráfego dos próprios clientes, normalmente sem pagamento (linhas tracejadas)."]};
+function initAnim(){const $=id=>document.getElementById(id);
+ /* pacotes x circuitos */
+ const N=$("nu"),G1=$("gc"),G2=$("gp");let hist=[],tmr=null,sat=0,ticks=0;
+ const info=()=>{const n=+N.value;$("nuV").textContent=n;$("circ").innerHTML=`<span class="num">${Math.min(n,10)}</span> atendidos${n>10?` · <b style="color:var(--er)">${n-10} recusados</b>`:""}<br><span class="muted">Cada um reserva 1 Mb/s, mesmo calado.</span>`;
+  $("pac").innerHTML=`<span class="num">${n}</span> atendidos<br><span class="muted">Média de ${(n*.1).toFixed(1).replace(".",",")} ativos ao mesmo tempo. Chance de mais de 10 juntos: <b>${fmtP(psat(n))}</b></span>`};
+ const tick=()=>{const n=+N.value;let a=0;for(let i=0;i<n;i++)if(Math.random()<.1)a++;const ac=Math.min(n,10);let aC=0;for(let i=0;i<ac;i++)if(Math.random()<.1)aC++;
+  hist.push([aC,ac,a]);if(hist.length>60)hist.shift();ticks++;if(a>10)sat++;
+  G1.innerHTML=`<div class="lim" style="bottom:${10/14*100}%">10 Mb/s</div>`+hist.map(h=>`<i class="res" style="height:${h[1]/14*100}%;opacity:.35;position:relative"><i style="position:absolute;bottom:0;left:0;right:0;height:${h[1]?h[0]/h[1]*100:0}%;background:var(--c4);opacity:1"></i></i>`).join("");
+  G2.innerHTML=`<div class="lim" style="bottom:${10/14*100}%">10 Mb/s</div>`+hist.map(h=>`<i class="${h[2]>10?"sat":""}" style="height:${Math.min(h[2],14)/14*100}%"></i>`).join("");
+  $("cont").textContent=`${ticks} instantes simulados · ${sat} com mais de 10 ativos (fila)`};
+ N.oninput=()=>{info();hist=[];sat=0;ticks=0};info();
+ $("play").onclick=()=>{if(tmr){clearInterval(tmr);tmr=null;$("play").textContent="▶ Simular";return}tmr=setInterval(tick,180);$("play").textContent="⏸ Pausar"};
+ /* armazenar e repassar */
+ const L=$("lb"),R=$("rb"),NN=$("nb"),SF=$("sf");let anim=null;
+ const nOk=()=>Number.isInteger(+NN.value)&&+NN.value>=1&&+NN.value<=6;
+ const conta=()=>{cancelAnimationFrame(anim);$("sfTxt").textContent="";if(!nOk()){SF.innerHTML="";$("sfConta").textContent="Número de enlaces: digite um inteiro de 1 a 6.";return}const bits=+L.value*8,r=+R.value*1e6,n=+NN.value,t=bits/r*1000;$("sfConta").innerHTML=`Cada enlace: ${bits.toLocaleString("pt-BR")} bits ÷ ${(+R.value).toLocaleString("pt-BR")} Mb/s = <b>${t.toLocaleString("pt-BR",{maximumFractionDigits:3})} ms</b>. Total com ${n} enlaces: N·L/R = <b>${(n*t).toLocaleString("pt-BR",{maximumFractionDigits:3})} ms</b> (sem propagação nem fila).`;desenhaSF(-1)};
+ function desenhaSF(fase){const n=+NN.value,W=SF.clientWidth,step=(W-70)/n;let h="";for(let i=0;i<=n;i++){h+=`<div class="r" style="left:${i*step}px">${i===0?"origem":i===n?"destino":"R"+i}<div class="buf" id="b${i}" style="left:6px"></div></div>`;if(i<n)h+=`<div class="ln" style="left:${i*step+70}px;width:${step-70}px"></div>`}
+  h+=`<div class="pk" id="pk" style="left:0;width:0"></div>`;SF.innerHTML=h}
+ $("sfPlay").onclick=()=>{if(!nOk())return;cancelAnimationFrame(anim);desenhaSF(0);const n=+NN.value,W=SF.clientWidth,step=(W-70)/n,dur=1400;let t0=null;
+  const f=ts=>{if(!t0)t0=ts;const e=(ts-t0)/dur,k=Math.floor(e),fr=e-k;const pk=document.getElementById("pk");
+   if(k>=n){pk.style.width="0";document.getElementById("b"+n).style.width="56px";$("sfTxt").textContent=`O destino recebeu o pacote inteiro depois de ${n} tempos de transmissão.`;return}
+   const x0=k*step+70,len=step-70;pk.style.left=(x0)+"px";pk.style.width=(len*fr)+"px";
+   for(let i=0;i<=n;i++){const b=document.getElementById("b"+i);b.style.width=i===k+1?(56*fr)+"px":i<=k&&i>0?"0":i===0&&k===0?(56*(1-fr))+"px":"0"}
+   $("sfTxt").textContent=k===0?"A origem transmite o pacote no 1º enlace…":`R${k} já tem o pacote inteiro no buffer e só agora começa a transmitir no enlace ${k+1}.`;anim=requestAnimationFrame(f)};anim=requestAnimationFrame(f)};
+ [L,R,NN].forEach(i=>i.oninput=conta);conta();if(!SF.clientWidth){const ob=new ResizeObserver(()=>{if(SF.clientWidth){ob.disconnect();conta()}});ob.observe(SF)}
+ /* rede de redes */
+ const S=$("hier"),T=$("hierTxt");const nos=[["global","Global A",180,30],["global","Global B",520,30],["regional","Regional 1",90,140],["regional","Regional 2",320,140],["regional","Regional 3",600,140],["acesso","Acesso",40,230],["acesso","Acesso",180,230],["acesso","Acesso",330,230],["acesso","Acesso",500,230],["acesso","Acesso",640,230],["ixp","IXP",470,116],["conteudo","Conteúdo",740,90]];
+ const tr=[[0,2],[0,3],[1,3],[1,4],[2,5],[2,6],[3,7],[4,8],[4,9]],pe=[[0,1],[3,10],[4,10],[11,10],[11,1],[7,8]];
+ let h=`<defs><marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${mmCor("--tx2")}"/></marker></defs>`;
+ const c=i=>[nos[i][2]+50,nos[i][3]+18];
+ tr.forEach(p=>{const a=c(p[0]),b=c(p[1]);h+=`<line class="lk" data-k="transito" x1="${b[0]}" y1="${b[1]-18}" x2="${a[0]}" y2="${a[1]+20}" stroke="${mmCor("--tx2")}" stroke-width="2" marker-end="url(#seta)"/>`});
+ pe.forEach(p=>{const a=c(p[0]),b=c(p[1]);h+=`<line class="lk" data-k="peering" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${mmCor("--c2")}" stroke-width="2.5" stroke-dasharray="6 5"/>`});
+ nos.forEach((n,i)=>{const cr={global:"--c7",regional:"--c3",acesso:"--c1",ixp:"--c2",conteudo:"--c4"}[n[0]];h+=`<g class="no" data-k="${n[0]}"><rect x="${n[2]}" y="${n[3]}" width="100" height="36" rx="8" fill="${mmCor(cr)}"/><text x="${n[2]+50}" y="${n[3]+23}" text-anchor="middle" style="fill:#fff;font-weight:600">${n[1]}</text></g>`});
+ h+=`<g class="no" data-k="transito"><text x="20" y="300">━▶ trânsito (pago)</text></g><g class="no" data-k="peering"><text x="200" y="300" style="fill:${mmCor("--c2")}">╍╍ peering</text></g>`;
+ S.innerHTML=h;const sel=k=>{S.querySelectorAll(".no").forEach(g=>g.classList.toggle("on",g.dataset.k===k));T.innerHTML=`<b>${NOS[k][0]}.</b> ${NOS[k][1]}`};
+ S.querySelectorAll(".no,.lk").forEach(g=>g.addEventListener("click",()=>sel(g.dataset.k)));S.querySelectorAll(".lk").forEach(l=>l.style.cursor="pointer");sel("ixp")}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.4 — O núcleo da rede: comutação de pacotes e de circuitos",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Núcleo da rede","pacotes × circuitos"],ramos:[["Pacotes",["independentes","tabela de repasse","multiplexação estatística"]],["Armazenar e repassar",["recebe inteiro","depois transmite","N·L/R"]],["Circuitos",["reserva o caminho","FDM · TDM","banda garantida"]],["Silêncios",["circuito: desperdício","pacote: livre p/ outros","rajadas"]],["Exemplo 1.4.1",["10 por circuito","20 por pacotes","saturar ≈ 7×10⁻⁷"]],["Provedores",["acesso","regional","global"]],["Interligação",["trânsito (pago)","peering","IXP · IX.br"]],["Consequências",["fila","atraso variável","perda (Aula 1.5)"]]]},
+anim:{html:`<div class="card"><h2>Simulação ao vivo: pacotes × circuitos</h2><p class="muted">Enlace de 10 Mb/s; cada usuário usa 1 Mb/s quando ativo e fica ativo 10% do tempo (Exemplo 1.4.1). Escolha o número de usuários e clique em Simular.</p>
+<div class="campo"><label for="nu">Usuários: <b id="nuV"></b></label><input type="range" id="nu" min="5" max="35" value="20"></div>
+<div class="row"><button class="btn" id="play">▶ Simular</button><span class="muted" id="cont"></span></div>
+<div class="duas"><div><h3>Circuitos</h3><div id="circ"></div><div class="graf" id="gc"></div><p class="muted">Laranja-claro: banda reservada. Laranja: banda realmente usada. O resto é desperdício.</p></div>
+<div><h3>Pacotes</h3><div id="pac"></div><div class="graf" id="gp"></div><p class="muted">Azul: usuários ativos (Mb/s). Vermelho: acima de 10 ⇒ fila.</p></div></div></div>
+<div class="card"><h2>Animação: armazenar e repassar</h2><p class="muted">Cada roteador espera o pacote inteiro chegar (barra verde = buffer) antes de começar a transmitir.</p>
+<div class="campo"><label for="lb">Pacote: bytes</label><input type="number" id="lb" value="1500" min="64" max="9000"></div>
+<div class="campo"><label for="rb">Taxa dos enlaces: Mb/s</label><input type="number" id="rb" value="10" min="1" max="100000"></div>
+<div class="campo"><label for="nb">Número de enlaces (N)</label><input type="number" id="nb" value="3" min="1" max="6"></div>
+<p id="sfConta"></p><button class="btn" id="sfPlay">▶ Animar</button><div class="sf" id="sf"></div><p id="sfTxt" class="muted"></p></div>
+<div class="card"><h2>Interativo: a rede de redes</h2><p class="muted">Clique nos provedores, no IXP e nas ligações. Desenho esquemático.</p><svg id="hier" viewBox="0 0 860 310" width="100%"></svg><p id="hierTxt"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>Pacotes × circuitos</h2><table><tr><th></th><th>Comutação de pacotes</th><th>Comutação de circuitos</th></tr>
+<tr><td>Reserva</td><td>Nenhuma: compartilha sob demanda</td><td>Reserva o caminho antes (FDM ou TDM)</td></tr>
+<tr><td>Nos silêncios</td><td>A banda fica livre para outros</td><td>A banda reservada é desperdiçada</td></tr>
+<tr><td>Garantia</td><td>Nenhuma: pode haver fila e perda</td><td>Banda garantida durante a conversa</td></tr>
+<tr><td>Bom para</td><td>Tráfego em rajadas (a maior parte)</td><td>Tráfego constante com atraso rígido</td></tr>
+<tr><td>Exemplos</td><td>A Internet</td><td>Voz tradicional, E1/T1, linhas privadas</td></tr></table></div>
+<div class="card"><h2>Trânsito × peering</h2><div class="ig"><div class="card" style="border-left-color:var(--c7)"><h3>Trânsito</h3><p>Um provedor <b>vende</b> acesso à Internet inteira.</p><p class="muted">Acesso → regional → global.</p></div><div class="card" style="border-left-color:var(--c2)"><h3>Peering</h3><p>Duas redes trocam só o tráfego dos próprios clientes, normalmente <b>sem pagamento</b>.</p><p class="muted">Muitas vezes num IXP. Fazer peering num IXP reduz custo e latência para os destinos que estão lá.</p></div></div></div>
+<div class="card"><h2>Chance de saturar com pacotes (Exemplo 1.4.1)</h2><p class="muted">Probabilidade de mais de 10 usuários ativos juntos, pela distribuição binomial (p = 0,1), calculada nesta página.</p>
+<table><tr><th>Usuários</th><th>Ativos em média</th><th>Chance de saturar</th></tr>${[10,15,20,25,30,35].map(n=>`<tr><td>${n}</td><td>${(n*.1).toFixed(1).replace(".",",")}</td><td>${fmtP(psat(n))}</td></tr>`).join("")}</table>
+<p class="muted">Com 20 usuários dá cerca de 7 × 10⁻⁷, como na aula. Com mais usuários, a chance cresce: a multiplexação estatística funciona enquanto os picos simultâneos forem raros.</p></div>`,
+sim:{titulo:"Simulação: decisões de engenharia",intro:"Escolha a melhor decisão para cada situação.",fim:"Pacotes para rajadas; reserva quando o tráfego é constante e exige garantia.",casos:[
+{p:"🎫 Uma empresa precisa ligar dois prédios para <b>voz</b> com tráfego constante e exigência rígida de atraso. E para os dados do dia a dia?",o:["Circuito dedicado para a voz e acesso compartilhado para os dados","Circuito dedicado para tudo","Só acesso compartilhado, sem nenhum cuidado"],c:0,e:"Combinação ainda encontrada em empresas (Aplicação profissional). Na Internet, garantias parecidas vêm de QoS (Módulo 6)."},
+{p:"🎫 O provedor nota que boa parte do tráfego dos clientes vai para redes presentes num IXP. Hoje ele paga trânsito para tudo.",o:["Fazer peering no IXP para esses destinos","Comprar mais trânsito","Reservar circuitos para cada cliente"],c:0,e:"Peering num IXP reduz custo e latência para os destinos que estão lá."},
+{p:"🎫 “Somos 20 usuários num enlace de 10 Mb/s; cada um usa 1 Mb/s, mas só 10% do tempo. Com circuitos, só cabem 10.”",o:["Comutação de pacotes atende os 20 e quase nunca satura","Impossível atender mais de 10"],c:0,e:"Exemplo 1.4.1: a chance de mais de 10 ativos juntos é cerca de 7 × 10⁻⁷."},
+{p:"🎫 Um pacote de 1500 B passa por 3 enlaces de 10 Mb/s. Quanto tempo leva, sem propagação nem fila?",o:["1,2 ms","3,6 ms","12 ms"],c:1,e:"N·L/R = 3 × (12.000 ÷ 10.000.000) = 3 × 1,2 ms = 3,6 ms."},
+{p:"🎫 O usuário pergunta por que a rede às vezes tem atraso variável e perde pacotes.",o:["Porque a Internet usa comutação de pacotes: nos picos, forma-se fila","Porque os circuitos estão reservados"],c:0,e:"Sem reserva, nos momentos de pico forma-se fila: atraso variável e, se o buffer enche, perda (Aula 1.5)."},
+{p:"🎫 Um colega diz que peering e trânsito são a mesma coisa.",o:["Está certo","Está errado: trânsito é vender a Internet inteira; peering troca só o tráfego dos clientes"],c:1,e:"Erro comum citado na aula."}]},
+quiz:[
+{p:"O que é “armazenar e repassar”?",o:["O roteador repassa cada bit assim que chega","O roteador recebe o pacote inteiro antes de transmiti-lo","O roteador guarda os pacotes para sempre"],c:1,e:"Recebe inteiro, consulta a tabela de repasse e transmite pela saída escolhida."},
+{p:"Na comutação de circuitos, o que acontece nos silêncios?",o:["A banda reservada é desperdiçada","Outros usuários usam a banda","O circuito cai"],c:0,e:"A banda fica garantida mesmo nos silêncios, quando é desperdiçada."},
+{p:"FDM e TDM são formas de:",o:["Dividir pacotes","Reservar recursos num circuito","Fazer peering"],c:1,e:"A reserva do circuito é por divisão de frequência (FDM) ou de tempo (TDM)."},
+{p:"Multiplexação estatística significa:",o:["Compartilhar o enlace sob demanda","Reservar banda fixa","Medir o atraso"],c:0,e:"Quem tem dados transmite; quem está em silêncio não consome nada."},
+{p:"Pacote de L bits, N enlaces de taxa R. Tempo sem propagação e filas:",o:["L/R","N·L/R","N/(L·R)"],c:1,e:"Cada roteador espera o pacote inteiro: N vezes L/R."},
+{p:"No Exemplo 1.4.1, quantos usuários cabem com circuitos?",o:["5","10","20"],c:1,e:"10 Mb/s ÷ 1 Mb/s = 10 usuários, ativos ou não."},
+{p:"De quem os provedores regionais compram trânsito?",o:["Dos provedores de acesso","Dos provedores globais","Dos clientes"],c:1,e:"Acesso → regional → global, comprando trânsito."},
+{p:"O que é um IXP?",o:["Um provedor global","Um ponto onde redes trocam tráfego por peering","Um tipo de circuito"],c:1,e:"Ponto de troca de tráfego. No Brasil, o IX.br, do NIC.br."},
+{p:"Para que tipo de tráfego a comutação de pacotes é melhor?",o:["Rajadas","Constante com atraso rígido"],c:0,e:"Para tráfego constante com exigência rígida, a reserva tem vantagem."},
+{p:"O peering normalmente envolve:",o:["Pagamento pelo acesso à Internet inteira","Troca do tráfego dos próprios clientes, normalmente sem pagamento"],c:1,e:"Trânsito é que vende o acesso à Internet inteira."}],
+flash:[["Comutação de pacotes","Mensagem dividida em pacotes independentes; enlaces compartilhados sob demanda."],["Armazenar e repassar","O roteador recebe o pacote inteiro, consulta a tabela de repasse e só então transmite."],["Multiplexação estatística","Quem tem dados transmite; quem está calado não consome nada."],["Comutação de circuitos","Reserva recursos em todo o caminho (FDM ou TDM) antes de transmitir."],["Desvantagem do circuito","A banda reservada é desperdiçada nos silêncios."],["Tempo de N enlaces","N·L/R, sem contar propagação e filas."],["Exemplo 1.4.2","1500 B, 3 enlaces de 10 Mb/s: 3 × 1,2 ms = 3,6 ms."],["Exemplo 1.4.1","Circuitos: 10 usuários. Pacotes: 20 usuários, saturação ≈ 7 × 10⁻⁷."],["Trânsito","Um provedor vende acesso à Internet inteira."],["Peering","Duas redes trocam só o tráfego dos próprios clientes, normalmente sem pagamento."],["IXP","Ponto de troca de tráfego. No Brasil: IX.br, operado pelo NIC.br."],["Quando usar circuitos","Tráfego constante com exigência de garantia: voz tradicional, E1/T1, linhas privadas."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade: contas da aula e um olhar na rede real</h2>
+<p>A aula é conceitual: não tem configuração de equipamento. A prática é fazer as contas e ver os provedores de verdade.</p>
+<h3>Parte 1 — Contas (confira com a aba Animação)</h3><ol>
+<li>Pacote de 1500 bytes, 3 enlaces de 10 Mb/s. Qual é o tempo total? (Resposta: 3,6 ms.)</li>
+<li>Mesmo pacote, 3 enlaces de 100 Mb/s. Use a animação para conferir. O que acontece com o tempo quando a taxa fica 10 vezes maior?</li>
+<li>No Exemplo 1.4.1, com 30 usuários, qual é a chance de saturar? (Veja a tabela do Infográfico.) A comutação de pacotes ainda vale a pena?</li></ol>
+<h3>Parte 2 — Os provedores no caminho (Windows)</h3><ol>
+<li>Abra o Prompt de Comando e rode <code>tracert</code> seguido do nome de um site que você usa.</li>
+<li>Observe os saltos: os primeiros costumam ser a sua rede e o seu provedor de acesso; depois vêm outras redes.</li>
+<li>Anote em quantos saltos o caminho sai do seu provedor. Os nomes dos roteadores, quando aparecem, às vezes indicam a rede a que pertencem.</li></ol>
+<p class="muted">O tracert e a leitura dos saltos são aprofundados na Aula 1.8. Alguns roteadores não respondem e aparecem como “*”: isso é normal.</p>
+<h3>Critérios de validação</h3><ul><li>As três contas resolvidas, com a fórmula N·L/R escrita.</li><li>Um print do tracert, com a indicação de onde termina a sua rede e onde começa o provedor.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

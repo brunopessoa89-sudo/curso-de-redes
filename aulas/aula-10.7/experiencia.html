@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:260px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.saida{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+.hx{border-radius:3px;padding:0 1px}.hx.com{background:#dc2626;color:#fff}.hx.oid{background:#1d4ed8;color:#fff}.hx.pdu{background:#15803d;color:#fff}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const SEV=["Emergency","Alert","Critical","Error","Warning","Notice","Informational","Debugging"];
+const KW=["emergencies","alerts","critical","errors","warnings","notifications","informational","debugging"];
+const SEVPT=["sistema inutilizável","ação imediata","condição crítica","erro","aviso","normal, mas significativo","informativo","saída de debug"];
+
+/* ---------- 1. mensagens do IOS ---------- */
+const MNE={"LINK-3-UPDOWN":"a interface física mudou de estado","LINK-5-CHANGED":"a interface mudou por comando (desligamento administrativo)","LINEPROTO-5-UPDOWN":"o protocolo de linha mudou de estado","OSPF-5-ADJCHG":"uma vizinhança OSPF mudou","SYS-5-CONFIG_I":"alguém alterou a configuração","SYS-6-LOGGINGHOST_STARTSTOP":"o envio ao servidor de log começou ou parou","SNMP-5-WARMSTART":"o agente SNMP iniciou"};
+function lerLog(t,nivel){const L=[],E=[];
+ t.split(/\r?\n/).forEach((l,i)=>{l=l.trim();if(!l)return;const m=/%([A-Z][A-Z0-9_]*(?:-[A-Z][A-Z0-9_]*)*)-([0-7])-([A-Z0-9_]+):?\s*(.*)$/.exec(l);
+  if(!m){E.push(`Linha ${i+1}: não achei "%RECURSO-severidade-MNEMÔNICO", como %LINK-3-UPDOWN.`);return}
+  const ant=l.slice(0,m.index).trim(),r=ant[0]==="*"?["ruim","* não confiável"]:ant[0]==="."?["med",". já foi, NTP sem sincronia"]:/\d:\d\d/.test(ant)?["ok","sem símbolo: confiável"]:["med","sem hora"];
+  L.push({hora:ant.replace(/^[*.]/,"").replace(/:$/,"")||"—",r,rec:m[1],sev:+m[2],mne:m[3],txt:m[4],vai:+m[2]<=nivel})});
+ if(!L.length&&!E.length)E.push("Cole pelo menos uma mensagem.");return{L,E}}
+const LOGS=[
+["Exemplo 10.7.2","Dec  3 14:22:07.118 BRT R2 %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to down\nDec  3 14:22:07.120 BRT R2 %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down\nDec  3 14:22:07.131 BRT R1 %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down\nDec  3 14:22:07.140 BRT R1 %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from FULL to DOWN, Neighbor Down: Interface down or detached",6],
+["Mesmos logs, trap 4",null,4],
+["Símbolos do relógio","*Mar  1 00:00:21.000: %SYS-5-CONFIG_I: Configured from console by console\n.Dec  3 14:22:07.118 BRT: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down\nDec  3 14:22:07.118 BRT: %SYS-6-LOGGINGHOST_STARTSTOP: Logging to host 10.3.3.20 port 514 started",6]];
+LOGS[1][1]=LOGS[0][1];
+
+/* ---------- 2. PRI ---------- */
+const FAC=["kernel","usuário","correio","daemons do sistema","segurança/autorização","syslogd","impressão","notícias","UUCP","relógio","segurança/autorização (privado)","FTP","NTP","auditoria","alerta","relógio (2)"];
+const facNome=f=>f>=16?"local"+(f-16):FAC[f];
+
+/* ---------- 3. contadores ---------- */
+const bigi=v=>{v=String(v).trim().replace(/[.\s]/g,"");return/^\d{1,20}$/.test(v)?BigInt(v):null};
+const fB=n=>n.toLocaleString("pt-BR");
+function contador(a,b,bits,s,mb){const M=1n<<BigInt(bits),maxB=mb*1e6*s/8,voltas=Math.floor(maxB/Number(M));
+ const volta=b<a,d=volta?b-a+M:b-a,tx=Number(d)*8/s,ut=tx/(mb*1e6);return{M,volta,d,tx,ut,voltas,tv:Number(M)*8/(mb*1e6)}}
+
+/* ---------- 4. SNMP v2c ---------- */
+function tlv(t,v){const n=v.length;return[t,...(n<128?[n]:n<256?[0x81,n]:[0x82,n>>8,n&255]),...v]}
+function oidB(s){const p=s.split(".").map(Number),o=[p[0]*40+p[1]];p.slice(2).forEach(x=>{const g=[x%128];x=Math.floor(x/128);while(x>0){g.unshift(x%128+128);x=Math.floor(x/128)}o.push(...g)});return o}
+function pacote(com,oid,tipo){const C=[...com].map(c=>c.charCodeAt(0)),O=oidB(oid);const vb=tlv(0x30,tlv(0x30,[...tlv(6,O),5,0]));const pdu=tlv(tipo,[2,1,1,2,1,0,2,1,0,...vb]);const b=tlv(0x30,[2,1,1,...tlv(4,C),...pdu]);
+ const cab=b.length-pdu.length-C.length,iC=cab,iP=b.length-pdu.length,iO=b.length-2-O.length;
+ const cl=b.map((_,i)=>i>=iC&&i<iC+C.length?"com":i===iP?"pdu":i>=iO&&i<iO+O.length?"oid":"");return{b,cl}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ $("gN").innerHTML=SEV.map((s,i)=>`<option value="${i}">${i} ${KW[i]}</option>`).join("");
+ const R1=()=>{const o=$("gOut"),n=+$("gN").value,r=lerLog($("gL").value,n);
+  if(!r.L.length){o.innerHTML=erro(r.E);return}const v=r.L.filter(x=>x.vai).length;
+  o.innerHTML=`<p style="margin:0">Com <span class="mono">logging trap ${KW[n]}</span>, ${v===0?"<b>nenhuma</b> vai":`<b>${v} de ${r.L.length}</b> ${v===1?"vai":"vão"}`} ao servidor.</p>
+<div class="tw"><table><tr><th>Hora</th><th>Recurso</th><th>Severidade</th><th>Mnemônico</th><th>Ao servidor</th></tr>${r.L.map(x=>`<tr><td><span class="mono">${esc(x.hora)}</span><br><span class="${x.r[0]}">${x.r[1]}</span></td><td class="mono">${x.rec}</td><td>${x.sev} ${SEV[x.sev]}<br><span class="muted">${SEVPT[x.sev]}</span></td><td><span class="mono">${x.mne}</span>${MNE[x.rec+"-"+x.sev+"-"+x.mne]?`<br><span class="muted">${MNE[x.rec+"-"+x.sev+"-"+x.mne]}</span>`:""}</td><td class="${x.vai?"ok":"ruim"}">${x.vai?"sim":"não"}</td></tr>`).join("")}</table></div>${r.E.length?`<p style="margin:6px 0 0">${erro(r.E)}</p>`:""}`};
+ $("gL").oninput=R1;$("gN").onchange=R1;
+ document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const p=LOGS[+b.dataset.g];$("gL").value=p[1];$("gN").value=p[2];R1()});document.querySelector("[data-g]").click();
+ /* 2 */
+ $("pF").innerHTML=Array.from({length:24},(_,i)=>`<option value="${i}">${i} ${facNome(i)}</option>`).join("");$("pS").innerHTML=SEV.map((s,i)=>`<option value="${i}">${i} ${s}</option>`).join("");
+ const mostra=(f,s)=>{$("pOut").innerHTML=`<p style="margin:0"><span class="mono">&lt;${f*8+s}&gt;</span> = ${f} × 8 + ${s} → <b>${facNome(f)}</b>, severidade <b>${s} ${SEV[s]}</b> (${SEVPT[s]})</p>`};
+ const R2=()=>{const f=+$("pF").value,s=+$("pS").value;$("pN").value=f*8+s;mostra(f,s)};
+ const R2b=()=>{const v=$("pN").value.trim().replace(/^<|>$/g,"");if(!/^\d{1,3}$/.test(v)||+v>191){$("pOut").innerHTML=erro(["PRI: inteiro de 0 a 191 (23 × 8 + 7)."]);return}const f=Math.floor(+v/8),s=+v%8;$("pF").value=f;$("pS").value=s;mostra(f,s)};
+ $("pF").onchange=R2;$("pS").onchange=R2;$("pN").oninput=R2b;
+ document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{$("pN").value=b.dataset.q;R2b()});document.querySelector("[data-q]").click();
+ /* 3 */
+ const R3=()=>{const o=$("uOut"),E=[],bits=+$("uB").value,M=1n<<BigInt(bits),a=bigi($("uA").value),b=bigi($("uZ").value),s=num($("uS").value,1,86400),w=num($("uW").value,0.001,1e6);
+  if(a===null||b===null)E.push("Leituras: inteiros, só algarismos.");else if(a>=M||b>=M)E.push(`Um contador de ${bits} bits vai até ${fB(M-1n)}.`);
+  if(s===null)E.push("Intervalo: de 1 a 86.400 s.");if(w===null)E.push("Banda: de 0,001 a 1.000.000 Mb/s.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=contador(a,b,bits,s,w),tv=r.tv<3600?fmt(r.tv,1)+" s"+(r.tv>120?` (${fmt(r.tv/60,1)} min)`:""):r.tv<31557600?fmt(r.tv/3600,1)+" h":fmt(r.tv/31557600,0)+" anos";let av="";
+  if(r.volta&&bits===64)av=`<p style="margin:6px 0 0"><span class="ruim">Descarte esta amostra.</span> Um contador de 64 bits não volta em tão pouco tempo: o mais provável é que o equipamento reiniciou ou o contador foi zerado. Confira o <span class="mono">sysUpTime</span>.</p>`;
+  else{if(r.volta)av+=`<p style="margin:6px 0 0"><span class="med">O contador diminuiu:</span> a conta supõe uma volta e soma 2<sup>${bits}</sup>. Só vale se o <span class="mono">sysUpTime</span> mostrar que o equipamento não reiniciou.</p>`;
+   if(r.voltas>=1)av+=`<p style="margin:6px 0 0"><span class="ruim">Resultado ambíguo:</span> a ${fmt(w)} Mb/s, este contador pode dar ${r.voltas===1?"uma volta completa":`até ${fB(r.voltas)} voltas completas`} em ${fmt(s)} s, e nenhuma leitura mostra quantas foram. Use o contador de 64 bits.</p>`;
+   if(r.ut>1)av+=`<p style="margin:6px 0 0"><span class="ruim">Impossível: mais de 100%.</span> Confira a banda informada, o intervalo ou um reinício do equipamento.</p>`}
+  o.innerHTML=(r.volta&&bits===64?"":`<p style="margin:0">Diferença: ${r.volta?`${fB(b)} − ${fB(a)} + ${fB(r.M)}`:`${fB(b)} − ${fB(a)}`} = <b>${fB(r.d)} bytes</b></p>
+<p style="margin:6px 0 0">Taxa: × 8 ÷ ${fmt(s)} s = <b>${fmt(r.tx/1e6)} Mb/s</b></p><p style="margin:6px 0 0">Utilização: ÷ ${fmt(w)} Mb/s = <b>${fmt(r.ut*100,1)}%</b></p>`)+av+`<p class="muted" style="margin:6px 0 0">Com a interface cheia, o contador de ${bits} bits volta a cada ${tv}.</p>`};
+ ["uA","uZ","uS","uW"].forEach(i=>$(i).oninput=R3);$("uB").onchange=R3;
+ document.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{const u=b.dataset.u.split("|");["uA","uZ","uB","uS","uW"].forEach((i,k)=>$(i).value=u[k]);R3()});document.querySelector("[data-u]").click();
+ /* 4 */
+ const R4=()=>{const o=$("sOut"),c=$("sC").value,d=$("sO").value.trim().replace(/^\./,""),E=[],p=d.split(".");
+  if(!/^[\x20-\x7e]{1,32}$/.test(c))E.push("Comunidade: de 1 a 32 caracteres sem acento.");
+  if(!/^\d+(\.\d+)+$/.test(d)||p.length>40||p.some(x=>+x>4294967295)||+p[0]>2||(+p[0]<2&&+p[1]>39)||+p[1]>47)E.push("OID: números separados por ponto, começando por 0, 1 ou 2, como 1.3.6.1.2.1.1.5.0.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=pacote(c,d,+$("sT").value),L=[];for(let i=0;i<r.b.length;i+=8){const s=(f)=>r.b.slice(i,i+8).map((x,k)=>r.cl[i+k]?`<span class="hx ${r.cl[i+k]}">${f(x)}</span>`:f(x));L.push(`<tr><td>${s(x=>x.toString(16).padStart(2,"0")).join(" ")}</td><td>${s(x=>x>32&&x<127?esc(String.fromCharCode(x)):x===32?"&nbsp;":"·").join("")}</td></tr>`)}
+  o.innerHTML=`<p style="margin:0">${r.b.length} bytes dentro do UDP. <span class="hx com">comunidade</span> <span class="hx pdu">operação</span> <span class="hx oid">OID</span></p><div class="tw"><table class="mono"><tr><th>Bytes (hexadecimal)</th><th>Texto</th></tr>${L.join("")}</table></div>
+<p style="margin:6px 0 0">Quem captura este pacote lê a comunidade na coluna de texto, sem quebrar nada.${/^(public|private)$/i.test(c)?` <span class="ruim">E "${esc(c)}" é um valor padrão conhecido: nem precisa capturar.</span>`:""}</p>`};
+ ["sC","sO"].forEach(i=>$(i).oninput=R4);$("sT").onchange=R4;
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const u=b.dataset.v.split("|");$("sC").value=u[0];$("sO").value=u[1];$("sT").value=u[2];R4()});document.querySelector("[data-v]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.7 — SNMP e syslog",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCNA v2.0 5.4 e 5.6 · Conteúdo da aula, o Lab 10.3 (Packet Tracer 9.0.1 e EVE-NG) e testes locais",
+deck:window.DECK,
+mapa:{centro:["Gerência"],ramos:[["SNMP",["gerente","agente","MIB","OID"]],["Operações",["Get","Set","Trap","Inform"]],["Versões",["v2c em claro","v3 authPriv","janela de 150 s"]],["Contadores",["32 bits","64 bits","sysUpTime"]],["Syslog",["severidade 0–7","mnemônico","* e .","PRI"]],["Envio",["UDP 514","TLS 6514","logging trap","buffered"]]]},
+anim:{html:`<div class="card"><h2>Ler os logs</h2>
+<label class="rot" for="gL">Mensagens do IOS</label><textarea id="gL" class="cola" spellcheck="false"></textarea>
+<div class="form"><label for="gN">logging trap</label><select id="gN"></select></div>
+<div class="ops">${LOGS.map((p,i)=>`<button class="btn sec" data-g="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="gOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">As mensagens dos atalhos são ilustrativas, como no Exemplo 10.7.2.</p></div>
+<div class="card"><h2>Número PRI</h2>
+<div class="form"><label for="pF">Facility</label><select id="pF"></select><label for="pS">Severidade</label><select id="pS"></select><label for="pN">PRI</label><input id="pN" spellcheck="false"></div>
+<div class="ops"><button class="btn sec" data-q="189">&lt;189&gt;</button><button class="btn sec" data-q="187">&lt;187&gt;</button><button class="btn sec" data-q="180">&lt;180&gt;</button><button class="btn sec" data-q="165">&lt;165&gt;</button><button class="btn sec" data-q="0">&lt;0&gt;</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Utilização por contadores</h2>
+<div class="form"><label for="uA">1ª leitura (bytes)</label><input id="uA" inputmode="numeric"><label for="uZ">2ª leitura (bytes)</label><input id="uZ" inputmode="numeric"><label for="uB">Contador</label><select id="uB"><option value="32">32 bits (ifInOctets)</option><option value="64">64 bits (ifHCInOctets)</option></select><label for="uS">Intervalo (s)</label><input id="uS" inputmode="decimal"><label for="uW">Banda (Mb/s)</label><input id="uW" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-u="0|2250000000|64|300|100">Exemplo 10.7.1</button><button class="btn sec" data-u="4200000000|300000000|32|300|100">Contador que voltou</button><button class="btn sec" data-u="4200000000|300000000|32|300|1000">Mesmas leituras a 1 Gb/s</button><button class="btn sec" data-u="4200000000|300000000|64|300|1000">Diminuiu em 64 bits</button></div>
+<div class="reco" id="uOut" aria-live="polite"></div></div>
+<div class="card"><h2>Por dentro de um SNMP v2c</h2>
+<div class="form"><label for="sC">Comunidade</label><input id="sC" spellcheck="false" autocomplete="off"><label for="sO">OID</label><input id="sO" spellcheck="false"><label for="sT">Operação</label><select id="sT"><option value="160">GetRequest (a0)</option><option value="161">GetNextRequest (a1)</option></select></div>
+<div class="ops"><button class="btn sec" data-v="laboratorio|1.3.6.1.2.1.1.5.0|160">sysName</button><button class="btn sec" data-v="public|1.3.6.1.2.1.1.5.0|160">public</button><button class="btn sec" data-v="laboratorio|1.3.6.1.2.1.31.1.1.1.6.1|160">ifHCInOctets.1</button><button class="btn sec" data-v="laboratorio|1.3.6.1.2.1.2.2.1|161">GetNext</button></div>
+<div class="reco" id="sOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Use só comunidades de exemplo. O pacote não é enviado: a ferramenta apenas monta os bytes. Na v3 com authPriv, o OID e o valor iriam cifrados.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Portas</h2><table><tr><td>SNMP, consulta ao agente</td><td class="mono">UDP 161</td></tr><tr><td>SNMP, trap e inform</td><td class="mono">UDP 162</td></tr><tr><td>syslog</td><td class="mono">UDP 514</td></tr><tr><td>syslog com TLS</td><td class="mono">TCP 6514</td></tr></table></div>
+<div class="card"><h2>Severidades</h2><table>${SEV.map((s,i)=>`<tr><td>${i}</td><td>${s}</td><td>${SEVPT[i]}</td></tr>`).join("")}</table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td class="mono">show logging</td><td>buffer e níveis</td></tr><tr><td class="mono">logging host · logging trap</td><td>servidor e nível</td></tr><tr><td class="mono">terminal monitor</td><td>ver logs na sessão SSH</td></tr><tr><td class="mono">show snmp user · group</td><td>usuários e grupos v3</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados do NOC",intro:"Escolha a melhor resposta.",fim:"O SNMP mede; o syslog conta a história.",casos:[
+{p:"📉 O gráfico de um enlace de 1 Gb/s cai para quase zero nas horas de pico.",o:["Trocar para o contador de 64 bits","Trocar o cabo"],c:0,e:"Voltas do contador."},
+{p:"🔕 As consultas SNMP funcionam, mas nenhuma trap chega.",o:["Liberar a UDP 162 até o gerente","Liberar a UDP 161 no equipamento"],c:0,e:"Sentidos diferentes."},
+{p:"🧾 O servidor só recebe mensagens de 0 a 4.",o:["Está com logging trap warnings","O servidor está cheio"],c:0,e:"O nível filtra."},
+{p:"🔓 A auditoria achou a comunidade \"public\" com RW.",o:["Remover e migrar para v3 authPriv","Trocar por \"private\""],c:0,e:"Valores padrão."},
+{p:"🔁 O roteador reiniciou sozinho e o show logging está vazio.",o:["Procurar no servidor de syslog","Não há como saber"],c:0,e:"O buffer se perde."},
+{p:"⭐ Todas as mensagens começam com *.",o:["Conferir o NTP","Baixar o nível do log"],c:0,e:"Relógio não confiável."},
+{p:"👻 O usuário SNMPv3 não aparece na running-config.",o:["Normal: conferir show snmp user","Criar de novo"],c:0,e:"Por segurança."},
+{p:"🧪 O Packet Tracer recusa snmp-server group.",o:["Fazer a v3 no EVE-NG","Trocar o modelo do roteador"],c:0,e:"E.24."}]},
+quiz:[
+{p:"O gerente consulta o agente em:",o:["UDP 161","UDP 162","UDP 514"],c:0,e:"A 162 é a dos avisos, do agente para o gerente."},
+{p:"Aviso do agente com confirmação:",o:["Inform","Trap","GetBulk"],c:0,e:"A Trap vai uma vez, sem confirmação."},
+{p:"Nível do SNMPv3 com autenticação e criptografia:",o:["authPriv","authNoPriv","noAuthNoPriv"],c:0,e:"auth autentica; priv cifra."},
+{p:"Severidade mais grave:",o:["0","7","5"],c:0,e:"Quanto menor o número, mais grave."},
+{p:"logging trap warnings envia:",o:["De 0 a 4","De 4 a 7","Só o 4"],c:0,e:"Warning é 4: vai ele e tudo o que é mais grave."},
+{p:"Em %OSPF-5-ADJCHG, ADJCHG é:",o:["O mnemônico","A severidade","O recurso"],c:0,e:"OSPF é a facility, e 5 é a severidade."},
+{p:"<189> corresponde a:".replace("<","&lt;").replace(">","&gt;"),o:["local7, severidade 5","local5, severidade 7","local6, severidade 3"],c:0,e:"189 = 23 × 8 + 5."},
+{p:"Contador de 32 bits a 1 Gb/s volta em cerca de:",o:["34 segundos","34 minutos","34 horas"],c:0,e:"2³² bytes × 8 ÷ 10⁹ b/s ≈ 34 s."},
+{p:"O sysName é identificado por um:",o:["OID","PRI","mnemônico"],c:0,e:"1.3.6.1.2.1.1.5.0."},
+{p:"Um datagrama de syslog por UDP perdido:",o:["Some sem aviso","É reenviado","Gera uma trap"],c:0,e:"Por isso, mantenha também o buffer local ou use TLS."}],
+flash:[["NMS","Gerente: o sistema de monitoramento."],["Agente","Processo SNMP no equipamento."],["MIB","Base de objetos, em árvore."],["OID","Endereço de um objeto da MIB."],["161 · 162","Consulta · trap e inform."],["Trap × inform","Sem × com confirmação."],["authPriv","Autentica e cifra."],["Janela da v3","150 segundos."],["ifHCInOctets","Bytes de entrada, 64 bits."],["sysUpTime","Mostra se o agente reiniciou."],["Severidade","0 mais grave, 7 debug."],["* antes da hora","Relógio não confiável."],[". antes da hora","Já foi certo; NTP sem sincronia."],["PRI","Facility × 8 + severidade."],["logging trap","Nível enviado ao servidor."]],
+pratica:{aba:"Testes locais e Lab 10.3",html:`<div class="card"><h2>1. Syslog no próprio PC</h2>
+<p class="aviso">Usa o <span class="mono">syslog_teste.py</span> desta pasta, só em 127.0.0.1. Nada é gravado em disco.</p>
+<ol class="passos"><li>Abra o PowerShell na pasta desta aula.</li><li><span class="mono">python syslog_teste.py</span>: 8 mensagens, uma por severidade.</li><li>Antes de rodar <span class="mono">python syslog_teste.py --trap 4 --facility 22</span>, preveja quantas chegam e os números PRI.</li></ol>
+<details><summary>Resultado medido (18/12/2026)</summary><p>Padrão: 8 de 8, de <span class="mono">&lt;184&gt;</span> a <span class="mono">&lt;191&gt;</span> (local7). Com <span class="mono">--trap 4 --facility 22</span>: 5 de 8, de <span class="mono">&lt;176&gt;</span> a <span class="mono">&lt;180&gt;</span> (local6).</p></details></div>
+<div class="card"><h2>2. A comunidade em claro</h2>
+<p class="aviso">Usa o <span class="mono">snmp_teste.py</span>: um agente mínimo em 127.0.0.1 que só conhece o sysName.</p>
+<ol class="passos"><li><span class="mono">python snmp_teste.py</span></li><li>Ache a comunidade e o nome R2 na coluna da direita.</li><li>Compare os bytes com a ferramenta "Por dentro de um SNMP v2c" (atalho sysName).</li><li><span class="mono">python snmp_teste.py --comunidade errada</span></li></ol>
+<details><summary>Resultado medido (18/12/2026)</summary><p>GetRequest de 45 bytes e Response de 47, com <span class="mono">laboratorio</span> e <span class="mono">R2</span> legíveis. Com a comunidade errada, o agente não responde, e a consulta termina por tempo esgotado.</p></details></div>
+<div class="card"><h2>3. Lab 10.3: logs e SNMP</h2>
+<ol class="passos"><li>No R1, no R2 e no R3: <span class="mono">service timestamps log datetime msec</span>, <span class="mono">logging host 10.3.3.20</span>, <span class="mono">logging buffered 16384</span>.</li>
+<li>Desligue e religue a G0/2 do R1. Compare <span class="mono">show logging</span> no R1 e no R3 com o SRV-GER.</li>
+<li>No Packet Tracer: crie no R2 uma comunidade de laboratório só de leitura e consulte o sysName pelo MIB Browser de um PC da <b>LAN-A</b>. <b>Apague a comunidade no fim.</b></li>
+<li>No EVE-NG com Linux: configure a v3 e use <span class="mono">snmpget -v3 -l authPriv …</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Passo</th><th>Packet Tracer 9.0.1</th><th>EVE-NG (IOL)</th></tr>
+<tr><td>Comandos de log completos</td><td><span class="ruim">recusados</span>: use a forma reduzida do passo 1 (E.23)</td><td class="ok">aceitos</td></tr>
+<tr><td>Queda da G0/2</td><td>R1 <span class="mono">%LINK-5-CHANGED</span> e <span class="mono">%LINEPROTO-5-UPDOWN</span>; R3 só <span class="mono">%LINEPROTO-5-UPDOWN</span>, no mesmo milissegundo</td><td>só o R1 registra: no IOL, o vizinho não percebe a queda</td></tr>
+<tr><td>SNMP v2c</td><td>MIB Browser da LAN-A: <span class="mono">R2</span>. Do PC-EXT: tempo esgotado, porque ele não tem rota</td><td>comunidade, OID e nome legíveis na captura</td></tr>
+<tr><td>SNMPv3</td><td><span class="ruim">não existe</span> (E.24)</td><td>sysName devolvido; na captura, só o usuário <span class="mono">nms</span> aparece. Senha errada: <span class="mono">Authentication failure</span></td></tr></table></div></details>
+<h3>Critério de aprovação</h3><p>Uma linha do tempo da queda montada com os logs do servidor, a comunidade localizada na captura da v2c e a resposta: por que a mensagem de volta do R1 pode não chegar ao servidor?</p></div>`}
+});
+</script>
+</body>
+</html>

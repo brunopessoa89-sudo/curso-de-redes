@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.duo{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center;font-size:13.5px;margin-top:8px}
+.duo input,.duo select{width:100%;box-sizing:border-box;font-size:12.5px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,9}$/.test(String(s).trim())?+s:NaN;
+const ip=s=>{const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim());if(!m||m.slice(1).some(x=>+x>255))return null;return((+m[1]*256+ +m[2])*256+ +m[3])*256+ +m[4]};
+
+/* ---------- 1. envelope: RFC 4303, 3948 e 4106 ---------- */
+const CF={sha1:["AES-CBC + HMAC-SHA-1",16,16,12],sha2:["AES-CBC + HMAC-SHA-256",16,16,16],gcm:["AES-GCM",8,4,16]},MO={tun:["túnel",0],tra:["transporte",0],gre:["GRE + IPsec em transporte",4]};
+function env(n,c,m,nat){const [,iv,al,icv]=CF[c],L=[[m==="tra"?"Cabeçalho IP original":"Cabeçalho IP novo",20]];if(nat)L.push(["UDP 4500 (NAT-T)",8]);L.push(["ESP: SPI e sequência",8],["IV",iv]);let d=n;if(m==="tra")d=n-20;if(m==="gre"){L.push(["GRE",4]);d=n+4}const t=Math.ceil((d+2)/al)*al;L.push([m==="tra"?"Conteúdo original":"Pacote original",m==="gre"?n:d],["Preenchimento e trailer",t-d],["ICV, a conferência",icv]);return{L,t:L.reduce((a,x)=>a+x[1],0)}}
+function maior(mtu,c,m,nat){for(let n=mtu;n>=21;n--)if(env(n,c,m,nat).t<=mtu)return n;return 0}
+
+/* ---------- 2. espelho ---------- */
+const CP=[["enc","Cifra",["aes 256","aes 128"],1],["has","Hash",["sha256","sha"],1],["grp","Grupo DH",["14","5"],1],["key","Chave",["K1","K2"],1],["peer","Par (peer)",null,1],["ts","Transform-set",["AES + SHA-256","AES + SHA-1"],2],["acl","ACL: origem",null,2],["acd","ACL: destino",null,2]],WAN={a:"192.0.2.2",b:"203.0.113.2"};
+const rede=s=>{const p=String(s).trim().split(/\s+/);if(p.length!==2)return null;const a=ip(p[0]),w=ip(p[1]);return a===null||w===null?null:((a&~w)>>>0)+"/"+w};
+function tunel(a,b){const E=[],F=[];["enc","has","grp"].forEach(k=>{if(a[k]!==b[k])E.push(`${CP.find(x=>x[0]===k)[1]} diferente: ${a[k]} × ${b[k]}.`)});if(a.key!==b.key)E.push("A chave não é a mesma.");if(a.peer!==WAN.b)E.push(`O RA aponta para ${a.peer}, e o RB é ${WAN.b}.`);if(b.peer!==WAN.a)E.push(`O RB aponta para ${b.peer}, e o RA é ${WAN.a}.`);if(a.ts!==b.ts)F.push("Os transform-sets são diferentes.");if(rede(a.acl)!==rede(b.acd)||rede(a.acd)!==rede(b.acl))F.push(rede(a.acl)===rede(b.acl)&&rede(a.acd)===rede(b.acd)?"As ACLs são iguais, e deviam ser invertidas.":"As ACLs não são o espelho uma da outra.");return[E,F]}
+
+/* ---------- 3. caminho ---------- */
+function caminho(nat,ini,b5,b45,be){if(nat&&ini==="m")return[0,"A matriz não consegue chamar quem está atrás do tradutor. A filial precisa começar."];if(b5)return[0,"A negociação começa no UDP 500, e o firewall barra."];if(nat)return b45?[0,"Os dois lados percebem o NAT e passam ao UDP 4500, que está barrado."]:[1,"Negociação no UDP 500 e, depois, tudo no UDP 4500, com o ESP dentro.",be?"O bloqueio do ESP puro não atrapalha: aqui ele viaja dentro do UDP.":"A filial manda sinais periódicos para o NAT não esquecer dela."];return be?[2,"O túnel é negociado no UDP 500, mas os dados, no protocolo IP 50, são barrados.","Parece pronto, mas nada passa: encaps sobe, e decaps do outro lado não."]:[1,"Negociação no UDP 500 e dados no protocolo IP 50 (ESP).",b45?"Sem NAT, o UDP 4500 não faz falta.":""]}
+
+/* ---------- 4. ordem NAT → VPN ---------- */
+const em=(v,a,w)=>(((v^ip(a))&~ip(w))>>>0)===0;
+function saida(s,d,ex){const L=em(s,"10.1.0.0","0.0.255.255"),R=em(d,"10.2.0.0","0.0.255.255"),T=L&&!(R&&ex),v=L&&!T&&R;return{T,v,L,R}}
+
+/* ---------- 5. contadores ---------- */
+function conta(a,b,c,d){if(d>a||b>c)return["med","Um lado abriu mais do que o outro lacrou. Os contadores foram zerados em momentos diferentes: zere os dois e repita."];if(!a&&!c)return["ruim","Ninguém lacra nada. O tráfego não chega ao túnel: veja a rota, a ACL de tráfego interessante e a exclusão no NAT. Veja também se a fase 1 subiu."];if(a&&!d)return["ruim","O RA lacra, e o RB não abre nada. Perdeu-se no caminho RA → RB: procure um bloqueio do ESP (IP 50) ou do UDP 4500."];if(c&&!b)return["ruim","O RB lacra, e o RA não abre nada. Perdeu-se no caminho RB → RA: procure um bloqueio num sentido só."];if(d&&!c)return["ruim","O RB abre, mas não lacra respostas. O problema está do lado dele: rota de volta, ACL, NAT ou o próprio computador de destino."];if(b&&!a)return["ruim","O RA abre, mas não lacra respostas. O problema está do lado dele: rota de volta, ACL, NAT ou o próprio computador."];return["ok",a===d&&b===c?"Tudo o que sai chega, nos dois sentidos. Se o usuário ainda reclama, olhe o MTU e a aplicação.":"O túnel funciona nos dois sentidos, com alguma perda no caminho ou contadores lidos em momentos diferentes."]}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");
+ const R1=()=>{const n=int($("eN").value),M=int($("eM").value),c=$("eC").value,m=$("eO").value,nat=$("eT").checked,E=[],o=$("eOut");if(!(n>=40&&n<=9000))E.push("Pacote original: de 40 a 9000 bytes.");if(!(M>=576&&M<=9216))E.push("MTU da Internet: de 576 a 9216 bytes.");if(E.length){o.innerHTML=er(E);return}const r=env(n,c,m,nat),x=maior(M,c,m,nat);o.innerHTML=`<div class="tw"><table>${r.L.map(l=>`<tr><td>${l[0]}</td><td>${l[1]} B</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${r.t} B</b></td></tr></table></div><p style="margin:6px 0 0"><span class="${r.t<=M?"ok":"ruim"}">${r.t<=M?"Cabe":"Não cabe"}</span> no MTU de ${M}. Maior pacote original que cabe: <b>${x} B</b>, com MSS de <b>${x-40}</b> no TCP sobre IPv4.</p>`};
+ ["eN","eM"].forEach(i=>$(i).oninput=R1);["eC","eO","eT"].forEach(i=>$(i).onchange=R1);const PE=[[1500,"sha1","tun",0],[1438,"sha2","tun",0],[1500,"sha2","tun",1],[1400,"gcm","gre",0]];document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const p=PE[+b.dataset.e];$("eN").value=p[0];$("eM").value=1500;$("eC").value=p[1];$("eO").value=p[2];$("eT").checked=!!p[3];R1()});document.querySelector("[data-e]").click();
+ const R2=()=>{const l=s=>Object.fromEntries(CP.map(c=>[c[0],$("m"+s+c[0]).value.trim()])),a=l("a"),b=l("b"),o=$("mOut"),X=[];[[a,"RA"],[b,"RB"]].forEach(([q,n])=>{if(ip(q.peer)===null)X.push(`${n}: o par deve ser um IPv4.`);if(!rede(q.acl)||!rede(q.acd))X.push(`${n}: na ACL, escreva rede e curinga, como 10.1.0.0 0.0.255.255.`)});if(X.length){o.innerHTML=er(X);return}const [E,F]=tunel(a,b);o.innerHTML=`<p style="margin:0"><b>Fase 1, o canal seguro:</b> <span class="${E.length?"ruim":"ok"}">${E.length?"falha":"sobe"}</span></p>${E.length?`<ul class="lis">${E.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}<p style="margin:6px 0 0"><b>Fase 2, a proteção dos dados:</b> <span class="${E.length?"med":F.length?"ruim":"ok"}">${E.length?"nem começa":F.length?"falha":"sobe"}</span></p>${F.length?`<ul class="lis">${F.map(x=>`<li>${esc(x)}${E.length?" Vai falhar depois.":""}</li>`).join("")}</ul>`:""}${!E.length&&!F.length?`<p style="margin:6px 0 0">Túnel pronto: <code>QM_IDLE</code> na fase 1 e uma SA em cada sentido na etapa 2.</p>`:""}`};
+ const base=()=>{CP.forEach(c=>{if(c[2])["a","b"].forEach(s=>$("m"+s+c[0]).value=c[2][0])});$("mapeer").value=WAN.b;$("mbpeer").value=WAN.a;$("maacl").value=$("mbacd").value="10.1.0.0 0.0.255.255";$("maacd").value=$("mbacl").value="10.2.0.0 0.0.255.255"};CP.forEach(c=>["a","b"].forEach(s=>$("m"+s+c[0])[c[2]?"onchange":"oninput"]=R2));
+ const PM=[()=>{},()=>{$("mbhas").value="sha"},()=>{$("mbkey").value="K2"},()=>{$("mbacl").value="10.1.0.0 0.0.255.255";$("mbacd").value="10.2.0.0 0.0.255.255"},()=>{$("mbacl").value="10.2.2.0 0.0.0.255"}];document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{base();PM[+b.dataset.m]();R2()});document.querySelector("[data-m]").click();
+ const R3=()=>{const r=caminho($("cN").value==="1",$("cI").value,$("c5").checked,$("c45").checked,$("cE").checked);$("cOut").innerHTML=`<p style="margin:0"><span class="${["ruim","ok","med"][r[0]]}">${["Não sobe.","Funciona.","Sobe, mas não passa dados."][r[0]]}</span> ${r[1]}</p>${r[2]?`<p style="margin:6px 0 0">${r[2]}</p>`:""}`};["cN","cI","c5","c45","cE"].forEach(i=>$(i).onchange=R3);R3();
+ const R4=()=>{const s=ip($("nS").value),d=ip($("nD").value),o=$("nOut");if(s===null||d===null){o.innerHTML=er(["Informe origem e destino em IPv4."]);return}const r=saida(s,d,$("nX").checked);o.innerHTML=`<ol class="passos" style="margin-top:0"><li><b>NAT:</b> ${r.T?"traduz a origem para 192.0.2.2.":r.L?"a exclusão manda não traduzir.":"a origem não é da rede interna, e ele não traduz."}</li><li><b>VPN:</b> ${r.v?"origem 10.1.x.x e destino 10.2.x.x: casa com a ACL.":r.T&&r.R?"procura origem 10.1.x.x e encontra 192.0.2.2: não casa.":"o par de redes não está na ACL."}</li><li><b>Sai:</b> ${r.v?`<span class="ok">lacrado, dentro do túnel.</span>`:r.R?`<span class="ruim">sem proteção.</span> A Internet não tem rota para 10.2.x.x e descarta.`:`<span class="med">fora do túnel,</span> como tráfego comum de Internet.`}</li></ol>`};["nS","nD"].forEach(i=>$(i).oninput=R4);$("nX").onchange=R4;const PN=[["10.1.1.10","10.2.2.10",0],["10.1.1.10","10.2.2.10",1],["10.1.1.10","198.51.100.7",1]];document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const p=PN[+b.dataset.n];$("nS").value=p[0];$("nD").value=p[1];$("nX").checked=!!p[2];R4()});document.querySelector("[data-n]").click();
+ const KI=["kA","kB","kC","kD"],R5=()=>{const v=KI.map(i=>int($(i).value)),o=$("kOut");if(v.some(isNaN)){o.innerHTML=er(["Informe quatro números inteiros, de zero para cima."]);return}const r=conta(...v);o.innerHTML=`<span class="${r[0]}">${r[0]==="ok"?"Nos dois sentidos.":r[0]==="med"?"Medição confusa.":"Pista encontrada."}</span> ${r[1]}`};KI.forEach(i=>$(i).oninput=R5);const PK=[[120,0,0,0],[120,0,0,120],[120,0,118,120],[0,0,0,0],[23,31,31,23]];document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{PK[+b.dataset.k].forEach((x,i)=>$(KI[i]).value=x);R5()});document.querySelector("[data-k]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L,r)=>`<select id="${id}"${r?` aria-label="${r}"`:""}>${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.7 — VPNs IPsec: site a site e acesso remoto",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCNA 4.5 · CCST 5.4",
+deck:window.DECK,
+mapa:{centro:["VPN","IPsec"],ramos:[["Ligar",["site a site","acesso remoto"]],["Proteger",["ESP: IP 50","AH: IP 51","túnel ou transporte"]],["Combinar",["IKEv2","SA por sentido","SPI"]],["Atravessar",["UDP 500","UDP 4500","quem inicia"]],["Caber",["MTU","MSS 1360"]],["Provar",["QM_IDLE","encaps e decaps"]]]},
+anim:{html:`<div class="card"><h2>Quanto pesa o envelope?</h2>
+<div class="form">${ci("eN","Pacote original (bytes)")}${ci("eM","MTU da Internet (bytes)")}<label for="eC">Proteção</label>${op("eC",Object.entries(CF).map(([k,v])=>[k,v[0]]))}<label for="eO">Modo</label>${op("eO",Object.entries(MO).map(([k,v])=>[k,v[0]]))}</div>${ck("eT","Há NAT no caminho (NAT-T)")}
+${bt("e",["1500 bytes","O limite do laboratório","Com NAT-T","GRE com GCM"])}<div class="reco" id="eOut" aria-live="polite"></div></div>
+<div class="card"><h2>Os dois lados combinam?</h2><p>RA na Internet: 192.0.2.2. RB: 203.0.113.2.</p>
+<div class="duo"><span></span><b>RA</b><b>RB</b>${CP.map(c=>`<span>${c[1]}</span>`+["a","b"].map(s=>{const r=c[1]+" no R"+s.toUpperCase();return c[2]?op("m"+s+c[0],c[2].map(x=>[x,c[0]==="key"?(x==="K1"?"chave 1":"chave 2"):x]),r):`<input id="m${s}${c[0]}" autocomplete="off" spellcheck="false" aria-label="${r}">`}).join("")).join("")}</div>
+${bt("m",["Espelhado","Hash diferente","Chave diferente","ACL copiada","ACL mais estreita"])}<div class="reco" id="mOut" aria-live="polite"></div></div>
+<div class="card"><h2>O caminho deixa passar?</h2>
+<div class="form"><label for="cN">A filial está</label>${op("cN",[["0","com endereço público"],["1","atrás de NAT ou CGNAT"]])}<label for="cI">Quem começa</label>${op("cI",[["f","a filial"],["m","a matriz"]])}</div>${ck("c5","O firewall barra o UDP 500")}${ck("c45","O firewall barra o UDP 4500")}${ck("cE","O firewall barra o ESP (IP 50)")}<div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>O pacote entra no túnel?</h2><p>O RA faz NAT para a Internet e VPN de 10.1.0.0/16 para 10.2.0.0/16.</p>
+<div class="form">${ci("nS","Origem")}${ci("nD","Destino")}</div>${ck("nX","O NAT exclui o tráfego da VPN")}
+${bt("n",["Sem a exclusão","Com a exclusão","Para a Internet"])}<div class="reco" id="nOut" aria-live="polite"></div></div>
+<div class="card"><h2>Leia os contadores</h2>
+<div class="form">${ci("kA","RA: encaps")}${ci("kB","RA: decaps")}${ci("kC","RB: encaps")}${ci("kD","RB: decaps")}</div>
+${bt("k",["Sumiu na ida","Ninguém responde","Sumiu na volta","Nada se mexe","Funciona"])}<div class="reco" id="kOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>O que liberar no firewall</h2><table><tr><td>UDP 500</td><td>negociação (IKE)</td></tr><tr><td>UDP 4500</td><td>negociação e dados com NAT</td></tr><tr><td>IP 50</td><td>ESP, dados sem NAT</td></tr><tr><td>IP 51</td><td>AH, raro</td></tr></table></div>
+<div class="card"><h2>IKEv1 × IKEv2</h2><table><tr><td>Mensagens até o 1º túnel</td><td>9 (6 + 3) × 4, contadas no laboratório</td></tr><tr><td>Situação</td><td>histórico desde 2023 × recomendado</td></tr></table></div>
+<div class="card"><h2>Verificar no IOS</h2><table><tr><td>show crypto isakmp sa</td><td>fase 1: QM_IDLE</td></tr><tr><td>show crypto ipsec sa</td><td>fase 2: contadores e SPI</td></tr><tr><td>show crypto map</td><td>o que está aplicado e onde</td></tr><tr><td>clear crypto sa</td><td>zera e renegocia; não existe no Packet Tracer 9.0.1</td></tr></table></div>`,
+sim:{titulo:"Simulação: túneis com defeito",intro:"Onde você mexe primeiro?",fim:"Contadores primeiro, configuração depois.",casos:[
+{p:"🐢 O ping entre as filiais responde, mas a cópia de arquivos trava.",o:["Ajustar o MSS nas LANs","Trocar a chave"],c:0,e:"Pacote grande não cabe no túnel."},
+{p:"🔇 O RA mostra 120 encaps e 0 decaps.",o:["Olhar os contadores do RB","Reiniciar o RA"],c:0,e:"Eles dizem se o problema está na ida ou na volta."},
+{p:"🌐 Depois de configurar a Internet (PAT), a VPN parou.",o:["Excluir a VPN da ACL do NAT","Aumentar o MTU"],c:0,e:"O NAT traduz antes."},
+{p:"📱 A filial nova usa 4G, atrás de CGNAT.",o:["A filial inicia, com NAT-T","A matriz inicia o túnel"],c:0,e:"Ninguém alcança o endereço dela de fora."},
+{p:"🤝 A fase 1 está em QM_IDLE, mas a fase 2 não sobe.",o:["Comparar ACLs e transform-sets","Comparar as chaves"],c:0,e:"A chave já foi aceita."},
+{p:"🔑 Pediram uma chave que aceite qualquer endereço, para facilitar.",o:["Prender a chave ao endereço do par","Aceitar"],c:0,e:"Sites fixos têm endereços conhecidos."},
+{p:"🏢 São 40 filiais, e cada par tem uma chave combinada à mão.",o:["Usar certificados","Usar a mesma chave em todas"],c:0,e:"Acrescentar um site não muda os outros."},
+{p:"🧳 Um funcionário vai acessar a empresa do hotel.",o:["Acesso remoto com dois fatores","Um túnel site a site no hotel"],c:0,e:"A VPN é a porta de entrada mais visada."}]},
+quiz:[
+{p:"Qual protocolo cifra os dados no IPsec?",o:["ESP","AH","IKE"],c:0,e:"O AH só confere; o IKE combina as regras."},
+{p:"O número do protocolo IP do ESP é:",o:["50","500","4500"],c:0,e:"500 e 4500 são portas UDP, do IKE e do NAT-T."},
+{p:"Entre gateways, o modo usual é:",o:["Túnel","Transporte","Ponte"],c:0,e:"Ele protege o pacote inteiro, inclusive os endereços internos."},
+{p:"Uma comunicação de mão dupla usa quantas SAs IPsec?",o:["Duas","Uma","Quatro"],c:0,e:"Cada SA vale num sentido só."},
+{p:"O NAT-T encapsula o ESP em:",o:["UDP 4500","TCP 443","UDP 53"],c:0,e:"O ESP não tem portas; o UDP tem, e o NAT consegue traduzir."},
+{p:"As ACLs de tráfego interessante dos dois lados são:",o:["Invertidas","Idênticas","Livres"],c:0,e:"A origem de um lado é o destino do outro."},
+{p:"O estado que indica a fase 1 pronta é:",o:["QM_IDLE","FULL","Secure-up"],c:0,e:"Aparece em show crypto isakmp sa. FULL é do OSPF."},
+{p:"Na VTI, quem decide o que entra no túnel?",o:["A tabela de rotas","Uma ACL","O DNS"],c:0,e:"No crypto map, quem decide é uma ACL."},
+{p:"Uma malha completa de 6 sites tem:",o:["15 túneis","6 túneis","30 túneis"],c:0,e:"6 × 5 ÷ 2 = 15."},
+{p:"Túnel dividido envia pela VPN:",o:["Só o tráfego da empresa","Todo o tráfego","Metade dos pacotes"],c:0,e:"O resto sai direto para a Internet."}],
+flash:[["VPN","Caminho privado sobre rede pública."],["IPsec","O conjunto que protege pacotes IP."],["ESP","Cifra e confere; protocolo 50."],["AH","Só confere; protocolo 51."],["Modo túnel","O pacote inteiro vai para dentro."],["Modo transporte","O cabeçalho original fica fora."],["SA","O combinado de proteção, num sentido."],["SPI","O número que identifica a SA."],["IKE","Combina regras e chaves; UDP 500."],["NAT-T","ESP dentro do UDP 4500."],["Crypto map","A ACL decide o que é protegido."],["VTI","O túnel como interface, com rotas."],["encaps","Pacotes lacrados."],["decaps","Pacotes abertos."],["Split tunnel","Só parte do tráfego vai pela VPN."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Monte e prove (Lab 12.4)</h2>
+<ol class="passos"><li>Preencha uma tabela com os dois lados antes de digitar.</li><li>Confirme que, sem a VPN, o H1 <b>não</b> alcança o H2.</li><li>Configure, gere tráfego com ping e espere: os primeiros pacotes se perdem durante a negociação.</li><li>Anote os quatro contadores e os SPIs. O de saída de um lado é o de entrada do outro.</li></ol>
+<p>No Packet Tracer 9.0.1, use <code>hash sha</code>, <code>group 5</code> e <code>esp-sha-hmac</code> nos dois lados, só para estudo. Grave o gateway dos PCs em Config → Settings.</p></div>
+<div class="card"><h2>2. Quebre e conserte</h2>
+<ol class="passos"><li>Ligue o PAT sem excluir a VPN. Faça o ping e olhe os contadores.</li><li>Acrescente o <code>deny</code> no topo da ACL do NAT, limpe as traduções e repita.</li><li>No EVE-NG, faça ping com DF de 1438 e de 1439 bytes.</li></ol></div>
+<div class="card"><h2>3. No papel</h2>
+<p>a) Dez sites em malha completa: quantos túneis? b) O RB abre 50 pacotes e lacra 0. De que lado você procura? c) Com AES-GCM em modo túnel, por que cabe um pacote maior que com AES-CBC?</p>
+<details><summary>Gabarito</summary><p>a) 45. b) Do lado do RB: rota de volta, ACL, NAT ou o computador de destino. c) O IV do GCM tem 8 bytes, e não 16, e o preenchimento alinha em 4 bytes, e não em 16: cabem 1446 bytes, contra 1438. No EVE-NG, foi exatamente assim.</p></details>
+<h3>Critério de aprovação</h3><p>Túnel funcionando nos dois sentidos, o defeito do NAT explicado com contadores e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

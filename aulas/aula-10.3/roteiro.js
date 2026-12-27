@@ -1,0 +1,22 @@
+/* Roteiro da videoaula 10.3: uma lista de frases por slide. É a legenda e, por ferramentas/falado.cjs, o texto da narração.
+   Mudou uma frase? O áudio daquele slide precisa ser gerado de novo. */
+(function(r){const R=[
+["Olá! Muitas vezes, a Internet não caiu: foi o DNS que não respondeu.","Nesta aula, você vai ver quem pergunta, quem responde e como ler os registros.","Vai usar as ferramentas de consulta e planejar uma mudança de endereço."],
+["Pense numa recepcionista a quem você pede um telefone.","Ela liga para a central, para o prédio e para o setor.","Anota a resposta num papel, com prazo de validade.","O limite: se o número mudar, ela só descobre quando o prazo acabar."],
+["O DNS é uma hierarquia.","No alto está a raiz.","Abaixo, os domínios de topo, como ponto com e ponto br.","Depois, o servidor autoritativo, que responde pela sua zona.","E, dentro da zona, os nomes: por isso, o endereço é lido de trás para a frente."],
+["Vamos seguir uma consulta com as caches vazias.","O host pergunta ao resolvedor.","O resolvedor pergunta à raiz, que indica o ponto com.","O ponto com indica o servidor do domínio.","E esse servidor dá o endereço.","O resolvedor devolve a resposta ao host: oito mensagens."],
+["Há dois tipos de pergunta.","A recursiva vai do host ao resolvedor; a iterativa, do resolvedor a cada nível.","A primeira pede a resposta final; a segunda aceita uma indicação.","Na captura, duas marcas mostram que a recursão foi pedida e oferecida.","Se a resposta já estiver guardada, bastam duas mensagens."],
+["O TTL é o prazo de validade da cópia.","No laboratório, a primeira consulta levou quarenta e oito milissegundos.","Oito segundos depois, o TTL tinha caído oito, e a resposta veio em dois milissegundos.","Quando chega a zero, o resolvedor pergunta de novo."],
+["A resposta não existe também fica guardada.","Pode ser que o nome não exista, ou que exista sem aquele tipo de registro.","O tempo vem do registro SOA: vale o menor de dois valores.","Já a falha do servidor é outra coisa: o resolvedor não conseguiu a resposta.","Por isso, um nome recém-criado pode demorar a aparecer."],
+["Estes são os registros que você precisa ler.","A é o endereço IPv4; quatro As, o IPv6.","CNAME é um apelido, e MX indica o correio.","NS e SOA cuidam da própria zona.","PTR faz o caminho inverso, e TXT guarda textos."],
+["Veja uma zona desenhada.","O nome www é apelido de web um.","E web um tem dois endereços, um IPv4 e um IPv6.","O correio do domínio vai para o servidor mail.","O PTR faz a volta: do endereço para o nome."],
+["Para a consulta reversa, o endereço é escrito ao contrário.","Pegue os quatro octetos.","Inverta a ordem e acrescente o final especial.","No IPv6, invertem-se os trinta e dois dígitos.","Na prática, a ferramenta monta esse nome para você."],
+["Três regras derrubam muitas zonas.","Um apelido não divide o nome com outros registros.","Correio e servidores de nome não apontam para apelidos.","E, no arquivo da zona, esquecer o ponto final duplica o domínio.","Já o registro cola guarda, no nível de cima, o endereço do servidor de nomes."],
+["No computador, você tem duas ferramentas.","No Windows, o nslookup; no Linux, o dig, inclusive para escolher o tipo.","Dá para perguntar a um servidor específico e, com o dig, seguir a hierarquia.","Limpar a cache do Windows não muda o nslookup, que pergunta direto ao servidor."],
+["No roteador Cisco, são poucos comandos.","Ative a resolução, diga qual é o servidor e qual é o domínio.","O comando show hosts mostra os nomes guardados.","No Packet Tracer, use o nome completo: o nome curto falhou."],
+["Vai mudar um servidor de endereço?","Um dia antes, baixe o TTL para trezentos segundos.","Na hora marcada, mude o endereço.","Cerca de cinco minutos depois, os caches que respeitam o TTL já buscam o novo, e você pode voltar o valor."],
+["Do sintoma à causa.","Abre pelo IP e não pelo nome: verifique o servidor DNS.","Metade ainda vai ao site antigo: é o TTL antigo.","O nome novo não existe: é o cache negativo.","E lembre: não existe propagação, existem cópias com prazo."],
+["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
+["Vamos recapitular.","O host pede a resposta final, e o resolvedor percorre a hierarquia.","O TTL é o prazo de validade da cópia.","Você já lê os oito registros principais.","E, antes de migrar, baixe o TTL.","Na próxima aula, o correio eletrônico. Até lá!"]
+];
+if(typeof module!=="undefined")module.exports={R};else r.ROTEIRO={R}})(this);

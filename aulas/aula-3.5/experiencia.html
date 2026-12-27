@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select{font:inherit;padding:3px 5px;border-radius:6px}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:3em}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.vcfg{display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 8px;font-size:14px;align-items:center;margin-top:6px}
+.linhas button{display:block;width:100%;text-align:left;font:12.5px/1.4 ui-monospace,Consolas,monospace;margin:4px 0;white-space:pre;overflow-x:auto}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- campus: Rapid PVST+ / PVST+ com raiz por VLAN (custos 802.1D curtos; saídas ilustrativas) ---------- */
+const SW=[{n:"DSW1",mac:"0000.5e00.5311",x:130,y:40},{n:"DSW2",mac:"0000.5e00.5312",x:470,y:40},{n:"ASW1",mac:"0000.5e00.5313",x:300,y:200}];
+const LN=[{a:2,b:0,pa:"Gi0/1",pb:"Gi1/0/1",ia:25,ib:1},{a:2,b:1,pa:"Gi0/2",pb:"Gi1/0/1",ia:26,ib:1},{a:0,b:1,pa:"Gi1/0/2",pb:"Gi1/0/2",ia:2,ib:2}];
+const VL=[10,20,30,99],PRI={d:32768,p:24576,s:28672};
+const C={modo:"rapid-pvst",cfg:{10:["d","d"],20:["d","d"],30:["d","d"],99:["d","d"]},up:[true,true,true],pf:true};
+const prio=(s,v)=>s===2?32768:PRI[C.cfg[v][s]];
+const cmpB=(i,j,v)=>prio(i,v)!==prio(j,v)?prio(i,v)-prio(j,v):(SW[i].mac<SW[j].mac?-1:SW[i].mac>SW[j].mac?1:0);
+const pid=(s,j)=>LN[j].a===s?LN[j].ia:LN[j].ib, pnome=(s,j)=>LN[j].a===s?LN[j].pa:LN[j].pb;
+function calc(v){const n=3,comp=[-1,-1,-1];let c=0;
+ for(let i=0;i<n;i++){if(comp[i]>=0)continue;const q=[i];comp[i]=c;while(q.length){const x=q.shift();LN.forEach((l,j)=>{if(!C.up[j])return;const y=l.a===x?l.b:l.b===x?l.a:-1;if(y>=0&&comp[y]<0){comp[y]=c;q.push(y)}})}c++}
+ const raiz=[],rc=[1/0,1/0,1/0],rp=[-1,-1,-1];
+ for(let k=0;k<c;k++){const m=[0,1,2].filter(i=>comp[i]===k);let r=m[0];m.forEach(i=>{if(cmpB(i,r,v)<0)r=i});m.forEach(i=>raiz[i]=r);rc[r]=0;
+  for(let it=0;it<3;it++)LN.forEach((l,j)=>{if(!C.up[j])return;if(rc[l.a]+4<rc[l.b])rc[l.b]=rc[l.a]+4;if(rc[l.b]+4<rc[l.a])rc[l.a]=rc[l.b]+4})}
+ for(let s=0;s<n;s++){if(raiz[s]===s)continue;let best=null;LN.forEach((l,j)=>{if(!C.up[j]||(l.a!==s&&l.b!==s))return;const nb=l.a===s?l.b:l.a,v2=[rc[nb]+4,nb,pid(nb,j)];
+  if(!best||v2[0]<best.v[0]||(v2[0]===best.v[0]&&(cmpB(nb,best.v[1],v)<0||(cmpB(nb,best.v[1],v)===0&&v2[2]<best.v[2]))))best={j,v:v2}});if(best)rp[s]=best.j}
+ const papel={};LN.forEach((l,j)=>{if(!C.up[j]){papel[j+"a"]=papel[j+"b"]="-";return}const aM=rc[l.a]!==rc[l.b]?rc[l.a]<rc[l.b]:cmpB(l.a,l.b,v)<0;
+  for(const[ld,s,d]of[["a",l.a,aM],["b",l.b,!aM]])papel[j+ld]=raiz[s]===s?"D":rp[s]===j?"R":d?"D":"B"});
+ return{raiz,rc,rp,papel}}
+const longo=p=>p.replace(/^Gi/,"GigabitEthernet").replace(/^Fa/,"FastEthernet");
+let ultimo=null;
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ---- configuração por VLAN ---- */
+ const opc=(v,s)=>`<select data-v="${v}" data-s="${s}" aria-label="${SW[s].n} na VLAN ${v}">${[["d","padrão (32768)"],["p","root primary"],["s","root secondary"]].map(([k,t])=>`<option value="${k}" ${C.cfg[v][s]===k?"selected":""}>${t}</option>`).join("")}</select>`;
+ const montaCfg=()=>{$("vcfg").innerHTML=`<b>VLAN</b><b>DSW1</b><b>DSW2</b>`+VL.map(v=>`<span>${v}</span>${opc(v,0)}${opc(v,1)}`).join("");
+  document.querySelectorAll("[data-v]").forEach(e=>e.onchange=()=>{C.cfg[+e.dataset.v][+e.dataset.s]=e.value;$("conv").textContent="";desenha()})};
+ $("ex352").onclick=()=>{C.cfg={10:["p","s"],20:["s","p"],30:["p","s"],99:["s","p"]};montaCfg();$("conv").textContent="";desenha()};
+ $("padrao").onclick=()=>{C.cfg={10:["d","d"],20:["d","d"],30:["d","d"],99:["d","d"]};montaCfg();$("conv").textContent="";desenha()};
+ $("modo").onchange=()=>{C.modo=$("modo").value;desenha()};$("pf").onchange=()=>{C.pf=$("pf").checked;desenha()};
+ [0,1,2].forEach(j=>{$("up"+j).onchange=()=>{const antes=VL.map(v=>calc(v));C.up[j]=$("up"+j).checked;const depois=VL.map(v=>calc(v));
+  const msgs=[];VL.forEach((v,k)=>{const a=antes[k].rp[2],d=depois[k].rp[2];if(a===d)return;
+   if(d<0){msgs.push(`VLAN ${v}: o ASW1 ficou sem caminho até a raiz.`);return}
+   const direta=a>=0&&!C.up[a];
+   msgs.push(`VLAN ${v}: a porta raiz do ASW1 passou de ${a>=0?pnome(2,a):"nenhuma"} para ${pnome(2,d)}. `+(C.modo==="rapid-pvst"?(direta?"No Rapid PVST+, a porta alternativa assume na hora, em menos de 1 s.":"No Rapid PVST+, a negociação resolve em poucos segundos."):(direta?"No PVST+, a nova porta raiz passa por escuta e aprendizado: cerca de 30 s sem tráfego nesta VLAN.":"No PVST+, pode levar até 50 s (20 + 15 + 15).")))});
+  $("conv").innerHTML=msgs.length?msgs.join("<br>"):(C.up[j]?"Enlace religado. Nenhuma porta raiz do ASW1 mudou.":"Nenhuma porta raiz do ASW1 mudou: este enlace não era o caminho ativo de nenhuma VLAN.");desenha()}});
+ $("vlv").onchange=()=>desenha();$("vsw").onchange=()=>desenha();
+ const desenha=()=>{const R={};VL.forEach(v=>R[v]=calc(v));
+  /* tabela */
+  const carga={0:[],1:[]};
+  $("tab").innerHTML=`<tr><th>VLAN</th><th>Raiz</th><th>Uplink ativo no ASW1</th><th>Uplink bloqueado</th></tr>`+VL.map(v=>{const r=R[v],rp=r.rp[2];
+   const blq=[0,1].filter(j=>C.up[j]&&r.papel[j+"a"]==="B").map(j=>LN[j].pa);if(rp===0||rp===1)carga[rp].push(v);
+   return `<tr><td>${v}</td><td>${SW[r.raiz[2]].n}${r.raiz[2]===2?" (sozinho)":""} · ${prio(r.raiz[2],v)+v}</td><td>${rp>=0?pnome(2,rp)+" → "+SW[LN[rp].b].n:"—"}</td><td>${blq.join(", ")||"—"}</td></tr>`}).join("");
+  $("carga").innerHTML=`Uplink Gi0/1 (DSW1): <b>${carga[0].join(", ")||"nenhuma VLAN"}</b> · Uplink Gi0/2 (DSW2): <b>${carga[1].join(", ")||"nenhuma VLAN"}</b>. `+(!carga[0].length||!carga[1].length?`<span class="med">Um uplink está parado para todas as VLANs.</span>`:`<span class="ok">Os dois uplinks trabalham.</span>`);
+  /* desenho da VLAN escolhida */
+  const v=+$("vlv").value,r=R[v];let s=`<svg viewBox="0 0 600 245" width="100%" role="img" aria-label="Árvore da VLAN ${v}">`;
+  LN.forEach((l,j)=>{const A=SW[l.a],B=SW[l.b],bl=r.papel[j+"a"]==="B"||r.papel[j+"b"]==="B";
+   s+=`<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${!C.up[j]?"#94a3b8":bl?"#dc2626":"currentColor"}" stroke-width="3" ${!C.up[j]||bl?'stroke-dasharray="6 5"':""}/>`;
+   if(C.up[j])for(const[ld,X,Y,O]of[["a",A,B,l.a],["b",B,A,l.b]]){const p=r.papel[j+ld],dx=Y.x-X.x,dy=Y.y-X.y,len=Math.hypot(dx,dy),cx=X.x+dx/len*80,cy=X.y+dy/len*80;
+    s+=`<circle cx="${cx}" cy="${cy}" r="10" fill="${p==="R"?"#2563eb":p==="D"?"#16a34a":"#dc2626"}"/><text x="${cx}" y="${cy+4}" text-anchor="middle" fill="#fff" font-weight="700">${p==="B"?"A":p}</text><text x="${cx}" y="${cy+22}" text-anchor="middle" font-size="10">${pnome(O,j)}</text>`}});
+  SW.forEach((w,i)=>{const rz=r.raiz[i]===i;s+=`<rect x="${w.x-60}" y="${w.y-20}" width="120" height="40" rx="8" fill="${rz?"#fde68a":"var(--bg,#fff)"}" stroke="currentColor"/><text x="${w.x}" y="${w.y-4}" text-anchor="middle" font-weight="700"${rz?' style="fill:#1d2430"':""}>${w.n}${rz?" · RAIZ":""}</text><text x="${w.x}" y="${w.y+12}" text-anchor="middle" font-size="10"${rz?' style="fill:#1d2430"':""}>${prio(i,v)+v} · ${w.mac.slice(-4)}</text>`});
+  s+=`<text x="300" y="240" text-anchor="middle" font-size="11">VLAN ${v} · R raiz · D designada · A alternativa (Altn BLK)</text>`;
+  $("topo").innerHTML=s+"</svg>";
+  /* show spanning-tree */
+  const i=+$("vsw").value,w=SW[i],rz=SW[r.raiz[i]],L=[`${w.n}# show spanning-tree vlan ${v}`,"",`VLAN${String(v).padStart(4,"0")}`,`  Spanning tree enabled protocol ${C.modo==="rapid-pvst"?"rstp":"ieee"}`,`  Root ID    Priority    ${prio(r.raiz[i],v)+v}`,`             Address     ${rz.mac}`];
+  if(r.raiz[i]===i)L.push("             This bridge is the root");else{const j=r.rp[i];L.push(`             Cost        ${r.rc[i]}`,`             Port        ${pid(i,j)} (${longo(pnome(i,j))})`)}
+  L.push("             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec","",`  Bridge ID  Priority    ${prio(i,v)+v}  (priority ${prio(i,v)} sys-id-ext ${v})`,`             Address     ${w.mac}`,"","Interface           Role Sts Cost      Prio.Nbr Type","------------------- ---- --- --------- -------- --------------------");
+  if(i===2&&v===10)L.push(`Fa0/5               Desg FWD 19        128.5    P2p${C.pf?" Edge":""}`);
+  LN.forEach((l,j)=>{if(!C.up[j]||(l.a!==i&&l.b!==i))return;const p=r.papel[j+(l.a===i?"a":"b")],t={R:"Root FWD",D:"Desg FWD",B:(C.modo==="rapid-pvst"?"Altn BLK":"Altn BLK")}[p];
+   L.push(`${pnome(i,j).padEnd(20)}${t} 4         128.${String(pid(i,j)).padEnd(5)}P2p`)});
+  $("sh").textContent=L.join("\n")};
+ montaCfg();desenha();
+ /* ---------- proteções ---------- */
+ const PROT=[["nenhuma","Nenhuma"],["pf","PortFast"],["pfbg","PortFast + BPDU guard"],["bf","PortFast + BPDU filter"],["rg","Root guard"],["lg","Loop guard"]];
+ const BG=p=>`%SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port ${p} with BPDU Guard enabled. Disabling port.\n%PM-4-ERR_DISABLE: bpduguard error detected on ${p}, putting ${p} in err-disable state`;
+ const RG=p=>`%SPANTREE-2-ROOTGUARD_BLOCK: Root guard blocking port ${longo(p)} on VLAN0010.`,LG=p=>`%SPANTREE-2-LOOPGUARD_BLOCK: Loop guard blocking port ${longo(p)} on VLAN0010.`;
+ const PF_ENTRE="PortFast numa porta entre switches: ela encaminha antes de o STP avaliar, e pode haver um laço momentâneo.";
+ const LOC={
+  u:{nome:"Porta de usuário do ASW1 (Fa0/5)",p:"Fa0/5",ideal:"pfbg",ev:{
+   pc:["Um computador é ligado",{nenhuma:["med","Sem PortFast, a porta é tratada como enlace para outro switch. O RSTP manda propostas que o computador não responde, e a porta só encaminha depois de cerca de 30 s. O DHCP pode desistir antes.",""],pf:["ok","Porta de borda: encaminha na hora, e o DHCP funciona logo. Ligar e desligar o computador também não gera TCN.",""],pfbg:["ok","Porta de borda: encaminha na hora. O BPDU guard não age, porque o computador não envia BPDU.",""],bf:["med","Encaminha na hora, mas o filtro deixa a porta cega: se um dia chegar um switch aqui, o laço não será detectado.",""],rg:["med","O root guard não faz nada por um computador. Sem PortFast, a porta espera cerca de 30 s.",""],lg:["med","O loop guard não faz nada por um computador. Sem PortFast, a porta espera cerca de 30 s.",""]}],
+   sw:["Um switch não autorizado, com prioridade padrão, ligado com dois cabos em duas tomadas",{nenhuma:["med","O STP recebe os BPDUs e bloqueia uma das duas portas: não há laço, mas o equipamento não autorizado continua na rede.",""],pf:["med","A porta perde o status de borda ao receber o primeiro BPDU e volta a ser uma porta comum do STP, que bloqueia o laço. Até lá, ela já estava encaminhando: pode haver um laço momentâneo.",""],pfbg:["ok","O primeiro BPDU desliga a porta: err-disabled.",BG("FastEthernet0/5")],bf:["ruim","Os BPDUs são ignorados. O STP não enxerga o laço formado pelos dois cabos: tempestade de broadcast.",""],rg:["med","Os BPDUs do intruso são piores que os da raiz, então o root guard não age. O STP bloqueia o laço, mas o equipamento fica na rede.",""],lg:["med","O loop guard não age numa porta designada. O STP bloqueia o laço, mas o equipamento fica na rede.",""]}],
+   raiz:["Um switch com prioridade 0 (BPDU melhor que o da raiz)",{nenhuma:["ruim","O intruso vira a raiz da VLAN. A árvore inteira se recalcula, e o tráfego passa a descer até uma porta de usuário.",""],pf:["ruim","O PortFast não protege nada: o intruso vira a raiz da VLAN.",""],pfbg:["ok","O primeiro BPDU desliga a porta antes de qualquer mudança na árvore.",BG("FastEthernet0/5")],bf:["med","Os BPDUs são ignorados e a raiz não muda, mas a porta fica cega para laços.",""],rg:["ok","A porta fica bloqueada (root-inconsistent) enquanto chegarem BPDUs melhores e volta sozinha quando param. Funciona, mas o padrão nas portas de usuário é o BPDU guard.",RG("Fa0/5")],lg:["ruim","O loop guard não trata BPDU melhor: o intruso vira a raiz.",""]}]}},
+  d:{nome:"Porta do DSW1 voltada para o acesso (Gi1/0/1, designada)",p:"Gi1/0/1",ideal:"rg",ev:{
+   ok:["Os BPDUs normais do ASW1 chegam",{nenhuma:["ok","Nada a fazer: os BPDUs do ASW1 são piores que os da raiz, e a porta segue designada.",""],pf:["ruim",PF_ENTRE,""],pfbg:["ruim","O primeiro BPDU do ASW1 desliga a porta: o acesso perde este uplink.",BG("GigabitEthernet1/0/1")],bf:["ruim","BPDUs ignorados entre switches: um laço entre a distribuição e o acesso não seria detectado.",""],rg:["ok","Nada acontece: os BPDUs do ASW1 são piores que os da raiz. A porta segue designada.",""],lg:["ok","Sem efeito numa porta designada. Não atrapalha, mas não é aqui que o loop guard ajuda.",""]}],
+   raiz:["Alguém configura prioridade 0 num switch abaixo do ASW1",{nenhuma:["ruim","A raiz intrusa vence a eleição. O DSW1 deixa de ser a raiz, e o tráfego entre as distribuições passa pelo acesso.",""],pf:["ruim","O PortFast não protege nada: a raiz intrusa vence.",""],pfbg:["med","A porta cai em err-disabled: a raiz não muda, mas o acesso inteiro perde este uplink até alguém intervir.",BG("GigabitEthernet1/0/1")],bf:["ruim","BPDUs ignorados entre switches: um laço não seria detectado.",""],rg:["ok","A porta fica bloqueada (root-inconsistent) enquanto o BPDU melhor chegar. A raiz continua no DSW1, e a porta volta sozinha quando o problema é corrigido.",RG("Gi1/0/1")],lg:["ruim","O loop guard não trata BPDU melhor: a raiz intrusa vence.",""]}]}},
+  r:{nome:"Uplink do ASW1 para o DSW1 (Gi0/1, porta raiz)",p:"Gi0/1",ideal:"lg",ev:{
+   ok:["Os BPDUs da raiz legítima chegam",{nenhuma:["ok","Normal: é a porta raiz.",""],pf:["ruim",PF_ENTRE,""],pfbg:["ruim","O primeiro BPDU da raiz desliga a porta: o acesso perde o uplink principal.",BG("GigabitEthernet0/1")],bf:["ruim","BPDUs ignorados entre switches: um laço não seria detectado.",""],rg:["ruim","Root guard na porta raiz: os BPDUs da raiz legítima são os melhores e chegam justamente aqui. A porta fica root-inconsistent, e o acesso perde o caminho até a raiz.",RG("Gi0/1")],lg:["ok","Recomendado: se os BPDUs pararem de chegar, a porta fica bloqueada em vez de passar a encaminhar.",""]}]}},
+  a:{nome:"Uplink do ASW1 para o DSW2 (Gi0/2, alternativa)",p:"Gi0/2",ideal:"lg",ev:{
+   uni:["A fibra perde o sentido DSW2 → ASW1 (os BPDUs param de chegar)",{nenhuma:["ruim","Sem BPDUs por cerca de 6 s (três Hellos), a porta conclui que é designada e passa a encaminhar. O sentido ASW1 → DSW2 continua funcionando, os quadros dão a volta, e o laço se forma.",""],pf:["ruim","Além do problema da fibra, PortFast numa porta entre switches. A porta passa a encaminhar e o laço se forma.",""],pfbg:["ruim","Sem BPDUs, o BPDU guard não tem o que detectar. A porta passa a encaminhar e o laço se forma.",""],bf:["ruim","Os BPDUs já eram ignorados. A porta encaminha e o laço se forma.",""],rg:["ruim","O root guard vigia BPDUs melhores, não a falta deles. A porta encaminha e o laço se forma.",""],lg:["ok","A porta fica bloqueada (loop-inconsistent) enquanto os BPDUs não voltarem. Não há laço.",LG("Gi0/2")]}],
+   cai:["O uplink principal Gi0/1 cai (a Gi0/2 precisa assumir)",{nenhuma:["ok","A alternativa assume na hora e vira porta raiz.",""],pf:["ruim",PF_ENTRE,""],pfbg:["ruim","Os BPDUs do DSW2 já tinham desligado esta porta: o ASW1 fica isolado.",BG("GigabitEthernet0/2")],bf:["ruim","BPDUs ignorados entre switches: a porta não participa direito da árvore.",""],rg:["ruim","Ao assumir, a porta passaria a receber o melhor BPDU, o da raiz, e o root guard a bloqueia. O ASW1 fica isolado justamente quando precisava deste uplink.",RG("Gi0/2")],lg:["ok","Os BPDUs continuam chegando, e a alternativa assume normalmente.",""]}]}}};
+ $("pLoc").innerHTML=Object.entries(LOC).map(([k,l])=>`<option value="${k}">${l.nome}</option>`).join("");
+ $("pProt").innerHTML=PROT.map(([k,t])=>`<option value="${k}">${t}</option>`).join("");
+ const evs=()=>{const l=LOC[$("pLoc").value];$("pEv").innerHTML=Object.entries(l.ev).map(([k,e])=>`<option value="${k}">${e[0]}</option>`).join("");$("pOut").innerHTML="Escolha a proteção e clique em Testar.";$("pLog").textContent=""};
+ $("pLoc").onchange=evs;$("pEv").onchange=()=>{$("pOut").innerHTML="Escolha a proteção e clique em Testar.";$("pLog").textContent=""};
+ $("pTest").onclick=()=>{const l=LOC[$("pLoc").value],e=l.ev[$("pEv").value],r=e[1][$("pProt").value];
+  $("pOut").innerHTML=`<span class="${r[0]}">${r[0]==="ok"?"Resultado bom.":r[0]==="med"?"Funciona, com ressalva.":"Problema."}</span> ${r[1]}`+(r[0]!=="ok"?`<br><span class="muted">Para esta porta, o recomendado é: ${PROT.find(p=>p[0]===l.ideal)[1]}.</span>`:"");
+  $("pLog").textContent=r[2]?"Log do switch (formato das mensagens do IOS):\n"+r[2]:""};
+ evs();
+ /* ---------- leitura de linhas ---------- */
+ const LINHAS=[
+  ["  Spanning tree enabled protocol rstp","O modo é Rapid PVST+. Com PVST+ apareceria ieee."],
+  ["  Bridge ID  Priority 28682 (priority 28672 sys-id-ext 10)","Prioridade configurada 28672, o valor do root secondary, somada à VLAN 10. A saída não diz “secundária” (Silvério, p. 238–241)."],
+  ["Gi0/1               Root FWD 4         128.25   P2p","Porta raiz, encaminhando, custo 4 (1 Gb/s), prioridade de porta 128, porta número 25, enlace ponto a ponto."],
+  ["Gi0/2               Altn BLK 4         128.26   P2p","Porta alternativa, descartando: o caminho reserva até a raiz. Assume na hora se a Gi0/1 cair."],
+  ["Fa0/5               Desg FWD 19        128.5    P2p Edge","Porta de computador com PortFast: designada, encaminhando, tipo borda."],
+  ["Fa0/16              Altn BLK 19        128.16   P2p Peer(STP)","O vizinho roda o STP clássico. A porta funciona, mas sem a convergência rápida (Silvério, p. 264)."],
+  ["Fa0/17              Back BLK 100       128.17   Shr","Porta reserva num enlace compartilhado: há um hub no caminho, o switch recebeu o próprio BPDU por esta porta, e o custo 100 vem dos 10 Mb/s (Silvério, p. 259)."],
+  ["Gi1/0/1             Desg BKN*4         128.1    P2p *ROOT_Inc","O root guard agiu: a porta está bloqueada (BKN, de broken) por root-inconsistent, porque chegou um BPDU melhor que o da raiz. Volta sozinha quando ele parar."]];
+ $("linhas").innerHTML=LINHAS.map((l,k)=>`<button class="btn sec" data-l="${k}">${l[0].replace(/</g,"&lt;")}</button>`).join("");
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lOut").innerHTML=LINHAS[+b.dataset.l][1]})}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.5 — Rapid PVST+ e as proteções do STP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Rapid PVST+","rápido, por VLAN e protegido"],ramos:[["RSTP",["proposta e acordo","BPDU de todos a cada 2 s","3 perdidos ≈ 6 s"]],["Papéis e estados",["Root · Desg","Altn · Back","descarte · aprendizado · encaminhamento"]],["Enlaces",["P2p","Edge (PortFast)","Shr (hub)"]],["Por VLAN",["uma instância por VLAN","raiz primária e secundária","os dois uplinks"]],["Portas de usuário",["PortFast","BPDU guard → err-disabled"]],["Entre switches",["root guard → root-inconsistent","loop guard → loop-inconsistent","UDLD"]],["Recuperação",["remover a causa","shutdown / no shutdown","errdisable recovery"]]]},
+anim:{html:`<div class="card"><h2>Campus: uma árvore por VLAN</h2>
+<p class="muted">DSW1, DSW2 e ASW1 ligados a 1 Gb/s (custo 4). MACs na convenção do curso (RFC 9542). Saídas ilustrativas.</p>
+<div class="ops"><button class="btn sec" id="padrao">Tudo no padrão</button><button class="btn" id="ex352">Aplicar o Exemplo 3.5.2</button><label>Modo <select id="modo" aria-label="Modo do STP"><option value="rapid-pvst">rapid-pvst (Rapid PVST+)</option><option value="pvst">pvst (PVST+, STP clássico)</option></select></label></div>
+<div class="vcfg" id="vcfg"></div>
+<table class="res" id="tab"></table><p class="reco" id="carga" aria-live="polite"></p>
+<div class="ops"><b>Enlaces:</b><label><input type="checkbox" id="up0" checked> ASW1 Gi0/1 – DSW1</label><label><input type="checkbox" id="up1" checked> ASW1 Gi0/2 – DSW2</label><label><input type="checkbox" id="up2" checked> DSW1 – DSW2</label></div>
+<p class="reco" id="conv" aria-live="polite"></p>
+<div class="ops">Desenhar a VLAN <select id="vlv" aria-label="VLAN desenhada"><option>10</option><option>20</option><option>30</option><option>99</option></select></div>
+<div id="topo"></div>
+<div class="ops"><code>show spanning-tree vlan</code> (VLAN desenhada) no <select id="vsw" aria-label="Switch"><option value="2">ASW1</option><option value="0">DSW1</option><option value="1">DSW2</option></select><label><input type="checkbox" id="pf" checked> PortFast na Fa0/5 do ASW1 (PC, VLAN 10)</label></div>
+<div class="term" id="sh"></div></div>
+<div class="card"><h2>Proteções: a certa no lugar certo</h2><p class="muted">Mensagens no formato do IOS (aula; nota E.6 do curso). Resultado ilustrativo.</p>
+<div class="ops"><label>Porta <select id="pLoc" aria-label="Porta"></select></label></div>
+<div class="ops"><label>Acontecimento <select id="pEv" aria-label="Acontecimento"></select></label></div>
+<div class="ops"><label>Proteção <select id="pProt" aria-label="Proteção"></select></label><button class="btn" id="pTest">Testar</button></div>
+<p class="reco" id="pOut" aria-live="polite"></p><div class="term" id="pLog"></div></div>
+<div class="card"><h2>Decifre a linha</h2><p>Linhas ilustrativas, no formato do <code>show spanning-tree</code> do IOS. Clique numa linha.</p><div class="linhas" id="linhas"></div><p class="reco" id="lOut" aria-live="polite">Explique a linha antes de clicar.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Estados: 802.1D × RSTP</h2><table><tr><th>802.1D</th><th>RSTP</th><th>Encaminha?</th><th>Aprende MACs?</th></tr><tr><td>Desativada</td><td>Descarte</td><td>Não</td><td>Não</td></tr><tr><td>Bloqueio</td><td>Descarte</td><td>Não</td><td>Não</td></tr><tr><td>Escuta</td><td>Descarte</td><td>Não</td><td>Não</td></tr><tr><td>Aprendizado</td><td>Aprendizado</td><td>Não</td><td>Sim</td></tr><tr><td>Encaminhamento</td><td>Encaminhamento</td><td>Sim</td><td>Sim</td></tr></table></div>
+<div class="card"><h2>Proteções: onde e o que aparece</h2><table><tr><th>Proteção</th><th>Onde</th><th>Quando age</th><th>Estado</th></tr><tr><td>PortFast</td><td>Portas de computador</td><td>Sempre: pula a espera</td><td><code>P2p Edge</code></td></tr><tr><td>BPDU guard</td><td>Portas de computador</td><td>Chegou qualquer BPDU</td><td>err-disabled (precisa de intervenção)</td></tr><tr><td>Root guard</td><td>Distribuição, voltada para o acesso</td><td>Chegou BPDU melhor que o da raiz</td><td><code>BKN* … *ROOT_Inc</code> (volta sozinha)</td></tr><tr><td>Loop guard</td><td>Portas raiz e alternativas entre switches</td><td>Os BPDUs pararam</td><td><code>BKN* … *LOOP_Inc</code> (volta sozinha)</td></tr></table></div>
+<div class="card"><h2>Prioridades</h2><table><tr><th>Valor</th><th>Origem</th></tr><tr><td>32768</td><td>Padrão</td></tr><tr><td>28672</td><td><code>root secondary</code></td></tr><tr><td>24576</td><td><code>root primary</code> (ou menos, se já houver raiz menor)</td></tr><tr><td>0 a 61440</td><td><code>priority</code>, em múltiplos de 4096</td></tr></table></div>`,
+sim:{titulo:"Simulação: o STP no plantão",intro:"Escolha a resposta certa.",fim:"Computador: PortFast e BPDU guard. Entre switches: root guard para baixo e loop guard nas raízes e alternativas.",casos:[
+{p:"🐢 \"O computador demora quase meio minuto para pegar IP ao ligar.\"",o:["Porta sem PortFast","Servidor DHCP lento"],c:0,e:"Sem PortFast, a porta espera antes de encaminhar."},
+{p:"🔌 Uma porta de usuário apareceu em err-disabled, com BLOCK_BPDUGUARD no log.",o:["Alguém ligou um switch: remova-o e dê shutdown/no shutdown","Basta dar no shutdown"],c:0,e:"Sem remover a causa, a porta cai de novo."},
+{p:"👑 A raiz da VLAN 10 virou um switch de mesa do 3º andar.",o:["Faltou BPDU guard ou root guard","O DSW1 queimou"],c:0,e:"Um BPDU melhor entrou por uma porta sem proteção."},
+{p:"🧵 A fibra até o DSW2 perdeu um sentido, e surgiu um laço.",o:["Faltou loop guard (ou UDLD) na porta alternativa","Faltou PortFast"],c:0,e:"Sem BPDUs, a alternativa passou a encaminhar."},
+{p:"🚫 Depois de pôr root guard no uplink do acesso, o switch ficou isolado.",o:["Root guard na porta raiz bloqueia a raiz legítima","Erro de VLAN"],c:0,e:"O root guard vai na distribuição, voltado para baixo."},
+{p:"⚖️ O uplink para o DSW2 nunca carrega tráfego.",o:["Todas as VLANs têm raiz no DSW1: divida as raízes por VLAN","Cabo com defeito"],c:0,e:"Exemplo 3.5.2."},
+{p:"🔎 No show aparece Peer(STP) numa porta.",o:["O vizinho roda STP clássico: sem convergência rápida ali","A porta está com defeito"],c:0,e:"Compatível, mas lento."},
+{p:"🧾 O switch secundário mostra 28682 e não diz \"secondary\".",o:["Normal: o IOS grava só a prioridade","O comando falhou"],c:0,e:"28672 + VLAN 10."}]},
+quiz:[
+{p:"Como o RSTP converge rápido?",o:["Com temporizadores menores","Com proposta e acordo entre vizinhos","Desligando o Max Age"],c:1,e:"O vizinho responde à proposta com um acordo, e a porta encaminha sem esperar os 30 s."},
+{p:"Quantos estados de porta tem o RSTP?",o:["Três","Quatro","Cinco"],c:0,e:"Descarte, aprendizado e encaminhamento."},
+{p:"A porta de reserva (Back) só aparece:",o:["Em enlaces de fibra","Quando o switch recebe o próprio BPDU por outra porta","Na raiz"],c:1,e:"Acontece com duas portas do switch no mesmo hub ou com um cabo ligado entre elas."},
+{p:"Rapid PVST+ significa:",o:["Uma instância de RSTP por VLAN","Uma árvore para todas as VLANs","STP sem BPDU"],c:0,e:"Cada VLAN tem a sua raiz e a sua porta bloqueada."},
+{p:"root secondary ajusta a prioridade para:",o:["24576","28672","32768"],c:1,e:"24576 é o valor de root primary, e 32768, o padrão."},
+{p:"Na VLAN 10, a prioridade 24576 aparece como:",o:["24576","24586","24577"],c:1,e:"sys-id-ext 10."},
+{p:"BPDU guard, ao receber um BPDU:",o:["Bloqueia temporariamente","Põe a porta em err-disabled","Ignora o BPDU"],c:1,e:"A porta só volta depois de reativada. Bloquear temporariamente é o que fazem o root guard e o loop guard."},
+{p:"Onde vai o root guard?",o:["Na porta raiz do acesso","Nas portas da distribuição voltadas para o acesso","Nas portas de computador"],c:1,e:"Na porta raiz, ele bloquearia a raiz legítima."},
+{p:"O loop guard protege contra:",o:["BPDUs que deixam de chegar","BPDUs melhores","Switches não autorizados"],c:0,e:"Sem ele, a porta alternativa passaria a encaminhar, e o laço se formaria."},
+{p:"Além de pular a espera, o PortFast:",o:["Dobra a velocidade","Evita TCN quando o computador liga e desliga","Desliga o STP na VLAN"],c:1,e:"A tabela MAC dos switches não é limpa a cada computador ligado."}],
+flash:[["RSTP","IEEE 802.1w; converge por proposta e acordo."],["Proposta e acordo","Bits do BPDU que fazem a porta encaminhar na hora."],["Alternativa (Altn)","Reserva até a raiz; assume na hora."],["Reserva (Back)","Reserva de uma designada do próprio switch, no mesmo segmento; rara."],["Estados do RSTP","Descarte, aprendizado, encaminhamento."],["Edge","Porta com PortFast."],["Shr","Enlace compartilhado (half-duplex)."],["Peer(STP)","Vizinho com STP clássico."],["Rapid PVST+","Um RSTP por VLAN; padrão a partir do IOS 15.2(4)E."],["root primary / secondary","24576 / 28672; gravados como priority."],["TCN","Aviso de mudança de topologia; o PortFast evita."],["BPDU guard","BPDU na porta → err-disabled."],["Root guard","BPDU melhor → root-inconsistent."],["Loop guard","BPDUs param → loop-inconsistent."],["UDLD","Detecta enlace de um sentido só."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: modo rápido, raiz e BPDU guard</h2>
+<p class="aviso"><b>Situação:</b> são os passos 4 a 9 do Lab 3.3 do curso (triângulo SW1–SW2–SW3), executados no Packet Tracer 9.0.1. A escolha da raiz e a queda do enlace foram refeitas no 9.2.0. Packet Tracer (veja as notas E.6 e E.7) ou EVE-NG.</p>
+<ol><li>Ative <code>spanning-tree mode rapid-pvst</code> nos três switches e confira <code>protocol rstp</code>.</li><li>Faça o SW1 raiz primária da VLAN 10 e o SW2 secundária. Confira 24586 e 28682.</li><li>Deixe um ping contínuo de PC1 a PC2, desligue o enlace SW1–SW2 e conte os pings perdidos.</li><li>Configure PortFast e BPDU guard nas Fa0/1 do SW2 e do SW3.</li><li>Ligue o switch extra na Fa0/1 do SW3 e registre o log.</li><li>Remova o switch extra e recupere a porta.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>As saídas dos passos 1 e 2 com as prioridades explicadas.</li><li>O número de pings perdidos no passo 3, comparado com o que o PVST+ perderia.</li><li>O log do BPDU guard e a porta de volta ao ar só depois de remover a causa.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

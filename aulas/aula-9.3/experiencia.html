@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:220px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+.chk{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.barra{display:flex;height:14px;border-radius:7px;overflow:hidden;background:rgba(148,163,184,.35);margin:6px 0 2px}
+.barra i{display:block;background:#16a34a;min-width:2px}
+tr.fx td{background:rgba(220,38,38,.08)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const tempo=s=>s<1e-3?fmt(s*1e6,3)+" µs":s<1?fmt(s*1e3,3)+" ms":fmt(s,3)+" s";
+const taxa=b=>b>=1e9?fmt(b/1e9,3)+" Gb/s":b>=1e6?fmt(b/1e6,3)+" Mb/s":b>=1e3?fmt(b/1e3,2)+" kb/s":fmt(b,1)+" b/s";
+const pct=u=>u>=0.01?fmt(u*100,2)+"%":fmt(u*100,4)+"%";
+
+/* ---------- 1. Construção passo a passo ---------- */
+const FALHAS={nenhuma:"nenhuma falha",dcorr:"dados corrompidos",acorr:"ACK corrompido",dperd:"dados perdidos",aperd:"ACK perdido",atras:"ACK atrasado"};
+function rdt(ck,sq,tm,falha){const D=["um","dois","tres"],R=[],ent=[];let esp=0,env=0,trav=false,nota="";
+ const row=(r,c,x,f)=>R.push({r,c,x,f});
+ if(!ck&&["acorr","aperd","atras"].includes(falha))nota="Sem confirmações, não existe ACK para falhar: a falha escolhida não se aplica.";
+ for(let i=0;i<3&&!trav;i++){const d=D[i],s=i%2;let at=0,rec=false;
+  while(at<6){const f=i===1&&at===0?falha:"nenhuma",tag=`"${d}"${sq?` (seq ${s})`:""}`,de=at?" de novo":"";env++;
+   if(!ck){if(f==="dcorr"){row(`envia ${tag}`,"troca bits","não tem como conferir: entrega lixo à aplicação",1);ent.push("lixo")}
+    else if(f==="dperd"){row(`envia ${tag}`,"perde o pacote","não recebe nada",1);R[R.length-1].r+="; sem ACK, segue para o próximo"}
+    else{row(`envia ${tag}`,"entrega","entrega à aplicação");ent.push(d)}
+    break}
+   if(f==="dperd"){row(`envia ${tag}${de}`,"perde o pacote","não recebe nada",1);
+    if(tm){row("temporizador vence: retransmite","—","—");at++;continue}
+    row("espera o ACK… para sempre","—","—",1);trav=true;break}
+   if(f==="dcorr"){row(`envia ${tag}${de}`,"troca bits","checksum falha: responde NAK",1);row("recebe o NAK: retransmite","—","—");at++;continue}
+   let rx;if(sq){if(s===esp){rx="checksum ok: entrega e responde ACK"+` ${s}`;ent.push(d);esp^=1}else rx=`seq ${s} já recebida: descarta a duplicata e confirma de novo`}
+   else{rx=rec?"checksum ok, mas não sabe que é cópia: entrega de novo e responde ACK":"checksum ok: entrega e responde ACK";ent.push(d)}
+   rec=true;
+   if(f==="acorr"){row(`envia ${tag}${de}`,"entrega; na volta, troca bits do ACK",rx,1);row("resposta ilegível: retransmite por segurança","—","—");at++;continue}
+   if(f==="aperd"){row(`envia ${tag}${de}`,"entrega; na volta, perde o ACK",rx,1);
+    if(tm){row("temporizador vence: retransmite","—","—");at++;continue}
+    row("espera o ACK… para sempre","—","—",1);trav=true;break}
+   if(f==="atras"){if(!tm){row(`envia ${tag}${de}`,"entrega; o ACK volta atrasado",rx);row("sem temporizador, espera mais; recebe o ACK: próximo","—","—");break}
+    row(`envia ${tag}${de}`,"entrega; o ACK volta atrasado",rx,1);row("o temporizador vence antes do ACK: retransmite","—","—",1);
+    env++;let rx2;if(sq)rx2=`seq ${s} já recebida: descarta a duplicata e confirma de novo`;else{rx2="não sabe que é cópia: entrega de novo";ent.push(d)}
+    row(`envia ${tag} de novo`,"entrega",rx2,1);row(`recebe o ACK atrasado: próximo${sq?"; o ACK da cópia chega depois e é ignorado":""}`,"—","—");break}
+   row(`envia ${tag}${de}`,"entrega",rx);row(`recebe o ACK${sq?` ${s}`:""}: próximo`,"—","—");break}}
+ let v;const certo=ent.join(" ")==="um dois tres";
+ if(trav)v={c:"ruim",t:"O remetente ficou parado para sempre: sem temporizador, uma perda não é recuperada."};
+ else if(ent.includes("lixo"))v={c:"ruim",t:"A aplicação recebeu lixo: sem checksum, o receptor não percebe a corrupção."};
+ else if(ent.length<3)v={c:"ruim",t:"Um dado sumiu e ninguém percebeu: sem confirmação, o remetente não sabe da perda."};
+ else if(!certo)v={c:"ruim",t:"A aplicação recebeu um dado duas vezes: sem número de sequência, o receptor não reconhece a cópia."};
+ else v={c:"ok",t:"A aplicação recebeu um, dois, tres, uma vez cada, na ordem."};
+ return{R,ent,env,v,nota}}
+
+/* ---------- 3. Pare e espere com perdas (modelo do programa da Trilha Python) ---------- */
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function rodada(n,pd,pa,rtt,to,r,log){let t=0,env=0,dup=0;
+ for(let i=0;i<n;i++){const A=[];let rec=false,k=0;
+  for(;;){k++;env++;const dOk=r()>=pd;let txt;
+   if(dOk){if(rec){dup++;txt="chega; é cópia, o receptor descarta e confirma"}else{rec=true;txt="chega"}}else txt="dado perdido";
+   let ack="—";if(dOk){if(r()>=pa){A.push(t+rtt);ack=`ACK chega em ${fmt(t+rtt,1)} ms`}else ack="ACK perdido"}
+   const a=A.filter(x=>x>=t&&x<=t+to).sort((x,y)=>x-y)[0];
+   if(log&&log.length<40)log.push([fmt(t,1),`${i+1}${k>1?` (envio ${k})`:""}`,txt,ack,a!==undefined?"recebe o ACK":`prazo vence em ${fmt(t+to,1)} ms`]);
+   if(a!==undefined){t=a;break}t+=to;if(k>100000)break}}
+ return{t,env,dup}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const B=()=>{const ck=$("rCk").checked,sq=$("rSq").checked,tm=$("rTm").checked,f=$("rF").value,o=$("rOut");
+  if((sq||tm)&&!ck){o.innerHTML='<span class="ruim">O número de sequência e o temporizador dependem das confirmações: marque também "Checksum + ACK/NAK".</span>';return}
+  const r=rdt(ck,sq,tm,f);
+  o.innerHTML=`${r.nota?`<p class="muted" style="margin:0 0 6px">${r.nota}</p>`:""}<div class="tw"><table><tr><th>#</th><th>Remetente</th><th>Canal</th><th>Receptor</th></tr>${r.R.map((x,i)=>`<tr${x.f?' class="fx"':""}><td>${i+1}</td><td>${x.r}</td><td>${x.c}</td><td>${x.x}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0"><b>A aplicação recebeu:</b> <span class="mono">${r.ent.length?r.ent.join(", "):"nada"}</span> · <b>envios:</b> ${r.env}.</p><p style="margin:4px 0 0" class="${r.v.c}">${r.v.t}</p>`};
+ ["rCk","rSq","rTm","rF"].forEach(i=>$(i).onchange=B);
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const u=b.dataset.r.split(";");$("rCk").checked=u[0]==="1";$("rSq").checked=u[1]==="1";$("rTm").checked=u[2]==="1";$("rF").value=u[3];B()});
+ document.querySelector("[data-r]").click();
+ /* 2 */
+ const U=()=>{const o=$("uOut"),R=num($("uR").value,0.001,1e6),L=int($("uL").value,20,65535),T=num($("uT").value,0,10000),N=int($("uN").value,1,1e6),E=[];
+  if(R===null)E.push("Taxa do enlace: número maior que 0, até 1.000.000 Mb/s (aceita vírgula decimal).");
+  if(L===null)E.push("Pacote: número inteiro de 20 a 65.535 bytes.");
+  if(T===null)E.push("RTT: de 0 a 10.000 ms (aceita vírgula decimal).");
+  if(N===null)E.push("Pacotes em voo: número inteiro de 1 a 1.000.000.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const bits=L*8,tx=bits/(R*1e6),rtt=T/1000,ciclo=rtt+tx,u1=tx/ciclo,uN=Math.min(1,N*tx/ciclo),need=Math.ceil(1+rtt/tx-1e-9);
+  o.innerHTML=`<div class="tw"><table><tr><th>Conta</th><th>Resultado</th></tr>
+<tr><td>L/R = ${fmt(bits,0)} bits ÷ ${taxa(R*1e6)}</td><td><b>${tempo(tx)}</b></td></tr>
+<tr><td>U ("pare e espere") = ${tempo(tx)} ÷ (${tempo(rtt)} + ${tempo(tx)})</td><td><b>${pct(u1)}</b> · vazão ${taxa(u1*R*1e6)}</td></tr>
+<tr><td>Pacotes em voo para ocupar o enlace: 1 + RTT ÷ (L/R)</td><td><b>${fmt(need,0)}</b> (≈ ${fmt(need*L,0)} bytes)</td></tr>
+${N>1?`<tr><td>Com ${fmt(N,0)} pacotes em voo: ${fmt(N,0)} × ${tempo(tx)} ÷ ${tempo(ciclo)}</td><td><b>${pct(uN)}</b> · vazão ${taxa(uN*R*1e6)}${N*tx>=ciclo?" (enlace cheio)":""}</td></tr>`:""}</table></div>
+<p style="margin:8px 0 0">Num ciclo de ${tempo(ciclo)}, o remetente transmite (verde) ${pct(uN)} do tempo${N>1?` com ${fmt(N,0)} pacotes em voo`:""}:</p><div class="barra" role="img" aria-label="Transmitindo ${pct(uN)} do tempo"><i style="width:${uN*100}%"></i></div>
+<p class="muted" style="margin:2px 0 0">${uN<0.005?"A parte verde aparece com a largura mínima: na escala real, ela seria invisível.":uN>=1?"O remetente transmite o tempo todo.":"O cinza é a espera pelo ACK."}</p>`};
+ ["uR","uL","uT","uN"].forEach(i=>$(i).oninput=U);
+ document.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{const u=b.dataset.u.split(";");["uR","uL","uT","uN"].forEach((i,k)=>$(i).value=u[k]);U()});
+ document.querySelector("[data-u]").click();
+ /* 3 */
+ const S=()=>{const o=$("sOut"),n=int($("sN").value,1,1000),pd=num($("sPd").value,0,99),pa=num($("sPa").value,0,99),rtt=num($("sRtt").value,0,10000),to=num($("sTo").value,1,60000),rod=int($("sRod").value,1,1000),sem=int($("sSem").value,0,2147483647),E=[];
+  if(n===null)E.push("Pacotes: número inteiro de 1 a 1.000.");
+  if(pd===null)E.push("Perda dos dados: de 0 a 99 (%).");
+  if(pa===null)E.push("Perda dos ACKs: de 0 a 99 (%).");
+  if(rtt===null)E.push("RTT: de 0 a 10.000 ms.");
+  if(to===null)E.push("Temporizador: de 1 a 60.000 ms.");
+  if(rod===null)E.push("Rodadas: número inteiro de 1 a 1.000.");
+  if(sem===null)E.push("Semente: número inteiro de 0 a 2.147.483.647.");
+  if(!E.length&&n*rod>20000)E.push("Pacotes × rodadas: até 20.000 nesta ferramenta.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=rng(sem),log=[],P=[];for(let k=0;k<rod;k++)P.push(rodada(n,pd/100,pa/100,rtt,to,r,k===0?log:null));
+  const m=f=>P.reduce((s,x)=>s+f(x),0)/rod,mn=f=>Math.min(...P.map(f)),mx=f=>Math.max(...P.map(f));
+  const q=(1-pd/100)*(1-pa/100),eEnv=n/q,eT=n*rtt+n*(1/q-1)*to;
+  o.innerHTML=`<p style="margin:0 0 6px"><b>${fmt(rod,0)} rodada${rod>1?"s":""} de ${fmt(n,0)} pacote${n>1?"s":""}:</b> envios em média <b>${fmt(m(x=>x.env))}</b> (de ${fmt(mn(x=>x.env),0)} a ${fmt(mx(x=>x.env),0)}) · retransmissões ${fmt(m(x=>x.env)-n)} · cópias que chegaram ao receptor ${fmt(m(x=>x.dup))} · tempo médio <b>${fmt(m(x=>x.t),1)} ms</b> (de ${fmt(mn(x=>x.t),1)} a ${fmt(mx(x=>x.t),1)}).</p>
+${to>=rtt?`<p style="margin:0 0 6px">Esperado: cada envio dá certo com probabilidade (1 − ${fmt(pd)}%) × (1 − ${fmt(pa)}%) = ${fmt(q,4)}. Envios ≈ ${fmt(n,0)} ÷ ${fmt(q,4)} = <b>${fmt(eEnv)}</b>; tempo ≈ ${fmt(n,0)} × RTT + retransmissões × prazo = <b>${fmt(eT,1)} ms</b>. Com poucas rodadas, a média sorteada varia em torno disso.</p>`:`<p class="med" style="margin:0 0 6px">O temporizador (${fmt(to)} ms) é menor que o RTT (${fmt(rtt)} ms): o prazo vence antes de qualquer ACK chegar, e o remetente retransmite pacotes que não se perderam. As "cópias que chegaram ao receptor" medem esse desperdício.</p>`}
+<details><summary>Linha do tempo da 1ª rodada${log.length>=40?" (primeiros 40 envios)":""}</summary><div class="tw"><table><tr><th>t (ms)</th><th>Pacote</th><th>Dado</th><th>ACK</th><th>Remetente</th></tr>${log.map(x=>`<tr><td>${x.join("</td><td>")}</td></tr>`).join("")}</table></div></details>`};
+ ["sN","sPd","sPa","sRtt","sTo","sRod","sSem"].forEach(i=>$(i).oninput=S);
+ document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const u=b.dataset.s.split(";");["sN","sPd","sPa","sRtt","sTo","sRod","sSem"].forEach((i,k)=>$(i).value=u[k]);S()});
+ document.querySelector("[data-s]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.3 — Princípios da transferência confiável",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · Fundamentos além do CCNA · Conteúdo da aula, a Trilha Python executada e o TFTP do Lab 12.1",
+deck:window.DECK,
+mapa:{centro:["Transferência confiável"],ramos:[["Checksum",["detecta corrupção","ACK / NAK","retransmissão"]],["Número de sequência",["duplicatas","ordem","0 e 1 no pare e espere"]],["Temporizador",["recupera perdas","curto: cópias","longo: espera"]],["Pare e espere",["um pacote por vez","U = (L/R) ÷ (RTT + L/R)","9.3.1: ≈ 0,04%"]],["Pipelining",["vários em voo","1 + RTT ÷ (L/R)","GBN e SR (9.4)"]],["Na prática",["TFTP","aplicações sequenciais","TCP (9.5 a 9.7)"]]]},
+anim:{html:`<div class="card"><h2>Construção passo a passo</h2>
+<div class="chk"><label><input type="checkbox" id="rCk"> Checksum + ACK/NAK</label><label><input type="checkbox" id="rSq"> Número de sequência</label><label><input type="checkbox" id="rTm"> Temporizador</label></div>
+<div class="form"><label for="rF">Falha no 1º envio de "dois"</label><select id="rF">${Object.entries(FALHAS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>
+<div class="ops"><button class="btn sec" data-r="0;0;0;nenhuma">Canal perfeito</button><button class="btn sec" data-r="0;0;0;dcorr">Corrompe, sem checksum</button><button class="btn sec" data-r="1;0;0;dcorr">Checksum + ACK/NAK</button><button class="btn sec" data-r="1;0;0;acorr">ACK corrompido, sem sequência</button><button class="btn sec" data-r="1;1;0;acorr">ACK corrompido, com sequência</button><button class="btn sec" data-r="1;1;0;dperd">Perda, sem temporizador</button><button class="btn sec" data-r="1;0;1;aperd">ACK perdido, sem sequência</button><button class="btn sec" data-r="1;1;1;aperd">ACK perdido, protocolo completo</button><button class="btn sec" data-r="1;1;1;atras">Temporizador curto</button></div>
+<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Três pacotes: "um", "dois" e "tres". Só o primeiro envio de "dois" sofre a falha; os demais passam limpos. Em vermelho, as linhas afetadas.</p></div>
+<div class="card"><h2>Utilização do "pare e espere"</h2>
+<div class="form"><label for="uR">Taxa do enlace (Mb/s)</label><input id="uR" inputmode="decimal">
+<label for="uL">Pacote (bytes)</label><input id="uL" inputmode="numeric">
+<label for="uT">RTT (ms)</label><input id="uT" inputmode="decimal">
+<label for="uN">Pacotes em voo</label><input id="uN" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-u="1000;1500;30;1">Exemplo 9.3.1</button><button class="btn sec" data-u="10000;1500;30;1">10 Gb/s, mesmo RTT</button><button class="btn sec" data-u="100;1460;1;1">Exemplo 9.3.2 (LAN)</button><button class="btn sec" data-u="1000;1500;30;100">100 em voo</button><button class="btn sec" data-u="1000;1500;30;2501">2.501 em voo</button><button class="btn sec" data-u="100;544;50;1">TFTP numa WAN</button></div>
+<div class="reco" id="uOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">"Pacotes em voo" = 1 é o "pare e espere". No atalho TFTP, o pacote tem 512 bytes de dados + 4 do cabeçalho TFTP (RFC 1350) + 8 do UDP + 20 do IP; a taxa de 100 Mb/s e o RTT de 50 ms são ilustrativos. O ACK é tratado como instantâneo de transmitir.</p></div>
+<div class="card"><h2>Pare e espere com perdas</h2>
+<div class="form"><label for="sN">Pacotes</label><input id="sN" inputmode="numeric">
+<label for="sPd">Perda dos dados (%)</label><input id="sPd" inputmode="decimal">
+<label for="sPa">Perda dos ACKs (%)</label><input id="sPa" inputmode="decimal">
+<label for="sRtt">RTT (ms)</label><input id="sRtt" inputmode="decimal">
+<label for="sTo">Temporizador (ms)</label><input id="sTo" inputmode="decimal">
+<label for="sRod">Rodadas</label><input id="sRod" inputmode="numeric">
+<label for="sSem">Semente</label><input id="sSem" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-s="3;20;0;0;500;20;1">Como na Trilha: 20%</button><button class="btn sec" data-s="3;40;0;0;500;20;1">40% de perda</button><button class="btn sec" data-s="3;0;0;0;500;20;1">Sem perdas</button><button class="btn sec" data-s="3;0;20;0;500;20;1">ACKs perdidos</button><button class="btn sec" data-s="3;0;0;100;50;20;1">Temporizador curto</button><button class="btn sec" data-s="3;20;0;0;5000;20;1">Temporizador longo</button><button class="btn sec" data-s="1000;10;0;20;100;20;7">1.000 pacotes, WAN</button></div>
+<div class="reco" id="sOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo: perdas independentes; o remetente aceita qualquer ACK do pacote atual que chegue dentro do prazo, inclusive o de um envio anterior. O atalho "Como na Trilha" usa os valores do programa (3 pacotes, 20% de perda, prazo de 0,5 s, mesmo PC).</p></div>`,init:initAnim},
+info:`<div class="card"><h2>As quatro peças</h2><div class="tw"><table><tr><th>Peça</th><th>Resolve</th></tr><tr><td>Checksum</td><td>corrupção</td></tr><tr><td>ACK (e NAK)</td><td>o remetente saber o que chegou</td></tr><tr><td>Número de sequência</td><td>duplicatas e ordem</td></tr><tr><td>Temporizador</td><td>perdas</td></tr></table></div></div>
+<div class="card"><h2>Construção falha por falha</h2><div class="tw"><table><tr><th>O canal…</th><th>Sem a peça nova</th><th>Peça nova</th></tr><tr><td>corrompe</td><td>lixo entregue</td><td>checksum + ACK/NAK + retransmissão</td></tr><tr><td>corrompe o ACK</td><td>duplicata entregue</td><td>número de sequência (0 e 1)</td></tr><tr><td>perde</td><td>remetente parado para sempre</td><td>temporizador</td></tr></table></div></div>
+<div class="card"><h2>Fórmulas</h2><table><tr><td>Tempo de transmissão</td><td class="mono">L/R</td></tr><tr><td>Utilização, pare e espere</td><td class="mono">(L/R) ÷ (RTT + L/R)</td></tr><tr><td>Para ocupar o enlace</td><td class="mono">1 + RTT ÷ (L/R) em voo</td></tr><tr><td>Com N em voo</td><td class="mono">mín(1, N·(L/R) ÷ (RTT + L/R))</td></tr></table></div>
+<div class="card"><h2>Armadilhas</h2><table><tr><td>Enlace mais rápido</td><td>U piora no pare e espere</td></tr><tr><td>RTT pequeno</td><td>ainda desperdiça (9.3.2: 10,5%)</td></tr><tr><td>Prazo &lt; RTT</td><td>retransmissões desnecessárias</td></tr><tr><td>Prazo muito longo</td><td>cada perda custa caro</td></tr></table></div>`,
+sim:{titulo:"Simulação: confiabilidade no dia a dia",intro:"Escolha a melhor resposta.",fim:"Confiabilidade custa espera; o pipelining recupera o enlace.",casos:[
+{p:"🗂️ Copiar uma imagem de IOS por TFTP através de uma WAN leva horas.",o:["Cada bloco espera o seu ACK: o RTT domina","Falta banda no enlace"],c:0,e:"Prefira SCP ou HTTP(S)."},
+{p:"⚡ O enlace passou de 1 Gb/s para 10 Gb/s, e a cópia em \"pare e espere\" não acelerou.",o:["O tempo parado é o RTT, que não mudou","O enlace novo está com defeito"],c:0,e:"L/R cai, a espera fica."},
+{p:"🔁 O receptor recebe duas vezes o mesmo pacote, com o mesmo número de sequência.",o:["O ACK se perdeu ou atrasou, e o remetente retransmitiu","O checksum falhou"],c:0,e:"Ele descarta a cópia e confirma de novo."},
+{p:"⏱️ Muitas retransmissões, mas a rede quase não perde pacotes.",o:["Temporizador menor que o RTT","Checksum desligado"],c:0,e:"O prazo vence antes de o ACK chegar."},
+{p:"🧱 Depois de uma perda, o remetente nunca mais enviou nada.",o:["Falta o temporizador","Falta o checksum"],c:0,e:"Sem prazo, ele espera para sempre."},
+{p:"🔢 Por que, no \"pare e espere\", bastam os números 0 e 1?",o:["Só há um pacote em trânsito de cada vez","Porque os pacotes são pequenos"],c:0,e:"Basta distinguir o próximo do repetido."},
+{p:"🌐 Uma aplicação faz 200 consultas, uma depois da outra, a um servidor com RTT de 40 ms.",o:["Leva pelo menos 8 s, com qualquer banda","Com mais banda, termina em milissegundos"],c:0,e:"200 × 40 ms; consultas em paralelo ajudam."},
+{p:"📡 1 Gb/s, RTT de 30 ms, pacotes de 1500 bytes: quantos pacotes em voo ocupam o enlace?",o:["Cerca de 2.501","2"],c:0,e:"1 + 30 ms ÷ 12 µs."}]},
+quiz:[
+{p:"Peça que detecta corrupção:",o:["Checksum","Temporizador","Número de sequência"],c:0,e:"O temporizador trata a perda, e o número de sequência, a cópia."},
+{p:"Peça que recupera perdas:",o:["Temporizador","Checksum","NAK"],c:0,e:"Sem resposta no prazo, o remetente envia de novo."},
+{p:"Permite reconhecer uma duplicata:",o:["Número de sequência","Checksum","NAK"],c:0,e:"O receptor já viu aquele número e descarta a cópia."},
+{p:"Números de sequência suficientes no \"pare e espere\":",o:["0 e 1","0 a 255","Nenhum"],c:0,e:"Só há um pacote em trânsito: o próximo ou o repetido."},
+{p:"Utilização do \"pare e espere\":",o:["(L/R) ÷ (RTT + L/R)","RTT ÷ (L/R)","L × R"],c:0,e:"Tempo transmitindo dividido pelo tempo do ciclo inteiro."},
+{p:"L/R de 1500 bytes a 1 Gb/s:",o:["12 µs","1,5 ms","12 ms"],c:0,e:"12.000 bits ÷ 10⁹ b/s."},
+{p:"Utilização no Exemplo 9.3.1 (1 Gb/s, RTT 30 ms):",o:["≈ 0,04%","≈ 4%","≈ 40%"],c:0,e:"0,012 ÷ 30,012."},
+{p:"No \"pare e espere\", aumentar a taxa R:",o:["Diminui a utilização","Aumenta a utilização","Não muda a utilização"],c:0,e:"O tempo parado não muda e pesa mais; a vazão fica quase igual."},
+{p:"Temporizador curto demais causa:",o:["Retransmissões desnecessárias","Perdas","Corrupção"],c:0,e:"O prazo vence antes de o ACK ter tempo de voltar."},
+{p:"O pipelining exige:",o:["Faixa maior de números de sequência e buffers","Só o checksum","Um enlace mais rápido"],c:0,e:"E uma regra para recuperar perdas: Go-Back-N ou repetição seletiva."}],
+flash:[["Checksum","Detecta corrupção."],["ACK","Confirma o recebimento."],["NAK","Confirmação negativa: pede retransmissão."],["Número de sequência","Reconhece duplicatas e põe em ordem."],["Temporizador","Sem ACK no prazo, retransmite."],["Pare e espere","Um pacote por vez; o próximo só depois do ACK."],["0 e 1","Bastam no pare e espere."],["Duplicata","Descartada e confirmada de novo."],["L/R","Tempo de transmissão do pacote."],["Utilização","(L/R) ÷ (RTT + L/R)."],["Em voo","1 + RTT ÷ (L/R) para ocupar o enlace."],["Pipelining","Vários pacotes sem confirmação."],["Prazo curto","Retransmissões desnecessárias."],["Prazo longo","Cada perda custa caro."],["TFTP","Bloco de 512 bytes, um ACK por bloco."]],
+pratica:{aba:"Trilha Python e TFTP",html:`<div class="card"><h2>"Pare e espere" sobre UDP</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7, receptor e remetente no mesmo PC (127.0.0.1), em 17/12/2026.</p>
+<ol class="passos"><li>Salve <span class="mono">receptor.py</span> e <span class="mono">remetente.py</span>, da Trilha Python do Módulo 9.</li>
+<li>Num terminal: <span class="mono">python3 receptor.py</span> (no Windows: <span class="mono">py receptor.py</span>).</li>
+<li>Em outro terminal: <span class="mono">python3 remetente.py</span> (no Windows: <span class="mono">py remetente.py</span>).</li>
+<li>O receptor imprime <i>um</i>, <i>dois</i> e <i>tres</i>, mesmo descartando 20% dos pacotes.</li></ol>
+<details><summary>Resultado medido</summary><p style="margin:6px 0">Código do curso, sem alteração, 5 execuções: o receptor imprimiu <i>um</i>, <i>dois</i>, <i>tres</i> em todas.</p>
+<p style="margin:6px 0">Desafio 2 (tempo × perda): cópia dos programas com um contador de envios e a perda como parâmetro; 20 rodadas de 3 pacotes, prazo de 0,5 s.</p>
+<div class="tw"><table><tr><th>Perda</th><th>Envios (média, mín.–máx.)</th><th>Tempo (média, mín.–máx.)</th><th>Envios esperados: 3 ÷ (1 − p)</th></tr>
+<tr><td>0%</td><td>3,00 (3–3)</td><td>0,001 s</td><td>3</td></tr>
+<tr><td>20%</td><td>3,55 (3–5)</td><td>0,28 s (0,001–1,03)</td><td>3,75</td></tr>
+<tr><td>40%</td><td>5,25 (3–10)</td><td>1,15 s (0,001–3,60)</td><td>5,0</td></tr></table></div>
+<p style="margin:6px 0 0">Cada perda custa um prazo inteiro: (3,55 − 3) × 0,5 s ≈ 0,28 s e (5,25 − 3) × 0,5 s ≈ 1,13 s, perto do medido. Sem perdas, o mesmo PC responde em cerca de 1 ms.</p></details>
+<details><summary>Desafio</summary><p>Faça o receptor descartar também 20% dos ACKs: antes de <span class="mono">r.sendto(...)</span>, acrescente outro sorteio com <span class="mono">continue</span>. O que o receptor passa a ver? Compare com o atalho "ACKs perdidos" da ferramenta "Pare e espere com perdas" e explique por que a aplicação continua recebendo cada palavra uma só vez.</p></details></div>
+<div class="card"><h2>TFTP: "pare e espere" de verdade</h2>
+<p class="aviso"><b>Medido no Lab 12.1</b> (complemento de 10/12/2026): roteador IOL 15.5(2)T copiando a configuração para um servidor TFTP numa VM Ubuntu.</p>
+<p>Comando: <span class="mono">copy running-config tftp://192.168.1.2/R-LNX.cfg</span> → "1022 bytes copied in 0.037 secs".</p>
+<details><summary>O que a captura mostrou</summary><ol class="passos"><li>Pedido de escrita (<i>Write Request</i>) do arquivo, modo <i>octet</i>;</li><li>ACK 0 do servidor;</li><li>bloco 1, com 512 bytes → ACK 1;</li><li>bloco 2, o último, com os 510 bytes restantes → ACK 2.</li></ol>
+<p style="margin:6px 0 0">Cada bloco espera o seu ACK. Um bloco com menos de 512 bytes avisa que o arquivo acabou.</p></details>
+<details><summary>Desafio</summary><p>Numa WAN com RTT de 50 ms, cada bloco custa pelo menos um RTT. Quanto tempo levaria, no mínimo, uma imagem de 100 MB? Use a ferramenta "Utilização do 'pare e espere'" (atalho "TFTP numa WAN") e confira: cerca de 195 mil blocos × 50 ms ≈ 2,7 horas, qualquer que seja a banda.</p></details>
+<h3>Critério de aprovação</h3><p>O receptor imprimindo as três palavras com perdas simuladas; uma tabela de envios e tempo para duas taxas de perda, comparada com 3 ÷ (1 − p); e a troca do TFTP explicada como "pare e espere", com o cálculo do tempo mínimo numa WAN.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input:not([type=checkbox]),.form select{width:100%;box-sizing:border-box;max-width:270px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const DIA=864e5,data=s=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s).trim());if(!m)return null;const t=Date.UTC(+m[3],m[2]-1,+m[1]),d=new Date(t);return d.getUTCDate()===+m[1]&&d.getUTCMonth()===m[2]-1?t:null};
+const ehIp=s=>/^\d{1,3}(\.\d{1,3}){3}$/.test(s)&&s.split(".").every(x=>+x<256);
+const ehNome=s=>s.length<254&&/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(s)&&!/^[\d.]+$/.test(s);
+
+/* ---------- o que o observador vê ---------- */
+function visto(v,ech){const M=[["ClientHello",1,ech?"versões, cifras e só o nome público do provedor":"versões, cifras e o nome do site (SNI)"],["ServerHello",1,"versão e cifra escolhidas"],["Certificado",v==="2",v==="2"?"a cadeia inteira, com os nomes":""],["Assinatura do servidor",v==="2",v==="2"?"a prova, sem a chave privada":""],["Finished",0,""],["Página, senha e cookies",0,""]];
+ return{M,rtt:v==="2"?2:1}}
+
+/* ---------- certificado ---------- */
+/* curinga: substitui um único rótulo, o primeiro */
+function casa(n,s){if(s===n)return true;if(!s.startsWith("*."))return false;const i=n.indexOf(".");return i>0&&!ehIp(n)&&n.slice(i)===s.slice(1)}
+const limite=t=>t<Date.UTC(2026,2,15)?398:t<Date.UTC(2027,2,15)?200:t<Date.UTC(2029,2,15)?100:47;
+function avalia({nome,sans,ini,fim,hoje,em,cad}){const R=[];
+ if(hoje<ini)R.push(["ruim","Ainda não vale.","Confira também o relógio do cliente."]);
+ if(hoje>fim)R.push(["ruim",`Venceu há ${Math.round((hoje-fim)/DIA)} dia(s).`,"Renove; confira também o relógio do cliente."]);
+ if(!sans.some(s=>casa(nome,s)))R.push(["ruim","O nome não confere.",ehIp(nome)?"O acesso foi por IP, e ele não está no SAN.":"Nenhum nome do SAN corresponde ao digitado."]);
+ if(em==="auto")R.push(["ruim","Autoassinado.","Ninguém em quem o cliente confia garante este certificado."]);
+ if(em==="int0")R.push(["ruim","Emissor não confiável.","Instale a CA interna nos clientes, por um canal seguro."]);
+ if(!cad&&em!=="auto")R.push(["med","Cadeia incompleta.","Alguns clientes acham o intermediário sozinhos; outros falham. Corrija no servidor."]);
+ const d=Math.round((fim-ini)/DIA),L=limite(ini);if(em==="pub"&&d>L)R.push(["med",`Prazo de ${d} dias.`,`Uma CA pública só podia emitir por até ${L} dias nessa data.`]);
+ return R}
+
+/* ---------- registros ---------- */
+const AT={n:["1","2","3","4","fim"],r:["1","3","2","4","fim"],d:["1","2","2","3","4","fim"],a:["1","2*","3","4","fim"],t:["1","2"]};
+function recebe(L){const P=[];let e=1;for(const x of L){if(x==="fim"){P.push([x,1,"fechamento conferido: nada faltou"]);return{P,ok:1}}const n=parseInt(x);if(x.includes("*")){P.push([x,0,"conteúdo alterado: a conferência falha"]);return{P,ok:0}}if(n!==e){P.push([x,0,`esperava o ${e}: a conferência falha`]);return{P,ok:0}}P.push([x,1,"aceito"]);e++}return{P,ok:2}}
+
+/* ---------- chave do SSH ---------- */
+function chave(a,b,c){if(b==="dif")return["ruim","Não entre.","A chave que chegou a você não é a do equipamento. Pode ser outro aparelho no mesmo IP ou alguém no meio. Não digite a senha; investigue o endereço e o caminho."];
+ if(b==="nao")return["med","Ainda não aceite.",c==="sim"?"A mudança explica o aviso, mas não prova a chave. Compare com a anotada na instalação ou conecte por cabo direto.":"Sem conferência, não há como distinguir troca de ataque. Confira por um caminho confiável."];
+ return c==="sim"?["ok","Pode aceitar.","A impressão confere e a mudança está registrada. Remova a entrada antiga com ssh-keygen -R e conecte."]:["med","A chave é a do equipamento.","Mas alguém a trocou sem registro. Aceite só depois de descobrir quem e por quê."]}
+
+/* ---------- cópia ---------- */
+function copia(q,s){const A=(c,o,m="ok")=>[m,c,o];
+ if(s==="tftp")return A("","Este servidor só oferece TFTP: sem senha e sem cifra. Use outro servidor. Num laboratório isolado, é aceitável.","ruim");
+ if(q==="pc9")return s==="sftp"?A("scp R2.cfg admin@10.3.3.20:backups/","Desde o OpenSSH 9.0, o scp usa SFTP por padrão."):A("scp -O R2.cfg admin@10.3.3.20:backups/","A opção -O volta ao protocolo SCP antigo.");
+ if(q==="pc8")return s==="sftp"?A("sftp admin@10.3.3.20","O scp desta versão usa o protocolo antigo; contra um servidor que só tem SFTP, use o sftp."):A("scp R2.cfg admin@10.3.3.20:backups/","O scp antigo já fala este protocolo.");
+ return s==="sftp"?A("copy running-config sftp://admin@10.3.3.20/backups/R2.cfg","Só se a versão do IOS tiver sftp:. Confira com copy running-config ?","med"):A("copy running-config scp://admin@10.3.3.20/backups/R2.cfg","A senha pedida é a do usuário no servidor.")}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");
+ const R1=()=>{const v=$("vV").value;$("vE").disabled=v==="2";const ech=v==="3"&&$("vE").checked,r=visto(v,ech);$("vOut").innerHTML=`<div class="tw"><table><tr><th>Mensagem</th><th>Observador</th></tr>${r.M.map(x=>`<tr><td>${x[0]}</td><td>${x[1]?`<span class="med">vê</span>: ${x[2]}`:`<span class="ok">cifrado</span>`}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">Aperto de mão: <b>${r.rtt} ${r.rtt>1?"idas e voltas":"ida e volta"}</b>, além da do TCP. Endereços, horários e tamanhos continuam visíveis.</p>`};$("vV").onchange=$("vE").onchange=R1;R1();
+ const R2=()=>{const o=$("cOut"),E=[],nome=$("cN").value.trim().toLowerCase().replace(/\.$/,""),sans=$("cS").value.toLowerCase().split(/[\s,;]+/).filter(Boolean),[ini,fim,hoje]=["cI","cF","cH"].map(i=>data($(i).value));if(!ehNome(nome)&&!ehIp(nome))E.push("Nome digitado: só o nome ou o IPv4, sem https:// nem barra.");if(!sans.length)E.push("SAN: informe ao menos um nome.");const ru=sans.find(s=>!ehIp(s)&&!ehNome(s.replace(/^\*\./,"")));if(ru)E.push(`SAN inválido: ${esc(ru)}.`);if([ini,fim,hoje].includes(null))E.push("Datas: dia/mês/ano, como 18/12/2026.");else if(fim<=ini)E.push("O fim deve vir depois do início.");if(E.length){o.innerHTML=er(E);return}
+  const R=avalia({nome,sans,ini,fim,hoje,em:$("cE").value,cad:$("cC").checked});o.innerHTML=R.length?`<ul class="lis">${R.map(r=>`<li><span class="${r[0]}">${r[1]}</span> ${r[2]}</li>`).join("")}</ul>`:`<span class="ok">Certificado aceito.</span> Validade, nome, emissor e cadeia estão certos. Restam ${Math.round((fim-hoje)/DIA)} dias.`};
+ ["cN","cS","cI","cF","cH"].forEach(i=>$(i).oninput=R2);["cE","cC"].forEach(i=>$(i).onchange=R2);
+ const PC=[["intranet.empresa.example","intranet.empresa.example","01/12/2026","01/03/2027","18/12/2026","pub",1],["wrong.host.empresa.example","*.empresa.example empresa.example","01/12/2026","01/03/2027","18/12/2026","pub",1],["10.3.3.20","srv-ger.empresa.example","01/06/2026","01/06/2027","18/12/2026","int1",1],["loja.example","loja.example","01/09/2026","30/11/2026","18/12/2026","pub",0],["switch.empresa.example","switch.empresa.example","15/12/2026","14/12/2028","18/12/2026","auto",1]];document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const p=PC[+b.dataset.c];["cN","cS","cI","cF","cH","cE"].forEach((i,k)=>$(i).value=p[k]);$("cC").checked=!!p[6];R2()});document.querySelector("[data-c]").click();
+ const R3=()=>{const r=recebe(AT[$("rA").value]);$("rOut").innerHTML=`<div class="tw"><table><tr><th>Chega</th><th>Destino</th></tr>${r.P.map(x=>`<tr><td>${x[0]}</td><td><span class="${x[1]?"ok":"ruim"}">${x[2]}</span></td></tr>`).join("")}</table></div><p style="margin:6px 0 0">${r.ok===1?"Tudo em ordem.":r.ok===2?`<span class="ruim">A conexão acabou sem o aviso de fechamento.</span> O destino sabe que a mensagem pode estar cortada.`:`<span class="ruim">Conexão encerrada.</span> O número do registro não viaja: cada lado conta, e ele entra na conferência.`}</p>`};$("rA").onchange=R3;R3();
+ const R4=()=>{const r=chave("",$("hB").value,$("hC").value);$("hOut").innerHTML=`<span class="${r[0]}">${r[1]}</span> ${r[2]}`};$("hB").onchange=$("hC").onchange=R4;R4();
+ const R5=()=>{const r=copia($("kQ").value,$("kS").value);$("kOut").innerHTML=(r[1]?`<p class="mono" style="margin:0 0 6px">${r[1]}</p>`:"")+`<p style="margin:0"><span class="${r[0]}">${{ok:"Serve.",med:"Depende.",ruim:"Não use."}[r[0]]}</span> ${r[2]}</p>`};$("kQ").onchange=$("kS").onchange=R5;R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.3 — TLS, SSH e transferência segura (SFTP e SCP)",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCNA 4.2 · CCST 1.5, 5.4 e 6.2",
+deck:window.DECK,
+mapa:{centro:["Canais","seguros"],ramos:[["TLS",["1.2 e 1.3","SNI e ECH","0-RTT: repetição"]],["Certificado",["validade","nome no SAN","emissor e cadeia"]],["SSH",["TCP 22","versão 2","chave de host"]],["Arquivos",["SFTP","SCP","não ao TFTP"]],["Conferir",["impressão digital","verify","SHA-512"]],["Renovar",["200, 100, 47 dias","ACME","monitorar"]]]},
+anim:{html:`<div class="card"><h2>Com os olhos do observador</h2>
+<div class="form"><label for="vV">Versão</label>${op("vV",[["2","TLS 1.2"],["3","TLS 1.3"]])}</div>${ck("vE","Com ECH (só no 1.3; cliente e servidor precisam aceitar)")}<div class="reco" id="vOut" aria-live="polite"></div></div>
+<div class="card"><h2>Este certificado serve?</h2>
+<div class="form">${ci("cN","Nome digitado")}${ci("cS","Nomes no certificado (SAN)")}${ci("cI","Válido de")}${ci("cF","Válido até")}${ci("cH","Data de hoje")}<label for="cE">Emissor</label>${op("cE",[["pub","CA pública"],["int1","CA interna, instalada no cliente"],["int0","CA interna, não instalada"],["auto","O próprio servidor"]])}</div>${ck("cC","O servidor envia a cadeia completa")}
+${bt("c",["Tudo certo","Curinga","Acesso por IP","Dois defeitos","Switch de fábrica"])}<div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>Mexendo nos registros</h2><p>O remetente enviou os registros 1, 2, 3 e 4 e o aviso de fechamento.</p>
+<div class="form"><label for="rA">O atacante</label>${op("rA",[["n","não faz nada"],["r","troca a ordem"],["d","repete o registro 2"],["a","altera o registro 2"],["t","corta o final"]])}</div><div class="reco" id="rOut" aria-live="polite"></div></div>
+<div class="card"><h2>A chave mudou. E agora?</h2>
+<div class="form"><label for="hB">Impressão digital, comparada por um caminho confiável</label>${op("hB",[["nao","não comparei"],["ig","é igual"],["dif","é diferente"]])}<label for="hC">Há mudança registrada?</label>${op("hC",[["sim","sim"],["nao","não"]])}</div><div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Como copiar?</h2>
+<div class="form"><label for="kQ">De onde sai a cópia</label>${op("kQ",[["pc9","PC com OpenSSH 9 ou mais novo"],["pc8","PC com OpenSSH anterior ao 9"],["ios","Roteador com IOS"]])}<label for="kS">O servidor oferece</label>${op("kS",[["sftp","SFTP"],["scp","só o SCP antigo"],["tftp","só TFTP"]])}</div><div class="reco" id="kOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Versões</h2><table><tr><td>TLS 1.0 e 1.1</td><td>proibidas (RFC 8996)</td></tr><tr><td>TLS 1.2</td><td>aceite, com cifras AEAD</td></tr><tr><td>TLS 1.3</td><td>prefira (RFC 9846, de 2026)</td></tr><tr><td>SSH</td><td>só a versão 2</td></tr></table></div>
+<div class="card"><h2>Prazo máximo, CA pública</h2><table><tr><th>Emitido desde</th><th>Dias</th></tr><tr><td>15/03/2026</td><td>200</td></tr><tr><td>15/03/2027</td><td>100</td></tr><tr><td>15/03/2029</td><td>47</td></tr></table></div>
+<div class="card"><h2>Portas</h2><table><tr><td>SSH, SCP, SFTP</td><td>TCP 22</td></tr><tr><td>HTTPS</td><td>TCP 443</td></tr><tr><td>TFTP</td><td>UDP 69</td></tr></table></div>
+<div class="card"><h2>Comandos do SSH</h2><table><tr><td>ssh-keygen -lf</td><td>impressão de uma chave</td></tr><tr><td>ssh-keygen -F</td><td>procura no known_hosts</td></tr><tr><td>ssh-keygen -R</td><td>remove do known_hosts</td></tr><tr><td>scp -O</td><td>protocolo SCP antigo</td></tr></table></div>`,
+sim:{titulo:"Simulação: plantão de canais seguros",intro:"Escolha a melhor decisão.",fim:"Aviso de segurança se investiga; não se fecha.",casos:[
+{p:"⏰ Um único PC acusa certificado vencido em todos os sites.",o:["Conferir a data do PC","Renovar os certificados"],c:0,e:"Todos os sites ao mesmo tempo, num PC só: o relógio é o suspeito."},
+{p:"📱 A intranet abre no Windows e falha no celular com \"emissor desconhecido\".",o:["Conferir a cadeia e a CA no celular","Mandar tocar em \"continuar\""],c:0,e:"O aparelho pode não ter a CA interna, ou falta o intermediário."},
+{p:"🔑 O SSH avisa que a chave do R2 mudou. Ninguém registrou mudança.",o:["Comparar a impressão por um caminho confiável","Apagar a linha do known_hosts e entrar"],c:0,e:"Primeiro a prova, depois a limpeza."},
+{p:"💾 O backup das configurações vai por TFTP pela WAN.",o:["Migrar para SCP ou SFTP","Mudar a porta do TFTP"],c:0,e:"Outra porta não cifra nada."},
+{p:"🧰 Depois de atualizar o PC, o scp parou de funcionar com um switch antigo.",o:["Tentar scp -O","Voltar ao Telnet"],c:0,e:"O scp novo usa SFTP, que o switch pode não ter."},
+{p:"📦 A imagem do IOS terminou de copiar.",o:["Rodar verify e comparar","Reiniciar logo"],c:0,e:"Uma imagem corrompida pode deixar o roteador sem boot."},
+{p:"📆 O certificado da loja venceu pela segunda vez no ano.",o:["Automatizar com ACME e monitorar","Anotar na agenda"],c:0,e:"Os prazos só vão diminuir."},
+{p:"🧓 Um sistema antigo só aceita TLS 1.0 na tela de gerência.",o:["Atualizar ou isolar o sistema","Liberar TLS 1.0 nos navegadores"],c:0,e:"Não enfraqueça todos os clientes por causa de um servidor."}]},
+quiz:[
+{p:"No TLS 1.3, o aperto de mão completo leva:",o:["1 ida e volta","2 idas e voltas","3 idas e voltas"],c:0,e:"O TLS 1.2 leva duas."},
+{p:"Quem mostra o nome do site em claro é:",o:["O SNI","O Finished","O SAN cifrado"],c:0,e:"O servidor precisa dele para escolher o certificado. O ECH o esconde."},
+{p:"No TLS 1.3, o certificado viaja:",o:["Cifrado","Em claro","Por UDP 69"],c:0,e:"No TLS 1.2, ele ia visível."},
+{p:"O nome do site é conferido no campo:",o:["SAN","Emissor","Número de série"],c:0,e:"Se o nome digitado não está ali, há erro, mesmo com o certificado no prazo."},
+{p:"*.empresa.example cobre:",o:["loja.empresa.example","a.b.empresa.example","empresa.com"],c:0,e:"O curinga vale para um nível só."},
+{p:"SFTP é:",o:["Um serviço dentro do SSH","FTP com TLS","TFTP com senha"],c:0,e:"FTP com TLS é o FTPS."},
+{p:"Antes de aceitar uma chave de host nova:",o:["Conferir a impressão por outro canal","Reiniciar o PC","Trocar a senha"],c:0,e:"Sem comparar, não dá para separar uma troca legítima de um ataque."},
+{p:"Dados 0-RTT podem ser:",o:["Repetidos por um atacante","Lidos por qualquer um","Enviados só por Telnet"],c:0,e:"Por isso, servem para consultas, e não para pagamentos."},
+{p:"scp -O serve para:",o:["Usar o protocolo SCP antigo","Desligar a cifra","Ignorar a chave"],c:0,e:"O OpenSSH 9 usa SFTP por padrão; o equipamento antigo pode não ter."},
+{p:"O roteador vira servidor SCP com:",o:["ip scp server enable","ip http server","service tftp"],c:0,e:"Exige SSH funcionando e AAA configurado."}],
+flash:[["TLS","Sigilo, integridade e identidade sobre o TCP."],["SNI","Nome do site, em claro no ClientHello."],["ECH","Cifra o pedido inicial; RFC 9849."],["SAN","Campo com os nomes do certificado."],["Cadeia","Do servidor até a raiz confiável."],["Curinga","Cobre um único nível de nome."],["Finished","Confere se houve alteração no aperto de mão."],["0-RTT","Dados adiantados; podem ser repetidos."],["ACME","Renovação automática; RFC 8555."],["Chave de host","Identidade do servidor SSH."],["known_hosts","Memória das chaves já aceitas."],["SCP","Cópia simples sobre SSH."],["SFTP","Arquivos sobre SSH, com listagem."],["FTPS","FTP com TLS; não é SFTP."],["verify","Hash da imagem no IOS."]],
+pratica:{aba:"Erros e tempos",html:`<div class="card"><h2>1. Quatro defeitos de verdade</h2>
+<p>O badssl.com mantém sites com defeitos de propósito. No PowerShell, rode um por vez:</p>
+<ol class="passos"><li class="mono">curl.exe -sS -o NUL https://expired.badssl.com/</li><li class="mono">curl.exe -sS -o NUL https://wrong.host.badssl.com/</li><li class="mono">curl.exe -sS -o NUL https://self-signed.badssl.com/</li><li class="mono">curl.exe -sS -o NUL https://incomplete-chain.badssl.com/</li></ol>
+<p>Para cada um, anote a mensagem e a pergunta que falhou. Não use <code>-k</code>: ele desliga justamente a conferência.</p>
+<details><summary>O que este PC mostrou (18/12/2026)</summary><p>1: <span class="mono">SEC_E_CERT_EXPIRED</span>. 2: <span class="mono">SEC_E_WRONG_PRINCIPAL</span>; o curinga *.badssl.com não cobre dois níveis. 3: <span class="mono">SEC_E_UNTRUSTED_ROOT</span>. 4: nenhum erro; o Windows completou a cadeia.</p></details></div>
+<div class="card"><h2>2. Quanto dura o aperto de mão?</h2>
+<p class="mono">curl.exe -sS -o NUL --tlsv1.3 -w "tcp %{time_connect} tls %{time_appconnect}\\n" https://example.com/</p>
+<p>O tempo do TLS é o segundo número menos o primeiro. Repita três vezes. Depois, troque <code>--tlsv1.3</code> por <code>--tlsv1.2 --tls-max 1.2</code> e compare.</p>
+<details><summary>O que este PC mostrou</summary><p>TLS 1.3: 30 a 34 ms. TLS 1.2: 53 e 56 ms, e 251 ms na primeira tentativa. Por isso, repita a medida.</p></details></div>
+<div class="card"><h2>3. Impressão digital</h2>
+<ol class="passos"><li>Numa pasta de teste, crie uma chave: <code>ssh-keygen -t ed25519 -f host-teste</code>.</li><li>Leia a impressão: <code>ssh-keygen -lf host-teste.pub</code>.</li><li>Crie outra chave e compare as duas impressões.</li><li>Apague a pasta.</li></ol>
+<p>É esse texto, começado por <code>SHA256:</code>, que o SSH mostra na primeira conexão.</p></div>
+<div class="card"><h2>4. No papel</h2>
+<p>a) RTT de 40 ms: quanto levam TCP, TLS 1.3 e o primeiro byte do HTTP? E com TLS 1.2? b) Com prazo de 47 dias, quantas renovações por ano, no mínimo? c) <code>*.empresa.example</code> cobre <code>empresa.example</code>?</p>
+<details><summary>Gabarito</summary><p>a) 3 × 40 = 120 ms; 4 × 40 = 160 ms. b) 365 ÷ 47 = 7,8; portanto, 8. c) Não: o curinga exige um nível a mais. Por isso, muitos certificados trazem os dois nomes.</p></details>
+<h3>Critério de aprovação</h3><p>Quatro sites classificados, três medidas de cada versão, duas impressões comparadas e as contas certas.</p></div>`}
+});
+</script>
+</body>
+</html>

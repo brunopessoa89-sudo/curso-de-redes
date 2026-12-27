@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+textarea.lista{width:100%;min-height:7.5em;font:13px ui-monospace,Consolas,monospace;box-sizing:border-box}
+.rt{width:100%;border-collapse:collapse;font-size:13px}.rt td,.rt th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.rt tr.venc td{background:rgba(34,197,94,.18)}.rt tr.fora td{opacity:.55}
+.bits{font:12px ui-monospace,Consolas,monospace;white-space:nowrap}
+.bits b{background:#bfdbfe;color:#0b1220;border-radius:2px;font-weight:400}.bits u{background:#fca5a5;color:#0b1220;text-decoration:none;border-radius:2px}
+.campo{display:inline-block;border-radius:4px;padding:0 3px;margin:1px 0;color:#0b1220}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades de endereço ---------- */
+function parseIP(s){const p=String(s).trim().split(".");if(p.length!==4)return null;const o=p.map(x=>/^\d{1,3}$/.test(x)?+x:NaN);return o.every(x=>x>=0&&x<=255)?o:null}
+const n32=o=>((o[0]*256+o[1])*256+o[2])*256+o[3];
+const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join(".");
+const tam=p=>2**(32-p);
+const rede=(n,p)=>Math.floor(n/tam(p))*tam(p);
+const contem=(r,d)=>rede(d,r.p)===r.n;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function bin32(n){return [0,1,2,3].map(i=>(Math.floor(n/2**(24-8*i))%256).toString(2).padStart(8,"0")).join("")}
+/* bits do destino: os p primeiros em azul se iguais à rede; o primeiro bit diferente em vermelho */
+function bitsHTML(d,r){const a=bin32(d),b=bin32(r.n);let o="",dif=-1;for(let i=0;i<32;i++){const ch=a[i];if(i<r.p&&dif<0&&a[i]!==b[i])dif=i;
+ o+=(i<r.p?(i===dif?`<u>${ch}</u>`:(dif<0?`<b>${ch}</b>`:ch)):ch)+(i%8===7&&i<31?".":"")}return {html:o,dif}}
+/* prefixo: aceita rede/p ou rede máscara */
+function parsePref(s){s=String(s).trim();let m=s.match(/^([\d.]+)\s*\/\s*(\d{1,2})$/);if(m){const o=parseIP(m[1]),p=+m[2];return o&&p<=32?{n:n32(o),p,orig:n32(o)}:null}
+ m=s.match(/^([\d.]+)\s+([\d.]+)$/);if(m){const o=parseIP(m[1]),k=parseIP(m[2]);if(!o||!k)return null;const kb=bin32(n32(k));if(!/^1*0*$/.test(kb))return null;const p=kb.indexOf("0")<0?32:kb.indexOf("0");return {n:n32(o),p,orig:n32(o)}}return null}
+
+/* ---------- para onde vai ---------- */
+const TAB={
+ex:{t:"10.0.0.0/8 if0\n10.20.0.0/16 if1\n10.20.30.0/24 if2\n0.0.0.0/0 if3",d:"10.20.30.77"},
+lab:{t:"10.0.12.0/30 G0/1 (conectada, R1–R2)\n10.0.13.0/30 G0/2 (conectada, R1–R3)\n10.1.1.0/24 G0/0 (conectada, LAN-A)\n10.3.3.0/24 via 10.0.13.2 (R3)\n10.3.3.50/32 via 10.0.12.2 (R2)\n0.0.0.0/0 via 10.0.12.2 (R2)",d:"10.3.3.50"},
+ag:{t:"10.32.0.0/20 via núcleo\n10.32.8.0/22 via enlace novo\n0.0.0.0/0 via Internet",d:"10.32.9.7"}};
+function lerTabela(txt){const rs=[],erros=[];txt.split(/\n/).map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{const m=l.match(/^([\d.]+\s*\/\s*\d{1,2})\s+(.+)$/);const r=m&&parsePref(m[1]);
+ if(!r){erros.push(`linha ${i+1} ("${esc(l)}")`);return}const nn=rede(r.n,r.p);rs.push({n:nn,p:r.p,s:m[2],aj:nn!==r.n?ip(r.n):""})});return {rs,erros}}
+function busca(rs,d){let v=null;rs.forEach((r,i)=>{if(contem(r,d)&&(v===null||r.p>rs[v].p))v=i});return v}
+
+/* ---------- quem é instalado ---------- */
+const ADP={C:0,S:1,B:20,D:90,O:110,i:115,R:120};
+const NOMEF={C:"conectada",S:"estática",B:"BGP",D:"EIGRP",O:"OSPF",i:"IS-IS",R:"RIP"};
+const CAND={
+e3:"O 10.9.0.0/16 [110/20] via 10.0.12.2\nS 10.9.0.0/16 [1/0] via 10.0.13.2",
+e3b:"O 10.9.0.0/16 [110/20] via 10.0.12.2\nS 10.9.0.0/16 [120/0] via 10.0.13.2",
+met:"R 10.5.0.0/16 [120/2] via 10.0.12.2\nO 10.5.0.0/16 [110/30] via 10.0.13.2",
+ecmp:"O 10.7.0.0/16 [110/20] via 10.0.12.2\nO 10.7.0.0/16 [110/20] via 10.0.13.2\nO 10.7.0.0/16 [110/40] via 10.0.14.2",
+conv:"S 10.0.0.0/8 [1/0] via 10.0.12.2\nO 10.1.1.0/24 [110/2] via 10.0.13.2\nS* 0.0.0.0/0 [1/0] via 10.0.12.2"};
+function lerCand(txt){const cs=[],erros=[];txt.split(/\n/).map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{
+ const m=l.match(/^([CSBDOiR])(\*)?\s+([\d.]+\s*\/\s*\d{1,2})\s*(?:\[(\d{1,3})\/(\d+)\])?\s*(?:via\s+([\d.]+))?\s*$/);
+ const r=m&&parsePref(m[3]);if(!r){erros.push(`linha ${i+1} ("${esc(l)}")`);return}
+ const ad=m[4]!==undefined?+m[4]:ADP[m[1]],met=m[5]!==undefined?+m[5]:0;
+ if(ad>255){erros.push(`linha ${i+1} (AD acima de 255)`);return}
+ if(m[1]!=="C"&&!m[6]){erros.push(`linha ${i+1} (falta "via próximo-salto")`);return}
+ cs.push({f:m[1],ast:!!m[2]||r.p===0,n:rede(r.n,r.p),p:r.p,ad,met,via:m[6]||"",l})});return {cs,erros}}
+function instala(cs){const grupos={};cs.forEach((c,i)=>{const k=c.n+"/"+c.p;(grupos[k]=grupos[k]||[]).push(i)});const res=cs.map(()=>({ok:false,mot:""}));
+ for(const k in grupos){const g=grupos[k].map(i=>({...cs[i],i}));
+  for(const c of g)if(c.ad===255)res[c.i].mot="AD 255: fonte não confiável, nunca entra.";
+  const val=g.filter(c=>c.ad<255);if(!val.length)continue;
+  const minAD=Math.min(...val.map(c=>c.ad));
+  for(const c of val)if(c.ad>minAD){const w=val.find(x=>x.ad===minAD);res[c.i].mot=`Perde para ${w.f===c.f?"outra rota da mesma fonte":"a rota "+NOMEF[w.f]} do mesmo prefixo, pela AD (${c.ad} contra ${minAD}).${c.f==="S"?" Fica guardada como flutuante.":""}`}
+  const top=val.filter(c=>c.ad===minAD),fontes=[...new Set(top.map(c=>c.f))];
+  if(fontes.length>1){for(const c of top)res[c.i].mot="Empate de AD entre fontes diferentes: esta página não decide esse caso (no IOS só acontece com AD alterada).";continue}
+  const minM=Math.min(...top.map(c=>c.met));
+  for(const c of top){if(c.met===minM)res[c.i].ok=true;else res[c.i].mot=`Mesma fonte (${NOMEF[c.f]}), mesmo prefixo; perde pela métrica (${c.met} contra ${minM}).`}
+  const venc=top.filter(c=>c.met===minM);if(venc.length>1)venc.forEach(c=>res[c.i].ecmp=venc.length)}
+ return res}
+
+/* ---------- leia a linha ---------- */
+const COD={"L":"local: o próprio endereço da interface, em /32","C":"conectada: a rede de uma interface up/up","S":"estática, configurada à mão","S*":"estática e candidata a rota padrão","R":"aprendida por RIP","B":"aprendida por BGP (Módulo 8)","D":"aprendida por EIGRP","D EX":"EIGRP externa (redistribuída de outra fonte)","O":"aprendida por OSPF, dentro da mesma área (Módulo 7)","O IA":"OSPF entre áreas (Módulo 7)","O E1":"OSPF externa, tipo 1 (redistribuída)","O E2":"OSPF externa, tipo 2 (redistribuída)","O*E2":"OSPF externa tipo 2 e candidata a rota padrão","O N1":"OSPF NSSA externa, tipo 1","O N2":"OSPF NSSA externa, tipo 2","i":"aprendida por IS-IS","i L1":"IS-IS nível 1","i L2":"IS-IS nível 2","M":"mobile (IP móvel)"};
+const LINHAS={
+o:"O        10.2.2.0/24 [110/2] via 10.0.12.2, 00:05:31, GigabitEthernet0/1",
+s:"S*    0.0.0.0/0 [1/0] via 10.0.12.2",
+c:"C        10.1.1.0/24 is directly connected, GigabitEthernet0/0",
+l:"L        10.1.1.1/32 is directly connected, GigabitEthernet0/0",
+v:"      10.0.0.0/8 is variably subnetted, 5 subnets, 3 masks",
+g:"Gateway of last resort is 10.0.12.2 to network 0.0.0.0"};
+function explicaLinha(l){l=l.replace(/\s+$/,"");const t=l.trim();if(!t)return "Cole uma linha.";
+ let m=t.match(/^Gateway of last resort is (not set|([\d.]+) to network ([\d.]+))$/i);
+ if(m)return m[1].toLowerCase()==="not set"?`<b>Não há rota padrão.</b> Pacotes para destinos que nenhuma rota contém são descartados. Só é problema se a rede precisa de uma saída padrão.`:`<b>Há rota padrão:</b> destinos que nenhuma outra rota contém vão para <span class="mono">${m[2]}</span> (rede ${m[3]}, isto é, 0.0.0.0/0).`;
+ m=t.match(/^([\d.]+\/\d{1,2}) is (variably )?subnetted, (\d+) subnets?(?:, (\d+) masks?)?$/i);
+ if(m){const [rd,pp]=m[1].split("/"),q=m[3]==="1"?"a rota":`as ${m[3]} rotas`;return m[2]?`<b>Cabeçalho, não é rota.</b> Agrupa ${q} que estão dentro de ${m[1]}, a rede de classe que as contém (aula 4.2), e avisa que elas usam ${m[4]||"várias"} máscaras diferentes; por isso cada linha de baixo traz o seu "/".`:`<b>Cabeçalho, não é rota.</b> Agrupa ${q} dentro da rede de classe ${rd} (aula 4.2). Aqui o /${pp} é a máscara ${m[3]==="1"?"dessa rota":"de todas elas"}, e por isso as linhas de baixo vêm sem o "/".`}
+ m=t.match(/^(L|C|S\*?|R|B|M|D(?: EX)?|O(?:\*E[12]| IA| E[12]| N[12])?|i(?: L[12])?)\s+([\d.]+(?:\/\d{1,2})?)\s+(.*)$/);
+ if(!m)return `<span class="med">Não reconheci esta linha.</span> A página entende linhas de rota (C, L, S, S*, O, O IA, O E2, D, D EX, B, R, i), o cabeçalho "is subnetted" e a linha "Gateway of last resort". Códigos raros (%, +, p, H…) não são tratados aqui.`;
+ const cod=m[1],pref=m[2],resto=m[3],cores=["#bfdbfe","#bbf7d0","#fde68a","#fbcfe8","#ddd6fe","#fed7aa"];let partes=[],i=0;
+ const add=(txt,exp)=>{partes.push(`<li><span class="campo mono" style="background:${cores[i++%cores.length]}">${esc(txt)}</span> ${exp}</li>`)};
+ add(cod,COD[cod]||"código");
+ add(pref,pref.includes("/")?`o prefixo: rede ${pref.split("/")[0]}, ${pref.split("/")[1]} bits de rede${pref.endsWith("/32")?" (um único endereço)":""}${pref==="0.0.0.0/0"?" — a rota padrão, contém todos os destinos":""}.`:`o prefixo, sem o "/": a máscara está no cabeçalho "is subnetted" acima desta linha.`);
+ let r=resto;
+ if(/^is directly connected/i.test(r)){const it=(r.match(/connected,\s*(\S+)/i)||[])[1];add("is directly connected","a rede está numa interface do próprio roteador; não há próximo salto.");if(it)add(it,"a interface.");
+  if(cod==="L")partes.push(`<li>Um pacote <b>para</b> este endereço é do próprio roteador: não é encaminhado, é recebido.</li>`);
+  if(cod!=="L"&&cod!=="C")partes.push(`<li class="med">Atenção: uma estática configurada só com a interface de saída também aparece como "directly connected".</li>`);}
+ else{const ad=r.match(/^\[(\d+)\/(\d+)\]\s*/);if(ad){add(`[${ad[1]}/${ad[2]}]`,`AD ${ad[1]} (confiança na fonte; menor é melhor) e métrica ${ad[2]} (custo calculado pelo protocolo; ${ad[2]==="0"?"0 numa estática, que não tem métrica":"só se compara com rotas do mesmo protocolo"}).`);r=r.slice(ad[0].length)}
+  else if(cod!=="C"&&cod!=="L")partes.push(`<li class="med">Não encontrei o [AD/métrica]; confira a linha.</li>`);
+  const via=r.match(/^via\s+([\d.]+),?\s*/);if(via){add("via "+via[1],"o próximo salto: o roteador vizinho que recebe o pacote.");r=r.slice(via[0].length)}
+  const tm=r.match(/^(\d{2}:\d{2}:\d{2}|\d+[wdhm]\d+[dhm]?),?\s*/);if(tm){add(tm[1],"há quanto tempo a rota está estável sem mudança.");r=r.slice(tm[0].length)}
+  if(r.trim())add(r.trim(),/^(Gi|Fa|Se|Et|Lo|Tu|Vl|Nu|Po|Te)/i.test(r.trim())?"a interface de saída.":"campo não interpretado por esta página.");
+  if(cod==="S"&&!via&&!/connected/.test(resto))partes.push(`<li class="med">Estática sem "via": confira se a linha está completa.</li>`)}
+ return `<ul style="margin:0;padding-left:18px">${partes.join("")}</ul>`}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- para onde vai --- */
+ const roda=()=>{const r=lerTabela($("bTab").value),dO=parseIP($("bDest").value);
+  if(r.erros.length){$("bOut").innerHTML=`<span class="ruim">Não entendi: ${r.erros.join("; ")}.</span> Use "rede/prefixo saída", uma rota por linha.`;$("bRes").innerHTML="";return}
+  if(!r.rs.length){$("bOut").innerHTML="Escreva ao menos uma rota.";$("bRes").innerHTML="";return}
+  if(!dO){$("bOut").innerHTML=`<span class="ruim">Destino inválido.</span> Use quatro números de 0 a 255, como 10.20.30.77.`;$("bRes").innerHTML="";return}
+  const d=n32(dO),v=busca(r.rs,d);
+  $("bRes").innerHTML=`<tr><th>Rota</th><th>Destino ${esc(ip(d))} em binário</th><th></th></tr>`+r.rs.map((x,i)=>{const b=bitsHTML(d,x),c=contem(x,d);
+   return `<tr class="${i===v?"venc":(c?"":"fora")}"><td class="mono">${ip(x.n)}/${x.p}<br><span style="font-family:inherit;font-size:12px">${esc(x.s)}</span></td><td class="bits">${b.html}</td><td>${c?(i===v?`<span class="ok">vence</span>`:"contém"):`difere no bit ${b.dif+1}`}</td></tr>`}).join("");
+  const aj=r.rs.filter(x=>x.aj).map(x=>`${x.aj}/${x.p} → ${ip(x.n)}/${x.p}`);
+  const dup=r.rs.some((x,i)=>r.rs.findIndex(y=>y.n===x.n&&y.p===x.p)!==i);
+  let o=(aj.length?`<span class="med">Não eram endereços de rede, usei: ${aj.join("; ")}.</span><br>`:"")+(dup?`<span class="med">Há prefixos repetidos: num roteador, a AD ou a métrica decidiria qual entra (veja "Quem é instalado?").</span><br>`:"");
+  if(v===null)o+=`<span class="ruim">Nenhuma rota contém ${ip(d)}.</span> Sem rota padrão, o pacote é descartado (e o roteador pode avisar a origem com uma mensagem ICMP, <i>Internet Control Message Protocol</i>, de "destino inalcançável").`;
+  else{const cs=r.rs.filter(x=>contem(x,d));o+=`<b>${ip(d)} sai por: ${esc(r.rs[v].s)}</b> (rota ${ip(r.rs[v].n)}/${r.rs[v].p}). ${cs.filter(x=>x.p===r.rs[v].p).length>1?"Há mais de uma rota com este mesmo prefixo: usei a primeira; num roteador, só uma estaria instalada. ":""}${cs.length>1?`Contêm o destino: ${cs.map(x=>"/"+x.p).join(", ")}; vence o mais longo.`:"Só esta rota contém o destino."}`;
+   if(r.rs[v].p===0)o+=" Nenhuma rota específica serviu: foi a rota padrão.";if(r.rs[v].p===32)o+=" Uma rota de host: só este endereço usa este caminho."}
+  $("bOut").innerHTML=o};
+ const carrega=()=>{const k=$("bPre").value;if(TAB[k]){$("bTab").value=TAB[k].t;$("bDest").value=TAB[k].d}roda()};
+ $("bPre").onchange=carrega;$("bTab").oninput=roda;$("bDest").oninput=roda;
+ document.querySelectorAll("[data-dest]").forEach(b=>b.onclick=()=>{$("bDest").value=b.dataset.dest;roda()});
+ carrega();
+ /* --- desafio --- */
+ let DES=null;
+ const novo=()=>{const A=10+Math.floor(Math.random()*20)*10,B=Math.floor(Math.random()*200)+16,C=Math.floor(Math.random()*240)+8;
+  const base=[{n:n32([A,0,0,0]),p:8},{n:n32([A,B,0,0]),p:16},{n:n32([A,B,C,0]),p:24},{n:n32([A,B,C&~15,0]),p:20+Math.floor(Math.random()*3)}];
+  base[3].n=rede(base[3].n,base[3].p);
+  const rs=[...base,{n:0,p:0}].sort(()=>Math.random()-.5).map((r,i)=>({...r,s:"if"+i}));
+  const t=Math.floor(Math.random()*5);let d;
+  if(t===0)d=n32([A,B,C,1+Math.floor(Math.random()*250)]);else if(t===1)d=n32([A,B,(C+128)%256,9]);else if(t===2)d=n32([A,(B+77)%256,4,4]);else if(t===3)d=n32([192,0,2,1+Math.floor(Math.random()*250)]);else d=rede(base[3].n,base[3].p)+Math.floor(Math.random()*tam(base[3].p));
+  DES={rs,d,v:busca(rs,d)};
+  $("dTab").innerHTML=`<tr><th>Prefixo</th><th>Saída</th></tr>`+rs.map(r=>`<tr><td class="mono">${ip(r.n)}/${r.p}</td><td>${r.s}</td></tr>`).join("");
+  $("dQ").innerHTML=`Destino: <b class="mono">${ip(d)}</b>. Por onde sai?`;
+  $("dOps").innerHTML=rs.map((r,i)=>`<button class="btn sec" data-i="${i}">${r.s}</button>`).join("");$("dOut").innerHTML="";
+  $("dOps").querySelectorAll("button").forEach(b=>b.onclick=()=>{const i=+b.dataset.i,cs=DES.rs.filter(x=>contem(x,DES.d)).map(x=>`${ip(x.n)}/${x.p}`);
+   $("dOut").innerHTML=(i===DES.v?`<span class="ok">Certo.</span> `:`<span class="ruim">Não.</span> Sai por <b>${DES.rs[DES.v].s}</b>. `)+`Contêm ${ip(DES.d)}: ${cs.join(", ")}; vence ${ip(DES.rs[DES.v].n)}/${DES.rs[DES.v].p}.`})};
+ $("dNovo").onclick=novo;novo();
+ /* --- instalação --- */
+ const monta=()=>{const r=lerCand($("iTxt").value);
+  if(r.erros.length){$("iOut").innerHTML=`<span class="ruim">Não entendi: ${r.erros.join("; ")}.</span> Formato: código prefixo [AD/métrica] via próximo-salto, como "O 10.9.0.0/16 [110/20] via 10.0.12.2". O [AD/métrica] pode faltar: uso a AD padrão e métrica 0.`;$("iTab").innerHTML="";return}
+  if(!r.cs.length){$("iOut").innerHTML="Escreva ao menos uma rota candidata.";$("iTab").innerHTML="";return}
+  const res=instala(r.cs);INST=r.cs.filter((c,i)=>res[i].ok);
+  $("iTab").innerHTML=`<tr><th>Candidata</th><th>Resultado</th></tr>`+r.cs.map((c,i)=>`<tr class="${res[i].ok?"venc":"fora"}"><td class="mono">${esc(c.f+(c.ast&&c.p===0?"*":""))} ${ip(c.n)}/${c.p} [${c.ad}/${c.met}]${c.via?" via "+c.via:""}</td><td>${res[i].ok?`<span class="ok">instalada</span>${res[i].ecmp?` (ECMP: ${res[i].ecmp} caminhos iguais)`:""}`:esc(res[i].mot)}</td></tr>`).join("");
+  const pref=[...new Set(INST.map(c=>ip(c.n)+"/"+c.p))];
+  $("iOut").innerHTML=`Na tabela: ${pref.length} prefixo(s), ${INST.length} linha(s). ${pref.length>1?"Prefixos diferentes convivem: nenhum tira o outro.":""}`;fw()};
+ let INST=[];
+ const fw=()=>{const dO=parseIP($("iDest").value);if(!dO){$("iFw").innerHTML=`<span class="ruim">Destino inválido.</span>`;return}const d=n32(dO);
+  const cs=INST.filter(c=>contem(c,d));if(!cs.length){$("iFw").innerHTML=`Nenhuma rota instalada contém ${ip(d)}: descartado.`;return}
+  const pm=Math.max(...cs.map(c=>c.p)),v=cs.filter(c=>c.p===pm);
+  $("iFw").innerHTML=`${ip(d)} → rota <b>${ip(v[0].n)}/${pm}</b>, via ${v.map(c=>c.via||"(conectada)").join(" e ")}${v.length>1?" (dividido entre os caminhos)":""}. ${cs.some(c=>c.p!==pm)?`Também continham: ${cs.filter(c=>c.p!==pm).map(c=>ip(c.n)+"/"+c.p).filter((x,i,a)=>a.indexOf(x)===i).join(", ")}; no encaminhamento só conta o prefixo mais longo.`:""}`};
+ $("iPre").onchange=()=>{const k=$("iPre").value;if(CAND[k])$("iTxt").value=CAND[k];const dd={e3:"10.9.1.1",e3b:"10.9.1.1",met:"10.5.0.9",ecmp:"10.7.3.3",conv:"10.1.1.20"}[k];if(dd)$("iDest").value=dd;monta()};
+ $("iTxt").oninput=monta;$("iDest").oninput=fw;$("iPre").onchange();
+ /* --- leia a linha --- */
+ const le=()=>{$("lOut").innerHTML=explicaLinha($("lTxt").value)};
+ document.querySelectorAll("[data-ln]").forEach(b=>b.onclick=()=>{$("lTxt").value=LINHAS[b.dataset.ln];le()});
+ $("lTxt").oninput=le;le()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.5 — A tabela de roteamento e o prefixo mais longo",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula; complemento citado (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Tabela de roteamento","por onde o pacote sai"],ramos:[["Fontes",["C e L","S estática","O, B, D, R"]],["Encaminhar",["prefixo mais longo","a cada pacote","/32 → /0"]],["Montar",["métrica","AD","só a vencedora"]],["AD",["0 · 1 · 110","mesmo prefixo","flutuante"]],["Leitura",["[AD/métrica]","via e saída","last resort"]],["Política",["PBR","origem","track"]]]},
+anim:{html:`<div class="card"><h2>Para onde vai?</h2>
+<div class="ops"><label>Tabela <select id="bPre"><option value="ex">Exemplo 4.5.1</option><option value="lab">R1 do Lab 4.2 (com a rota de host)</option><option value="ag">Agregado e exceção (aula 4.4)</option><option value="livre">Personalizada (edite abaixo)</option></select></label><label>Destino <input id="bDest" size="15" aria-label="Destino"></label></div>
+<div class="ops"><button class="btn sec" data-dest="10.20.30.77">10.20.30.77</button><button class="btn sec" data-dest="10.20.99.1">10.20.99.1</button><button class="btn sec" data-dest="10.5.5.5">10.5.5.5</button><button class="btn sec" data-dest="192.0.2.1">192.0.2.1</button><button class="btn sec" data-dest="10.3.3.50">10.3.3.50</button><button class="btn sec" data-dest="10.3.3.51">10.3.3.51</button></div>
+<details style="margin-top:6px"><summary>Rotas (uma por linha: "rede/prefixo saída")</summary><textarea id="bTab" class="lista" aria-label="Rotas"></textarea></details>
+<table class="rt" id="bRes"></table>
+<p style="font-size:12px;margin:4px 0 0">Em azul, os bits do destino iguais aos da rota; em vermelho, o primeiro bit que difere.</p>
+<div class="reco" id="bOut" aria-live="polite"></div></div>
+<div class="card"><h2>Desafio</h2><p>Uma tabela sorteada e um destino. Responda antes de conferir os bits.</p>
+<table class="rt" id="dTab" style="max-width:320px"></table><p id="dQ"></p><div class="ops" id="dOps"></div>
+<div class="ops"><button class="btn" id="dNovo">Novo desafio</button></div><p class="reco" id="dOut" aria-live="polite"></p></div>
+<div class="card"><h2>Quem é instalado?</h2><p>Rotas candidatas de várias fontes. Primeiro a tabela é montada; depois um destino é encaminhado por ela.</p>
+<div class="ops"><label>Caso <select id="iPre"><option value="e3">Exemplo 4.5.3 (OSPF e estática)</option><option value="e3b">Exemplo 4.5.3, estática com AD 120</option><option value="met">RIP com métrica menor que o OSPF</option><option value="ecmp">OSPF com dois caminhos iguais</option><option value="conv">Prefixos diferentes convivem</option><option value="livre">Personalizado (edite abaixo)</option></select></label></div>
+<textarea id="iTxt" class="lista" aria-label="Rotas candidatas"></textarea>
+<table class="rt" id="iTab"></table><p class="reco" id="iOut" aria-live="polite"></p>
+<div class="ops"><label>Encaminhar o destino <input id="iDest" size="15" aria-label="Destino a encaminhar"></label></div><p class="reco" id="iFw" aria-live="polite"></p></div>
+<div class="card"><h2>Leia a linha</h2>
+<div class="ops"><button class="btn sec" data-ln="o">OSPF</button><button class="btn sec" data-ln="s">S* padrão</button><button class="btn sec" data-ln="c">C</button><button class="btn sec" data-ln="l">L</button><button class="btn sec" data-ln="v">Cabeçalho</button><button class="btn sec" data-ln="g">Last resort</button></div>
+<input id="lTxt" class="mono" style="width:100%;box-sizing:border-box;margin-top:8px;font-size:13px;padding:4px" aria-label="Linha do show ip route" value="O        10.2.2.0/24 [110/2] via 10.0.12.2, 00:05:31, GigabitEthernet0/1">
+<div class="reco" id="lOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Distâncias administrativas padrão (IOS)</h2><table><tr><th>Fonte</th><th>AD</th></tr><tr><td>Diretamente conectada</td><td>0</td></tr><tr><td>Estática</td><td>1</td></tr><tr><td>eBGP</td><td>20</td></tr><tr><td>EIGRP interno</td><td>90</td></tr><tr><td>OSPF</td><td>110</td></tr><tr><td>IS-IS</td><td>115</td></tr><tr><td>RIP</td><td>120</td></tr><tr><td>iBGP</td><td>200</td></tr><tr><td>Não confiável (nunca entra)</td><td>255</td></tr></table></div>
+<div class="card"><h2>Códigos mais comuns</h2><table><tr><th>Código</th><th>Significado</th></tr><tr><td>C / L</td><td>conectada / endereço local da interface (/32)</td></tr><tr><td>S / S*</td><td>estática / estática candidata a padrão</td></tr><tr><td>O, O IA, O E2</td><td>OSPF na área, entre áreas, externa</td></tr><tr><td>D, D EX</td><td>EIGRP, EIGRP externa</td></tr><tr><td>B</td><td>BGP</td></tr><tr><td>R</td><td>RIP</td></tr></table></div>
+<div class="card"><h2>Os três níveis, na ordem</h2><ol><li><b>Encaminhar:</b> prefixo mais longo entre as rotas instaladas.</li><li><b>Montar, mesmo prefixo, fontes diferentes:</b> menor AD.</li><li><b>Montar, mesmo prefixo, mesma fonte:</b> menor métrica; empate = ECMP.</li></ol></div>
+<div class="card"><h2>Comandos</h2><table><tr><th>Comando</th><th>Para quê</th></tr><tr><td><code>show ip route</code></td><td>a tabela inteira</td></tr><tr><td><code>show ip route 10.20.30.77</code></td><td>a rota escolhida para um destino</td></tr><tr><td><code>show ip route static</code></td><td>só as estáticas</td></tr><tr><td><code>route print</code> (Windows), <code>ip route</code> (Linux)</td><td>a tabela do computador</td></tr></table></div>`,
+sim:{titulo:"Simulação: lendo e prevendo",intro:"Escolha a melhor resposta.",fim:"Prefixos diferentes: o mais longo. Mesmo prefixo: AD, depois métrica.",casos:[
+{p:"🧭 A tabela tem 10.0.0.0/8 via R2 e 10.20.0.0/16 via R3. Destino 10.20.5.5.",o:["Via R3","Via R2"],c:0,e:"O /16 é mais longo; a AD não entra, os prefixos são diferentes."},
+{p:"⚖️ 10.9.0.0/16 por OSPF [110/20] e por estática [1/0].",o:["Só a estática fica na tabela","As duas, alternando"],c:0,e:"Mesmo prefixo: AD 1 vence 110."},
+{p:"🛟 A mesma estática, agora com AD 120.",o:["O OSPF entra; a estática fica de reserva","A estática continua vencendo"],c:0,e:"110 < 120: é a rota flutuante."},
+{p:"📏 RIP [120/2] e OSPF [110/30] para o mesmo prefixo.",o:["OSPF, pela AD","RIP, pela métrica menor"],c:0,e:"Métricas de protocolos diferentes não se comparam."},
+{p:"🔀 Duas rotas OSPF [110/20] para 10.7.0.0/16, por vizinhos diferentes.",o:["As duas são usadas (ECMP)","Só a primeira aprendida"],c:0,e:"Mesma fonte, mesmo custo."},
+{p:"❓ \"Gateway of last resort is not set\" num roteador interno que só alcança redes da empresa.",o:["Pode estar certo","É sempre erro"],c:0,e:"Só é erro se a rede precisa de uma saída padrão."},
+{p:"🎯 R1 tem 10.3.3.0/24 via R3 e 10.3.3.50/32 via R2. Traceroute para 10.3.3.51.",o:["Primeiro salto: R3","Primeiro salto: R2"],c:0,e:"O /32 só vale para o .50 (Lab 4.2, passo 9)."},
+{p:"🚦 A LAN da diretoria deve sair pelo provedor A, qualquer que seja o destino.",o:["Roteamento por política (PBR)","Uma rota estática com AD menor"],c:0,e:"A tabela decide só pelo destino."}]},
+quiz:[
+{p:"O que decide entre 10.0.0.0/8 e 10.20.0.0/16 para o destino 10.20.1.1?",o:["O prefixo mais longo","A AD","A métrica"],c:0,e:"As duas rotas contêm o destino, e o /16 confere mais bits. A AD só compara rotas para o mesmo prefixo."},
+{p:"A AD compara rotas:",o:["Para o mesmo prefixo, de fontes diferentes","Para prefixos diferentes","Só do mesmo protocolo"],c:0,e:"Prefixos diferentes convivem na tabela; entre eles, vence o mais longo."},
+{p:"AD padrão do OSPF no IOS:",o:["110","90","120"],c:0,e:"90 é a do EIGRP interno, e 120 é a do RIP."},
+{p:"AD padrão de uma rota estática:",o:["1","0","5"],c:0,e:"0 é a da rede conectada."},
+{p:"Em [110/2], o 2 é:",o:["A métrica","A AD","O número de saltos até o vizinho"],c:0,e:"O primeiro número é a AD, e o segundo é a métrica, que no OSPF é o custo."},
+{p:"A linha L 10.1.1.1/32 representa:",o:["O endereço da própria interface","Uma rota de host para outro roteador","A rede conectada"],c:0,e:"L vem de local: o endereço configurado na interface. A rede conectada aparece na linha C."},
+{p:"A rota mais específica possível tem prefixo:",o:["/32","/0","/24"],c:0,e:"O /32 confere os 32 bits: vale para um único endereço."},
+{p:"Uma estática com AD 120 e uma rota OSPF para o mesmo prefixo: fica na tabela",o:["A OSPF","A estática","As duas"],c:0,e:"110 é menor que 120. A estática fica de reserva."},
+{p:"Segundo Silvério, ao montar a tabela, a ordem é:",o:["Métrica dentro do protocolo, depois AD","AD, depois prefixo mais longo","Prefixo mais longo, depois métrica"],c:0,e:"O prefixo mais longo só é usado depois, a cada pacote."},
+{p:"Para ver a rota escolhida para 10.20.30.77:",o:["show ip route 10.20.30.77","show ip interface brief","show running-config"],c:0,e:"Com o destino no comando, o roteador mostra a rota que venceu."}],
+flash:[["Tabela de roteamento","Redes conhecidas e o caminho para cada uma."],["C / L","Rede conectada / endereço da interface em /32."],["S*","Estática candidata a rota padrão."],["Prefixo mais longo","Entre as que contêm o destino, a mais específica."],["/32","Rota de host: a mais específica."],["0.0.0.0/0","Rota padrão: contém tudo, perde para qualquer outra."],["AD","Confiança na fonte; só para o mesmo prefixo."],["Conectada / estática","AD 0 / AD 1."],["OSPF / RIP","AD 110 / AD 120."],["Métrica","Custo dentro de um protocolo."],["ECMP","Mesmo custo: caminhos usados juntos."],["Dois momentos","Montar: métrica → AD. Encaminhar: prefixo mais longo."],["[110/2]","AD 110, métrica 2."],["Last resort not set","Sem rota padrão; nem sempre é erro."],["PBR","Decide pela origem, na interface de entrada."]],
+pratica:{aba:"Lab 4.2 (leitura)",html:`<div class="card"><h2>Lab 4.2 — lendo as tabelas</h2>
+<p class="aviso"><b>Situação:</b> laboratório do curso, testado e aprovado no Packet Tracer 9.0.1 em 03/12/2026 (quatro 2911 e dois PCs). O roteiro completo, com a configuração das rotas, está no texto do Módulo 4 e é a prática da aula 4.6. Aqui, use os passos que treinam a leitura.</p>
+<p><b>Topologia:</b> R1 (filial A, LAN 10.1.1.0/24), R2 (matriz, saída para o ISP) e R3 (filial B, LAN 10.3.3.0/24), com um enlace direto R1–R3.</p>
+<ol><li><b>Antes de configurar,</b> rode <code>show ip route</code> em cada roteador só com os endereços: identifique as linhas C e L.</li>
+<li><b>Depois das rotas (passos 2 a 5),</b> escreva no papel, para o R1, por onde sai um pacote para 10.3.3.10 e para 198.51.100.1. Confira com <code>tracert</code> no PC-A (passo 6).</li>
+<li><b>Passo 7:</b> configure as flutuantes (AD 5) e confirme que elas <b>não</b> aparecem no <code>show ip route</code>, mas estão no <code>show running-config | include ip route</code>.</li>
+<li><b>Passo 9:</b> crie no R1 a rota de host 10.3.3.50/32 via R2 e rode <code>show ip route 10.3.3.50</code>. Antes do traceroute, preveja o primeiro salto para .50 e para .51 (use o "Para onde vai?" com a tabela do R1).</li></ol>
+<h3>Resultado conferido no Packet Tracer</h3><ul><li><code>show ip route 10.3.3.50</code>: <span class="mono">Routing entry for 10.3.3.50/32 … Known via "static", distance 1</span>, via 10.0.12.2.</li><li>Traceroute para 10.3.3.50: primeiro salto 10.0.12.2 (R2). Para 10.3.3.51: 10.0.13.2 (R3).</li><li>Os hosts .50 e .51 não existem: depois do R3, só aparecem <code>*</code>. Interrompa com Ctrl+Shift+6; o que importa é o primeiro salto.</li></ul>
+<h3>Critério de aprovação</h3><ul><li>Cada rota da tabela do R1 explicada (código, prefixo, AD, próximo salto).</li><li>As previsões escritas antes dos traceroutes, e conferidas.</li></ul>
+<h3>Plataforma</h3><p>No Packet Tracer, <code>traceroute … source</code> não existe: use o traceroute estendido (<code>traceroute</code> + Enter) ou o <code>tracert</code> no PC.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:220px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const num=s=>{s=String(s).trim().replace("−","-").replace(",",".");return /^[+-]?\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=(x,c=1)=>{const r=+x.toFixed(c);return (r===0?0:r).toLocaleString("pt-BR",{maximumFractionDigits:c}).replace("-","−")};
+const lg=x=>Math.log10(x);
+const fspl=(m,mhz)=>20*lg(m/1000)+20*lg(mhz)+32.44;
+/* potência em mW com até 3 algarismos significativos, sem notação científica */
+const mw=x=>x.toLocaleString("pt-BR",{maximumSignificantDigits:3,maximumFractionDigits:20});
+
+/* ---------- 1. enlace ---------- */
+const CE=[["ePa","Potência do AP (dBm)",-20,40],["eGa","Ganho da antena do AP (dBi)",-10,30],["eCa","Perda no cabo do AP (dB)",0,60],["ePc","Potência do cliente (dBm)",-20,40],["eGc","Ganho da antena do cliente (dBi)",-10,30],["eD","Distância (m)",1,50000],["eO","Perda em paredes e pessoas (dB)",0,100],["eN","Ruído de fundo (dBm)",-110,-40]];
+const BAN=[[2437,"2,4 GHz, canal 6"],[5180,"5 GHz, canal 36"],[6115,"6 GHz, canal 33"]];
+function enlace(v,mhz){const[pa,ga,ca,pc,gc,d,o,n]=v,f=fspl(d,mhz),eirp=pa+ga-ca,desce=eirp+gc-f-o,sobe=pc+gc+ga-ca-f-o;return{f,eirp,desce,sobe,n}}
+const qual=(s,n)=>{const r=s-n;return r<=0?["ruim","abaixo do ruído"]:s>=-67&&r>=25?["ok","atende à meta de voz"]:r<10?["ruim","muito fraco"]:["med","abaixo da meta de voz"]};
+const ENL=[["Mesma sala",[15,3,0,15,0,10,0,-92],5180],["Duas paredes",[15,3,0,15,0,15,10,-92],5180],["AP no máximo",[23,3,0,12,0,30,12,-92],5180],["Potências iguais",[12,3,0,12,0,30,12,-92],5180],["EIRP do exemplo",[17,4,1,15,0,10,0,-92],2437]];
+
+/* ---------- 3. netsh ---------- */
+function leNetsh(t){const g=r=>{const m=r.exec(t);return m?m[1].trim():null},n=x=>x===null?null:num(x);
+ return{s:n(g(/^\s*(?:Sinal|Signal)\s*:\s*(\d+)\s*%/im)),r:n(g(/^\s*Rssi\s*:\s*([−-]?\d+)/im)),c:n(g(/^\s*(?:Canal|Channel)\s*:\s*(\d+)/im)),
+ rx:n(g(/^\s*(?:Taxa de recep[^:]*|Receive rate[^:]*):\s*([\d.,]+)/im)),tx:n(g(/^\s*(?:Taxa de trans[^:]*|Transmit rate[^:]*):\s*([\d.,]+)/im))}}
+const NET=[["Medida 1","    Banda                   : 5 GHz\n    Canal                : 36\n    Taxa de recepção (Mbps)    : 351\n    Taxa de transmissão (Mbps)   : 585\n    Sinal                 : 81%\n    Rssi                   : -55"],["Medida 2","    Banda                   : 5 GHz\n    Canal                : 36\n    Taxa de recepção (Mbps)    : 585\n    Taxa de transmissão (Mbps)   : 650\n    Sinal                 : 85%\n    Rssi                   : -55"],["Sem o campo Rssi","    Canal                : 6\n    Sinal                 : 46%"]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const E=[],v=CE.map(([id,nome,a,b])=>{const x=num($(id).value);if(isNaN(x))E.push(`${nome}: digite um número.`);else if(x<a||x>b)E.push(`${nome}: use de ${fmt(a)} a ${fmt(b,0)}.`);return x}),o=$("eOut");
+  if(E.length){o.innerHTML=erro(E);return}
+  const mhz=+$("eB").value,r=enlace(v,mhz),qd=qual(r.desce,r.n),qs=qual(r.sobe,r.n),dif=r.desce-r.sobe;
+  const pior=Math.min(r.desce,r.sobe),folga=Math.min(pior+67,pior-r.n-25);
+  const ds=[5,10,20,40,80];
+  o.innerHTML=`<p style="margin:0"><b>EIRP do AP:</b> ${fmt(r.eirp)} dBm (${mw(10**(r.eirp/10))} mW) · <b>perda no espaço livre:</b> ${fmt(r.f)} dB</p>
+<div class="tw"><table><tr><th>Sentido</th><th>Sinal</th><th>SNR</th><th></th></tr><tr><td>AP → cliente</td><td>${fmt(r.desce)} dBm</td><td>${fmt(r.desce-r.n)} dB</td><td class="${qd[0]}">${qd[1]}</td></tr><tr><td>cliente → AP</td><td>${fmt(r.sobe)} dBm</td><td>${fmt(r.sobe-r.n)} dB</td><td class="${qs[0]}">${qs[1]}</td></tr></table></div>
+<p style="margin:6px 0 0">${Math.abs(dif)<0.05?"Os dois lados se ouvem com a mesma força.":Math.abs(dif)<=3?`Diferença de ${fmt(Math.abs(dif))} dB entre os sentidos: pequena.`:dif>0?`<span class="med">O AP chega ${fmt(dif)} dB mais forte que o cliente.</span> O medidor do celular mostra o sentido bom; quem limita é o outro.`:`<span class="med">O cliente chega ${fmt(-dif)} dB mais forte que o AP.</span> Quem limita é o AP.`}</p>
+<p style="margin:6px 0 0">${folga>=0?`O sentido mais fraco ainda tem ${fmt(folga)} dB de folga sobre a meta de voz.`:`Faltam ${fmt(-folga)} dB no sentido mais fraco para a meta de voz (−67 dBm e SNR de 25 dB).`}</p>
+<p style="margin:8px 0 0"><b>Sinal AP → cliente se só a distância mudar</b></p><div class="tw"><table><tr><th>Faixa</th>${ds.map(d=>`<th>${d} m</th>`).join("")}</tr>${BAN.map(b=>`<tr><td>${b[1].split(",canal")[0].replace(/, canal.*/,"")}</td>${ds.map(d=>`<td>${fmt(enlace(v.map((x,i)=>i===5?d:x),b[0]).desce,0)}</td>`).join("")}</tr>`).join("")}</table></div>`};
+ CE.forEach(c=>$(c[0]).oninput=R1);$("eB").onchange=R1;
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const p=ENL[+b.dataset.e];CE.forEach((c,i)=>$(c[0]).value=String(p[1][i]).replace(".",","));$("eB").value=p[2];R1()});document.querySelector("[data-e]").click();
+ /* 2 */
+ const R2=()=>{const x=num($("pV").value),u=$("pU").value,a=num($("pA").value),b=num($("pB").value),o=$("pOut"),E=[];let h="";
+  if(isNaN(x))E.push("Potência: digite um número, com vírgula se precisar.");else if(u==="mw"&&(x<=0||x>1e6))E.push("Em mW, a potência precisa ser maior que zero e de até 1.000.000.");else if(u==="dbm"&&(x<-120||x>60))E.push("Em dBm, use de −120 a 60.");
+  else h=u==="mw"?`<p style="margin:0">${mw(x)} mW = <b>${fmt(10*lg(x),2)} dBm</b></p>`:`<p style="margin:0">${fmt(x,2)} dBm = <b>${mw(10**(x/10))} mW</b></p>`;
+  if(isNaN(a)||isNaN(b))E.push("Sinais A e B: digite dois números em dBm.");else if([a,b].some(y=>y<-120||y>60))E.push("Sinais A e B: use de −120 a 60 dBm.");
+  else{const d=a-b,v=10**(Math.abs(d)/10);h+=d===0?`<p style="margin:6px 0 0">A e B são iguais.</p>`:`<p style="margin:6px 0 0"><b>${d>0?"A":"B"} é o mais forte</b>: ${fmt(Math.abs(d),2)} dB a mais, cerca de <b>${v.toLocaleString("pt-BR",{maximumSignificantDigits:3})} vezes</b> a potência do outro.</p><p style="margin:6px 0 0">Em espaço livre, essa diferença equivale a ficar ${fmt(10**(Math.abs(d)/20),1)} vezes mais longe.</p>`}
+  o.innerHTML=h+(E.length?`<p style="margin:${h?6:0}px 0 0">${erro(E)}</p>`:"")};
+ ["pV","pA","pB"].forEach(i=>$(i).oninput=R2);$("pU").onchange=R2;
+ const PV=[["100","mw","-60","-80"],["-70","dbm","-64","-67"],["0,5","mw","-55","-55"]];
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const p=PV[+b.dataset.p];$("pV").value=p[0];$("pU").value=p[1];$("pA").value=p[2];$("pB").value=p[3];R2()});document.querySelector("[data-p]").click();
+ /* 3 */
+ const R3=()=>{const r=leNetsh($("wI").value),o=$("wOut"),L=+$("wL").value,ru=num($("wR").value),E=[];
+  if(r.s===null&&r.r===null){o.innerHTML=erro(["Não achei as linhas \"Sinal\" nem \"Rssi\". Cole a saída de netsh wlan show interfaces."]);return}
+  if(r.s!==null&&r.s>100)E.push("Sinal: o percentual vai de 0 a 100.");
+  if(r.r!==null&&(r.r>0||r.r<-120))E.push("Rssi: o valor esperado vai de −120 a 0 dBm.");
+  if(isNaN(ru)||ru<-110||ru>-40)E.push("Ruído: use de −110 a −40 dBm.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const est=r.s===null?null:r.s/2-100,s=r.r!==null?r.r:est,piso=Math.round(-173.8+10*lg(L*1e6)),q=qual(s,ru);
+  o.innerHTML=`${est!==null?`<p style="margin:0">Percentual de ${r.s}%: pela conta da Microsoft, <b>${fmt(est)} dBm</b>.</p>`:""}
+<p style="margin:6px 0 0">${r.r!==null?`Campo Rssi: <b>${fmt(r.r)} dBm</b>.${est!==null?(Math.abs(est-r.r)<1?" Os dois combinam.":` <span class="med">Diferença de ${fmt(Math.abs(est-r.r))} dB</span>: use o Rssi.`):""}`:`<span class="med">Sem o campo Rssi:</span> anote o valor como "estimado".`}</p>
+<p style="margin:6px 0 0">SNR com o ruído que você informou: <b>${fmt(s-ru)} dB</b>, <span class="${q[0]}">${q[1]}</span>.</p>
+${ru<piso?`<p style="margin:6px 0 0"><span class="ruim">Ruído impossível:</span> em ${L} MHz, o mínimo físico é de cerca de ${fmt(piso,0)} dBm.</p>`:`<p style="margin:6px 0 0">Mínimo físico do ruído em ${L} MHz: cerca de ${fmt(piso,0)} dBm. ${ru===piso?"O seu valor é o próprio mínimo; um rádio real fica acima dele.":`O seu valor está ${fmt(ru-piso)} dB acima.`}</p>`}
+${r.rx&&r.tx?`<p style="margin:6px 0 0">Taxas no momento: ${fmt(r.rx)} Mb/s recebendo e ${fmt(r.tx)} transmitindo. Elas mudam sozinhas, conforme o rádio se adapta.</p>`:""}`};
+ $("wI").oninput=R3;$("wR").oninput=R3;$("wL").onchange=R3;document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{$("wI").value=NET[+b.dataset.w][1];$("wL").value=b.dataset.w==="2"?"20":"80";R3()});document.querySelector("[data-w]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.1 — O enlace sem fio e os fundamentos de RF",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCNA v2.0 1.5; CCST 3.2 · RF (radiofrequência) com medições reais num notebook com Windows 11",
+deck:window.DECK,
+mapa:{centro:["Enlace sem fio"],ramos:[["Sai",["potência","antena","EIRP"]],["Perde",["distância","frequência","paredes"]],["Chega",["RSSI","ruído","SNR"]],["Desempenho",["taxa adaptada","canal cheio"]],["Conflitos",["cocanal","sobreposição","terminal oculto"]],["Projeto",["survey","−67 dBm","potências iguais"]]]},
+anim:{html:`<div class="card"><h2>Os dois lados do enlace</h2>
+<div class="form">${CE.map(c=>`<label for="${c[0]}">${c[1]}</label><input id="${c[0]}" inputmode="decimal" autocomplete="off">`).join("")}<label for="eB">Faixa</label><select id="eB">${BAN.map(b=>`<option value="${b[0]}">${b[1]}</option>`).join("")}</select></div>
+<div class="ops">${ENL.map((p,i)=>`<button class="btn sec" data-e="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="eOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os valores dos botões são de exercício. A conta usa espaço livre mais a perda que você informar, sem reflexões, e o mesmo ruído nos dois lados.</p></div>
+<div class="card"><h2>mW, dBm e vezes</h2>
+<div class="form"><label for="pV">Potência</label><input id="pV" inputmode="decimal" autocomplete="off"><label for="pU">Unidade</label><select id="pU"><option value="mw">mW</option><option value="dbm">dBm</option></select><label for="pA">Sinal A (dBm)</label><input id="pA" inputmode="text" autocomplete="off"><label for="pB">Sinal B (dBm)</label><input id="pB" inputmode="text" autocomplete="off"></div>
+<div class="ops"><button class="btn sec" data-p="0">100 mW; −60 × −80</button><button class="btn sec" data-p="1">−70 dBm; 3 dB</button><button class="btn sec" data-p="2">0,5 mW; iguais</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Ler o sinal do Windows</h2>
+<label class="rot" for="wI">Saída de netsh wlan show interfaces</label><textarea id="wI" class="cola" spellcheck="false"></textarea>
+<div class="form"><label for="wL">Largura do canal</label><select id="wL"><option value="20">20 MHz</option><option value="40">40 MHz</option><option value="80" selected>80 MHz</option><option value="160">160 MHz</option></select><label for="wR">Ruído suposto (dBm)</label><input id="wR" value="-92" inputmode="text" autocomplete="off"></div>
+<div class="ops">${NET.map((p,i)=>`<button class="btn sec" data-w="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="wOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Apague as linhas SSID, BSSID e Endereço físico antes de colar: elas identificam a sua rede. Nada é enviado. As medidas 1 e 2 são reais (18/12/2026); a terceira é de exercício.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Conversões</h2><table><tr><td>30 dBm</td><td>1 W</td></tr><tr><td>20 dBm</td><td>100 mW</td></tr><tr><td>17 dBm</td><td>≈ 50 mW</td></tr><tr><td>10 dBm</td><td>10 mW</td></tr><tr><td>0 dBm</td><td>1 mW</td></tr></table></div>
+<div class="card"><h2>Mínimo de ruído</h2><table><tr><td>20 MHz</td><td>−101 dBm</td></tr><tr><td>40 MHz</td><td>−98 dBm</td></tr><tr><td>80 MHz</td><td>−95 dBm</td></tr><tr><td>160 MHz</td><td>−92 dBm</td></tr></table></div>
+<div class="card"><h2>Meta para voz (Cisco)</h2><table><tr><td>Sinal na borda</td><td>−67 dBm</td></tr><tr><td>Ruído</td><td>até −92 dBm</td></tr><tr><td>SNR</td><td>25 dB ou mais</td></tr></table></div>`,
+sim:{titulo:"Simulação: projeto e chamados",intro:"Escolha a melhor resposta.",fim:"Meça os dois lados e o canal, não só as barrinhas.",casos:[
+{p:"📶 O celular mostra sinal cheio, mas a voz só vai num sentido.",o:["Reduzir a potência do AP para perto da do cliente","Aumentar a potência do AP"],c:0,e:"O AP não ouve o cliente."},
+{p:"🐢 −50 dBm, SNR de 40 dB e rede lenta com a sala cheia.",o:["Ver a ocupação do canal","Trocar a antena"],c:0,e:"A fila é de tempo."},
+{p:"🧱 Um depósito com estantes metálicas tem áreas sem sinal.",o:["Mais APs, com potência moderada","Um AP no máximo"],c:0,e:"O metal bloqueia."},
+{p:"📻 A rede de 2,4 GHz cai sempre na hora do almoço, perto da copa.",o:["Suspeitar do micro-ondas e testar 5 GHz","Trocar a senha"],c:0,e:"Interferência que não é Wi-Fi."},
+{p:"📏 O sinal é de −61 dBm a 20 m, em área aberta. E a 40 m?",o:["Cerca de −67 dBm","Cerca de −122 dBm"],c:0,e:"Dobro da distância, 6 dB."},
+{p:"🛒 Vai comprar APs de 6 GHz para usar no Brasil por cinco anos.",o:["Planejar só 5925 a 6425 MHz","Contar com a faixa inteira"],c:0,e:"Regra da Anatel de 2026."},
+{p:"📐 Um AP de 80 MHz foi mudado para 160 MHz e os clientes distantes pioraram.",o:["Voltar a um canal mais estreito","Aumentar o canal de novo"],c:0,e:"Mais 3 dB de ruído."},
+{p:"📋 O relatório diz só \"sinal 81%\".",o:["Pedir o valor em dBm e o aparelho usado","Aceitar: 81% é ótimo"],c:0,e:"Percentual não é medida comparável."}]},
+quiz:[
+{p:"Quanto são 20 dBm?",o:["100 mW","20 mW","2 mW"],c:0,e:"10 elevado a 2 dá 100; vezes 10, são 20 dBm."},
+{p:"O sinal mais forte é:",o:["−52 dBm","−67 dBm","−80 dBm"],c:0,e:"Em dBm negativo, quanto mais perto de zero, mais forte."},
+{p:"Sinal de −65 e ruído de −90 dBm. SNR:",o:["25 dB","−25 dB","155 dB"],c:0,e:"SNR é sinal menos ruído: −65 − (−90) = 25."},
+{p:"Transmissor 14 dBm, antena 5 dBi, cabo 2 dB. EIRP:",o:["17 dBm","21 dBm","11 dBm"],c:0,e:"Some o ganho e subtraia a perda: 14 + 5 − 2."},
+{p:"Somar 10 dB equivale a:",o:["10 vezes a potência","O dobro da potência","100 vezes a potência"],c:0,e:"O dobro seriam 3 dB; 100 vezes, 20 dB."},
+{p:"Dobrar a distância em espaço livre custa:",o:["6 dB","3 dB","10 dB"],c:0,e:"É o melhor caso; paredes somam perda."},
+{p:"Canal duas vezes mais largo recebe:",o:["3 dB a mais de ruído","3 dB a menos de ruído","O mesmo ruído"],c:0,e:"O dobro de largura deixa entrar o dobro de ruído."},
+{p:"Terminal oculto:",o:["Ouve o AP, mas não a outra estação","Não mostra o nome da rede","Usa potência demais"],c:0,e:"Por isso os dois transmitem juntos e colidem no AP."},
+{p:"dBi mede:",o:["O ganho da antena","O ruído","A perda da parede"],c:0,e:"É a comparação com uma antena ideal, igual para todos os lados."},
+{p:"Um analisador de espectro serve para:",o:["Ver interferência que não é Wi-Fi","Descobrir senhas","Medir o DHCP"],c:0,e:"Micro-ondas e câmeras analógicas não aparecem na lista de redes."}],
+flash:[["0 dBm","1 mW"],["+3 dB","Quase o dobro."],["+10 dB","Dez vezes."],["−20 dB","Um centésimo."],["EIRP","Potência + antena − cabo."],["SNR","Sinal menos ruído, em dB."],["RSSI","Força do sinal recebido."],["dBi","Ganho sobre a antena ideal."],["Dobro da distância","−6 dB"],["De 2,4 para 5 GHz","−6,5 dB"],["100% no Windows","−50 dBm, pela definição da Microsoft."],["Voz na borda","−67 dBm e SNR de 25 dB."],["DFS","Procura radar e troca de canal."],["Cocanal","Mesmo canal: dividem o tempo."],["Site survey","Medir o local antes de instalar."]],
+pratica:{aba:"Medir o sinal em três lugares",html:`<div class="card"><h2>1. A linha de base (Lab 11.1, passo 3)</h2>
+<p class="aviso">Só leitura. Não mude canal, potência nem senha do roteador.</p>
+<ol class="passos"><li>Abra o PowerShell e rode: <span class="mono">netsh wlan show interfaces | Select-String 'Canal|Taxa|Sinal|Rssi'</span></li>
+<li>Anote o gateway: <span class="mono">ipconfig</span>, linha "Gateway Padrão" do Wi-Fi.</li>
+<li>Meça o atraso: <span class="mono">ping -n 50 SEU_GATEWAY</span></li>
+<li>Repita em três lugares: perto do roteador, atrás de uma parede e atrás de duas. Espere uns 30 segundos depois de se mudar.</li>
+<li>Num dos pontos, sem sair do lugar, fique entre o notebook e o roteador e meça de novo.</li></ol>
+<div class="tw"><table><tr><th>Ponto</th><th>Rssi</th><th>Taxas</th><th>ping médio / máx.</th></tr><tr><td>perto</td><td></td><td></td><td></td></tr><tr><td>uma parede</td><td></td><td></td><td></td></tr><tr><td>duas paredes</td><td></td><td></td><td></td></tr><tr><td>com o corpo no caminho</td><td></td><td></td><td></td></tr></table></div>
+<details><summary>O que já foi medido (um ponto só, 5 GHz, canal 36)</summary><div class="tw"><table><tr><th>Data</th><th>Sinal / Rssi</th><th>Taxas (Mb/s)</th><th>ping ao gateway</th></tr><tr><td>09/12/2026</td><td>87% / −54 dBm</td><td>585 / 585</td><td>50 de 50; média 7 ms, máx. 116 ms</td></tr><tr><td>18/12/2026</td><td>85% / −55 dBm</td><td>585 / 650</td><td>30 de 30; média 2 ms, máx. 12 ms</td></tr></table></div>
+<p style="margin:6px 0 0">Com sinal quase igual, o maior atraso foi de 116 ms num dia e de 12 ms no outro. O sinal sozinho não explica o desempenho. No dia 18, 20 leituras em cerca de 20 segundos deram o mesmo valor.</p>
+<p style="margin:6px 0 0"><b>Não foram medidos:</b> os pontos atrás de paredes e a faixa de 2,4 GHz.</p></details></div>
+<div class="card"><h2>2. Quanto custa a sua parede?</h2>
+<ol class="passos"><li>Subtraia: Rssi perto − Rssi atrás da parede.</li><li>Estime a parte da distância: 20 × log(distância maior ÷ distância menor).</li><li>O que sobra é a perda da parede, mais o efeito das reflexões.</li></ol>
+<details><summary>Exemplo resolvido (números de exercício)</summary><p>A 3 m, −45 dBm; a 6 m, atrás de uma parede, −56 dBm. Diferença: 11 dB. Distância: 20 × log(2) = 6 dB. Parede: cerca de <b>5 dB</b>.</p></details></div>
+<div class="card"><h2>3. Desafio</h2>
+<p>Um AP transmite com 14 dBm, antena de 5 dBi e cabo com perda de 2 dB. O limite, neste exercício, é de 20 dBm de EIRP.</p>
+<details><summary>Gabarito</summary><p>EIRP: 14 + 5 − 2 = <b>17 dBm</b>, cerca de 50 mW. Há 3 dB de margem, e o transmissor poderia ir a 17 dBm. Antes de aumentar, confira a potência dos clientes: se eles já são o lado fraco, nada melhora para eles.</p></details>
+<h3>Critério de aprovação</h3><p>A tabela preenchida nos três pontos, com valores em dBm, e uma frase que separe o efeito da distância do efeito da parede.</p></div>`}
+});
+</script>
+</body>
+</html>

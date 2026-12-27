@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const ip4=s=>{const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);if(!m)return null;const o=m.slice(1).map(Number);if(o.some(x=>x>255))return null;return((o[0]<<24)>>>0)+(o[1]<<16)+(o[2]<<8)+o[3]};
+const nome=s=>{const m=String(s).trim().match(/^([a-z]+)[\s]*([\d/.:]+)$/i);if(!m)return null;const p=m[1].toLowerCase();
+ const pre=p.startsWith("lo")?"Lo":p.startsWith("g")?"G":p.startsWith("f")?"F":p.startsWith("t")?"Te":p.startsWith("s")?"S":p.startsWith("e")?"E":null;return pre?pre+m[2]:null};
+const v6ok=s=>{if(!/^[0-9a-f:]+$/i.test(s))return false;const d=s.split("::");if(d.length>2)return false;const g=d.map(x=>x?x.split(":"):[]);
+ if(g.some(a=>a.some(y=>!/^[0-9a-f]{1,4}$/i.test(y))))return false;const n=g.reduce((t,a)=>t+a.length,0);return d.length===2?n<8:n===8};
+const ehLL=s=>/^fe[89ab]/i.test(s);
+
+function traduz(t2,t6){const E=[],N=[],IF={},ordem=[];let pid=null,rid=null,ref=null,pDef=false,pas=[],nopas=[],dio=null,rp=false;const nets=[];let cur=null;
+ const pega=n=>{if(!IF[n]){IF[n]={n};ordem.push(n)}return IF[n]};
+ t2.split(/\n/).forEach((bruta,k)=>{let l=bruta.replace(/^\s*\S*\(config[^)]*\)#\s*/,"").trim();if(!l||l.startsWith("!"))return;let m;
+  if(m=l.match(/^router ospf (\d+)$/i)){pid=m[1];cur=null;return}
+  if(m=l.match(/^interface\s+(.+)$/i)){const n=nome(m[1]);if(!n){E.push(`Linha ${k+1}: interface não reconhecida (${esc(m[1])}).`);cur=null;return}cur=pega(n);return}
+  if(m=l.match(/^ip address\s+(\S+)\s+(\S+)$/i)){if(!cur){E.push(`Linha ${k+1}: ip address fora de uma interface.`);return}if(ip4(m[1])===null||ip4(m[2])===null){E.push(`Linha ${k+1}: endereço ou máscara IPv4 inválidos.`);return}cur.v4=ip4(m[1]);cur.v4t=m[1];return}
+  if(m=l.match(/^ip ospf (\d+) area (\S+)$/i)){if(!cur){E.push(`Linha ${k+1}: ip ospf … area fora de uma interface.`);return}cur.area=m[2];cur.pidIf=m[1];return}
+  if(/^ip ospf network point-to-point$/i.test(l)){if(cur)cur.p2p=true;return}
+  if(m=l.match(/^ip ospf priority (\d+)$/i)){if(!cur)return;if(+m[1]>255){E.push(`Linha ${k+1}: prioridade vai de 0 a 255.`);return}cur.pri=m[1];return}
+  if(m=l.match(/^ip ospf cost (\d+)$/i)){if(!cur)return;if(+m[1]<1||+m[1]>65535){E.push(`Linha ${k+1}: custo vai de 1 a 65535.`);return}cur.cost=m[1];return}
+  if(/^(no shutdown|shutdown|description .*|duplex .*|speed .*)$/i.test(l))return;
+  if(m=l.match(/^router-id\s+(\S+)$/i)){if(ip4(m[1])===null)E.push(`Linha ${k+1}: router-id no formato IPv4.`);else rid=m[1];return}
+  if(m=l.match(/^auto-cost reference-bandwidth (\d+)$/i)){ref=m[1];return}
+  if(/^passive-interface default$/i.test(l)){pDef=true;return}
+  if(m=l.match(/^(no\s+)?passive-interface\s+(.+)$/i)){const n=nome(m[2]);if(!n){E.push(`Linha ${k+1}: interface não reconhecida.`);return}(m[1]?nopas:pas).push(n);return}
+  if(m=l.match(/^default-information originate(\s+always)?$/i)){dio=m[1]?" always":"";return}
+  if(m=l.match(/^network\s+(\S+)\s+(\S+)\s+area\s+(\S+)$/i)){if(ip4(m[1])===null||ip4(m[2])===null){E.push(`Linha ${k+1}: network com endereços IPv4.`);return}nets.push({a:ip4(m[1]),w:ip4(m[2]),area:m[3],txt:l});return}
+  if(/^network\b/i.test(l)){E.push(`Linha ${k+1}: network &lt;endereço&gt; &lt;curinga&gt; area &lt;n&gt;.`);return}
+  if(/^ip route 0\.0\.0\.0 0\.0\.0\.0 /i.test(l)){rp=true;return}
+  N.push(`<span class="med">Linha ${k+1} não traduzida:</span> <span class="mono">${esc(l)}</span>.`)});
+ const v6={};t6.split(/\n/).forEach((l,k)=>{l=l.trim();if(!l)return;const p=l.split(/\s+/),n=nome(p[0]);
+  if(!n){E.push(`IPv6, linha ${k+1}: interface não reconhecida (${esc(p[0])}).`);return}
+  const q=(p[1]||"").split("/");if(q.length!==2||!v6ok(q[0])||!/^\d+$/.test(q[1])||+q[1]<1||+q[1]>128){E.push(`IPv6 da ${n}: escreva como 2001:db8:acad:1::1/64.`);return}
+  if(ehLL(q[0])){E.push(`IPv6 da ${n}: o primeiro endereço é o global; o link-local vem depois, sem prefixo.`);return}
+  if(p[2]&&(!v6ok(p[2])||!ehLL(p[2]))){E.push(`IPv6 da ${n}: o terceiro campo é o link-local (fe80::1).`);return}
+  if(v6[n]){E.push(`IPv6 da ${n} repetido.`);return}v6[n]={g:p[1],ll:p[2]};pega(n)});
+ if(!pid&&!E.length)E.push("Falta o router ospf &lt;número&gt; na configuração OSPFv2.");
+ if(E.length)return{erro:E};
+ ordem.forEach(n=>{const i=IF[n];if(!i.area&&i.v4!=null){const c=nets.filter(x=>(((i.v4^x.a)&~x.w)>>>0)===0);if(c.length){i.area=c[0].area;i.viaNet=c[0].txt}}});
+ nets.forEach(x=>{const todas=ordem.filter(n=>IF[n].viaNet===x.txt),q=todas.filter(n=>v6[n]),sem=todas.filter(n=>!v6[n]);if(!q.length&&sem.length){N.push(`<span class="mono">${esc(x.txt)}</span> casa com ${sem.join(", ")}, que não tem IPv6: nada a traduzir.`);return}N.push(q.length?`<span class="mono">${esc(x.txt)}</span> não existe no OSPFv3: virou <span class="mono">ipv6 ospf ${pid} area ${esc(x.area)}</span> em ${q.join(", ")}.`:`<span class="med"><span class="mono">${esc(x.txt)}</span> não casou com nenhuma interface listada.</span>`)});
+ const L=["ipv6 unicast-routing",`ipv6 router ospf ${pid}`];
+ if(rid)L.push(` router-id ${rid}`);else N.push(`<span class="med">Sem router-id:</span> com IPv4 no roteador, o IOS escolhe um sozinho; num roteador só IPv6, o processo não inicia. Fixe o mesmo RID do OSPFv2.`);
+ if(ref)L.push(` auto-cost reference-bandwidth ${ref}`);
+ if(pDef){L.push(" passive-interface default");nopas.forEach(n=>L.push(` no passive-interface ${n}`))}else pas.forEach(n=>L.push(` passive-interface ${n}`));
+ if(dio!==null){L.push(` default-information originate${dio}`);N.push(dio?"default-information originate always anuncia a rota padrão mesmo sem rota local.":`<span class="med">default-information originate:</span> precisa de <span class="mono">ipv6 route ::/0 …</span> no próprio roteador. ${rp?"A estática IPv4 (0.0.0.0/0) não serve para o IPv6.":""}`)}
+ else if(rp)N.push("Há rota padrão IPv4 estática, mas sem default-information originate no OSPFv2: nada a traduzir.");
+ const fora=[],semv6=[];
+ ordem.forEach(n=>{const i=IF[n],v=v6[n];if(!v){if(i.area)semv6.push(n);return}
+  L.push(`interface ${n}`,` ipv6 address ${v.g}`);if(v.ll)L.push(` ipv6 address ${v.ll} link-local`);
+  if(i.area){L.push(` ipv6 ospf ${pid} area ${i.area}`);if(i.p2p)L.push(" ipv6 ospf network point-to-point");if(i.cost)L.push(` ipv6 ospf cost ${i.cost}`);
+   if(i.pri){L.push(` ipv6 ospf priority ${i.pri}`);N.push(`${n}: <span class="mono">ip ospf priority ${i.pri}</span> só vale para o OSPFv2; foi copiada como <span class="mono">ipv6 ospf priority ${i.pri}</span>. Sem ela, as duas eleições podem sair diferentes (Lab 7.3).`)}
+   if(i.cost)N.push(`${n}: custo fixo copiado como <span class="mono">ipv6 ospf cost</span>.`)}
+  else fora.push(n);
+  if(!v.ll)N.push(`${n}: sem link-local fixo, o IOS gera um automático (EUI-64, Módulo 5). Funciona, mas fica difícil de ler nas rotas.`)});
+ if(semv6.length)N.push(`<span class="med">Sem IPv6, fora do OSPFv3:</span> ${semv6.join(", ")}. No Lab 7.3, as loopbacks ficaram assim e só aparecem na tabela IPv4.`);
+ if(fora.length)N.push(`Com IPv6, mas fora do OSPFv2 e, portanto, fora do OSPFv3 aqui: ${fora.join(", ")}.`);
+ [...pas,...nopas].forEach(n=>{if(!IF[n])N.push(`<span class="med">passive-interface ${n}:</span> interface não listada.`)});
+ if(!ordem.some(n=>v6[n]&&IF[n].area))N.push('<span class="ruim">Nenhuma interface entrou no OSPFv3.</span> Informe o IPv6 das interfaces que estão no OSPFv2.');
+ return{cfg:L.join("\n"),N}}
+
+const VIZ=/^(\d+\.\d+\.\d+\.\d+)\s+(?:(\d+)\s+)?([A-Z0-9]+)\/\s*(DR|BDR|DROTHER|-)(?:\s+(.*))?$/;
+function vizinhos(t){const R=[],E=[];t.split(/\n/).forEach((l,k)=>{l=l.trim();if(!l||/^Neighbor ID/i.test(l)||/#/.test(l))return;const m=l.match(VIZ);
+ if(!m){E.push(k+1);return}const resto=(m[5]||"").split(/\s+/).filter(Boolean),ult=resto.length?resto[resto.length-1]:"";R.push({rid:m[1],st:m[3],pap:m[4],inf:nome(ult)?ult:""})});return{R,E}}
+function euSou(R){const ma=R.filter(x=>x.pap!=="-");if(!ma.length)return"sem eleição (só ponto a ponto)";const dr=ma.some(x=>x.pap==="DR"),bdr=ma.some(x=>x.pap==="BDR");
+ return!dr&&bdr?"<b>DR</b> (nenhum vizinho é DR)":dr&&bdr?"DROTHER (DR e BDR são vizinhos)":dr?"<b>BDR</b>, a não ser que a prioridade dele seja 0":"incerto: nenhum vizinho é DR nem BDR"}
+
+function lerSaida(txt){const R=[];
+ for(const bruta of txt.split(/\n/)){const l=bruta.replace(/\s+$/,"");if(!l.trim())continue;let m,t=l.trim(),ex;
+  if(/^(Neighbor ID|Interface\s+PID|IPv6 Routing Table|Codes|\S+#)/i.test(t)||/^[A-Z0-9]+ - /.test(t)||/^\s*[A-Z]{1,3}\d? - /.test(t)){R.push([l,'<span class="muted">cabeçalho ou prompt</span>']);continue}
+  if(m=t.match(/^(OE1|OE2|ON1|ON2|OI|O)\s+([0-9A-Fa-f:]+\/\d+)\s+\[(\d+)\/(\d+)\](.*)$/)){const c=m[1];
+   const tipo={O:"OSPF <b>da mesma área</b>",OI:"OSPF de <b>outra área</b>",OE1:"OSPF <b>externa</b> (E1: soma o custo interno)",OE2:"OSPF <b>externa</b> (E2: mantém o custo do ASBR)",ON1:"externa de área NSSA (além do CCNA)",ON2:"externa de área NSSA (além do CCNA)"}[c];
+   if(!v6ok(m[2].split("/")[0])){R.push([l,'<span class="ruim">Prefixo IPv6 inválido.</span>']);continue}
+   ex=`${tipo}${m[2]==="::/0"?", <b>rota padrão</b> IPv6":""}. Destino ${esc(m[2])}; AD ${m[3]}, custo ${m[4]}.${/via/i.test(m[5])?"":" O próximo salto vem na linha seguinte."}`;R.push([l,ex]);continue}
+  if(m=t.match(/^via\s+([0-9A-Fa-f:]+)(%\S+)?(?:,\s*(\S+))?/i)){const a=m[1];
+   if(!v6ok(a)){R.push([l,'<span class="ruim">Endereço do próximo salto inválido.</span>']);continue}
+   ex=ehLL(a)?`Próximo salto: o <b>link-local</b> ${esc(a)} do vizinho${m[3]?`, saindo pela ${esc(m[3])}. <span class="ok">Forma normal do OSPFv3.</span>`:'. <span class="ruim">Sem interface:</span> um link-local sozinho não diz por onde sair.'}`:`Próximo salto ${esc(a)}, um endereço global. <span class="med">No OSPFv3, o normal é o link-local do vizinho.</span>`;R.push([l,ex]);continue}
+  if(m=t.match(/^(\d+\.\d+\.\d+\.\d+)\s+(\d+)\s+([A-Z0-9]+)\/\s*(DR|BDR|DROTHER|-)\s*(?:(\d\d:\d\d:\d\d)\s+)?(\S+)\s+(\S+)$/)){
+   if(ip4(m[6])!==null){R.push([l,'<span class="med">Parece uma linha do OSPFv2</span> (há um endereço IPv4 no lugar do Interface ID). Use o leitor da aula 7.4.']);continue}
+   ex=`Vizinho de RID ${esc(m[1])} (32 bits, como no OSPFv2), prioridade ${m[2]}. <b>${m[3]}</b>; papel ${m[4]==="-"?"nenhum: ponto a ponto":`<b>${m[4]}</b>`}.${m[5]?` Dead em ${m[5]}.`:""} Interface ID <b>${esc(m[6])}</b>: o número que o vizinho dá à própria interface, no lugar do endereço. Pela ${esc(m[7])}.`;R.push([l,ex]);continue}
+  if(m=t.match(/^(\S+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\/(\d+)$/)){
+   ex=`${esc(m[1])} no processo ${m[2]}, área ${esc(m[3])}, Interface ID ${m[4]}; custo <b>${m[5]}</b>; estado ${esc(m[6])}. Vizinhos: ${m[7]} Full de ${m[8]} contados.`;
+   if(+m[7]<+m[8]&&m[6]!=="DROTH")ex+=' <span class="ruim">Há vizinho sem adjacência completa.</span>';R.push([l,ex]);continue}
+  if(/^\S+\s+\d+\s+\S+\s+\d+\.\d+\.\d+\.\d+\/\d+/.test(t)||/^O(\*?E[12]|\s)/.test(t)&&/\d+\.\d+\.\d+\.\d+/.test(t)){R.push([l,'<span class="med">Linha do OSPFv2 (IPv4).</span> Use o leitor da aula 7.4.']);continue}
+  R.push([l,'<span class="med">Linha não reconhecida.</span> O leitor entende show ipv6 ospf neighbor, show ipv6 route ospf e show ipv6 ospf interface brief.'])}
+ return R}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const T=()=>{const o=$("tOut"),r=traduz($("t2").value,$("t6").value);
+  if(r.erro){o.innerHTML=r.erro.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  o.innerHTML=`<p style="margin:0"><b>OSPFv3 equivalente:</b></p><pre class="cfg">${esc(r.cfg)}</pre>${r.N.length?`<p style="margin:8px 0 0"><b>O que mudou e o que conferir:</b></p><ul style="margin:4px 0 0">${r.N.map(x=>`<li>${x}</li>`).join("")}</ul>`:""}`};
+ ["t2","t6"].forEach(i=>$(i).oninput=T);
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const[x,y]=b.dataset.t.split("##");$("t2").value=x.split("|").join("\n");$("t6").value=(y||"").split("|").join("\n");T()});
+ document.querySelector("[data-t]").click();
+ const D=()=>{const o=$("dOut"),a=vizinhos($("d2").value),b=vizinhos($("d3").value);
+  if(!a.R.length||!b.R.length){o.innerHTML='<span class="med">Cole as duas saídas de vizinhos.</span>';return}
+  const er=[...a.E.map(k=>`OSPFv2, linha ${k}`),...b.E.map(k=>`OSPFv3, linha ${k}`)];
+  const rids=[...new Set([...a.R,...b.R].map(x=>x.rid))];
+  const pp=(R,r)=>{const x=R.find(y=>y.rid===r);return x?`${x.st}/${x.pap}`:"—"};
+  const dif=rids.filter(r=>{const x=a.R.find(y=>y.rid===r),y=b.R.find(z=>z.rid===r);return x&&y&&x.pap!==y.pap}).length;
+  const comuns=rids.filter(r=>a.R.some(y=>y.rid===r)&&b.R.some(y=>y.rid===r)).length;const so=rids.filter(r=>!a.R.some(y=>y.rid===r)||!b.R.some(y=>y.rid===r));
+  o.innerHTML=`${er.length?`<p class="med" style="margin:0 0 6px">Linhas não reconhecidas: ${er.join("; ")}.</p>`:""}<div class="tw"><table><tr><th>Vizinho (RID)</th><th>OSPFv2</th><th>OSPFv3</th></tr>${rids.map(r=>`<tr><td class="mono">${r}</td><td>${pp(a.R,r)}</td><td>${pp(b.R,r)}</td></tr>`).join("")}<tr><td><b>Este roteador</b></td><td>${euSou(a.R)}</td><td>${euSou(b.R)}</td></tr></table></div>
+  <p style="margin:8px 0 0">${!comuns?"Nenhum vizinho aparece nos dois protocolos.":dif?`<span class="med">${dif} vizinho(s) com papel diferente nos dois protocolos.</span> Normal: são duas eleições separadas, e a prioridade de um não vale para o outro.`:'<span class="ok">Mesmos papéis nos dois protocolos.</span> Coincidência das prioridades e da ordem em que os roteadores subiram, não regra.'}${so.length?` <span class="ruim">Vizinho só num dos protocolos: ${so.join(", ")}.</span> Confira o IPv6 e o <span class="mono">ipv6 ospf … area</span> da interface.`:""}</p>`};
+ ["d2","d3"].forEach(i=>$(i).oninput=D);
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const[x,y]=b.dataset.d.split("##");$("d2").value=x.split("|").join("\n");$("d3").value=y.split("|").join("\n");D()});
+ document.querySelector("[data-d]").click();
+ const L=()=>{const o=$("lOut"),t=$("lT").value;if(!t.trim()){o.innerHTML='<span class="med">Cole uma saída.</span>';return}
+  if(t.length>6000){o.innerHTML='<span class="ruim">Saída longa demais: cole até 6.000 caracteres.</span>';return}
+  o.innerHTML=`<div class="tw"><table><tr><th>Linha</th><th>Leitura</th></tr>${lerSaida(t).map(([l,e])=>`<tr><td class="mono" style="white-space:pre">${esc(l.trim())}</td><td>${e}</td></tr>`).join("")}</table></div>`};
+ $("lT").oninput=L;
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lT").value=b.dataset.l.split("|").join("\n");L()});
+ document.querySelector("[data-l]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.5 — OSPFv3",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.3 · Conteúdo da aula; medições do Lab 7.3 (Packet Tracer) e do EVE-NG",
+deck:window.DECK,
+mapa:{centro:["OSPFv3","IPv6"],ramos:[["Igual ao v2",["Dijkstra e custo","áreas e estados","DR/BDR"]],["Muda",["só por interface","origem link-local","ff02::5 e ff02::6"]],["RID",["32 bits","só IPv6: à mão","fixe sempre"]],["Pilha dupla",["dois processos","duas eleições","mesmos custos"]],["Rotas",["via link-local","sempre com interface","::/0 com originate"]],["Segurança",["sem campo no cabeçalho","IPsec (RFC 4552)","trailer (RFC 7166)"]]]},
+anim:{html:`<div class="card"><h2>Do OSPFv2 para o OSPFv3</h2>
+<div class="form"><label for="t2">OSPFv2</label><textarea id="t2" rows="8" spellcheck="false"></textarea>
+<label for="t6">IPv6</label><textarea id="t6" rows="3" spellcheck="false"></textarea></div>
+<p class="muted" style="margin:4px 0 0">OSPFv2: a configuração do roteador (interfaces com ip address e o bloco router ospf). IPv6: uma linha por interface, com o global e, se quiser, o link-local: <span class="mono">G0/0 2001:db8:acad:123::1/64 fe80::1</span>.</p>
+<div class="ops"><button class="btn sec" data-t="interface g0/0| ip address 10.0.123.1 255.255.255.0| ip ospf priority 255|interface g0/1| ip address 10.1.1.1 255.255.255.0|interface lo0| ip address 10.255.0.1 255.255.255.255|router ospf 1| router-id 1.1.1.1| auto-cost reference-bandwidth 100000| passive-interface g0/1| network 10.0.123.0 0.0.0.255 area 0| network 10.1.1.0 0.0.0.255 area 0| network 10.255.0.1 0.0.0.0 area 0##G0/0 2001:db8:acad:123::1/64 fe80::1|G0/1 2001:db8:acad:1::1/64 fe80::1">R1 do Lab 7.3</button><button class="btn sec" data-t="interface g0/0| ip address 10.0.34.2 255.255.255.252| ip ospf 1 area 0| ip ospf network point-to-point|interface g0/1| ip address 10.4.4.1 255.255.255.0| ip ospf 1 area 0|router ospf 1| router-id 4.4.4.4| auto-cost reference-bandwidth 100000| passive-interface g0/1##G0/0 2001:db8:acad:34::2/64 fe80::4|G0/1 2001:db8:acad:4::1/64 fe80::4">R4 por interface</button><button class="btn sec" data-t="interface g0/0| ip address 10.0.123.2 255.255.255.0|interface g0/1| ip address 203.0.113.2 255.255.255.252|ip route 0.0.0.0 0.0.0.0 203.0.113.1|router ospf 1| router-id 2.2.2.2| network 10.0.123.0 0.0.0.255 area 0| default-information originate##G0/0 2001:db8:acad:123::2/64 fe80::2">R2 com rota padrão</button><button class="btn sec" data-t="interface g0/0| ip address 10.0.123.1 255.255.255.0|router ospf 1| network 10.0.123.0 0.0.0.255 area 0##G0/0 2001:db8:acad:123::1/64">Sem RID e sem link-local</button></div>
+<div class="reco" id="tOut" aria-live="polite"></div></div>
+<div class="card"><h2>Duas eleições</h2>
+<div class="form"><label for="d2">OSPFv2</label><textarea id="d2" rows="3" spellcheck="false"></textarea>
+<label for="d3">OSPFv3</label><textarea id="d3" rows="3" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-d="2.2.2.2  FULL/DROTHER|3.3.3.3  FULL/BDR##2.2.2.2  1  FULL/BDR  1  GigabitEthernet0/0|3.3.3.3  1  FULL/DR  1  GigabitEthernet0/0">Lab 7.3: R1</button><button class="btn sec" data-d="2.2.2.2  1  FULL/BDR  00:00:34  10.0.123.2  GigabitEthernet0/0|3.3.3.3  1  FULL/DR  00:00:38  10.0.123.3  GigabitEthernet0/0##2.2.2.2  1  FULL/BDR  00:00:31  3  GigabitEthernet0/0|3.3.3.3  1  FULL/DR  00:00:36  3  GigabitEthernet0/0">Aulas 7.4 e 7.5</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">"Lab 7.3" são as linhas medidas no Packet Tracer 9.0.1, como registradas na ficha (o OSPFv2 sem a prioridade e a interface). "Aulas 7.4 e 7.5" junta as duas saídas ilustrativas do texto.</p></div>
+<div class="card"><h2>Leitor de saídas OSPFv3</h2>
+<div class="form"><label for="lT">Saída</label><textarea id="lT" rows="6" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-l="Neighbor ID     Pri   State           Dead Time   Interface ID    Interface|2.2.2.2           1   FULL/BDR        00:00:31    3               GigabitEthernet0/0|3.3.3.3           1   FULL/DR         00:00:36    3               GigabitEthernet0/0">Exemplo 7.5.1</button><button class="btn sec" data-l="O   2001:DB8:ACAD:4::/64 [110/300]|     via FE80::3, GigabitEthernet0/0">Aula: rota</button><button class="btn sec" data-l="O 2001:DB8:ACAD:4::/64 [110/2100]|   via FE80::3, GigabitEthernet0/0|O 2001:DB8:ACAD:34::/64 [110/1100]|   via FE80::3, GigabitEthernet0/0">Lab 7.3: rotas medidas</button><button class="btn sec" data-l="2.2.2.2  1  FULL/BDR  1  GigabitEthernet0/0|3.3.3.3  1  FULL/DR  1  GigabitEthernet0/0">Lab 7.3: vizinhos</button><button class="btn sec" data-l="O 10.4.4.0 [110/2100] via 10.0.123.3|2.2.2.2  1  FULL/BDR  00:00:34  10.0.123.2  GigabitEthernet0/0">Colei a do OSPFv2</button></div>
+<div class="reco" id="lOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>OSPFv2 → OSPFv3</h2><div class="tw"><table><tr><th>OSPFv2</th><th>OSPFv3</th></tr>
+<tr><td class="mono">router ospf 1</td><td class="mono">ipv6 router ospf 1</td></tr>
+<tr><td class="mono">network … area 0</td><td class="mono">ipv6 ospf 1 area 0</td></tr>
+<tr><td class="mono">ip ospf 1 area 0</td><td class="mono">ipv6 ospf 1 area 0</td></tr>
+<tr><td class="mono">ip ospf network point-to-point</td><td class="mono">ipv6 ospf network point-to-point</td></tr>
+<tr><td class="mono">ip ospf priority</td><td class="mono">ipv6 ospf priority</td></tr>
+<tr><td class="mono">ip ospf cost</td><td class="mono">ipv6 ospf cost</td></tr>
+<tr><td class="mono">ip route 0.0.0.0 0.0.0.0 …</td><td class="mono">ipv6 route ::/0 …</td></tr>
+<tr><td class="mono">show ip ospf neighbor</td><td class="mono">show ipv6 ospf neighbor</td></tr>
+<tr><td class="mono">show ip route ospf</td><td class="mono">show ipv6 route ospf</td></tr></table></div>
+<p class="muted">Ficam iguais dentro do processo: <span class="mono">router-id</span>, <span class="mono">auto-cost</span>, <span class="mono">passive-interface</span>, <span class="mono">default-information originate</span>.</p></div>
+<div class="card"><h2>Endereços</h2><table><tr><th>Uso</th><th>OSPFv3</th></tr><tr><td>Todos os roteadores OSPF</td><td class="mono">ff02::5</td></tr><tr><td>DR e BDR</td><td class="mono">ff02::6</td></tr><tr><td>Origem dos pacotes</td><td>link-local (fe80::/10)</td></tr><tr><td>Próximo salto nas rotas</td><td>link-local + interface</td></tr></table></div>`,
+sim:{titulo:"Simulação: pilha dupla",intro:"Escolha a melhor resposta.",fim:"Mesmo algoritmo, mesmos custos; outra eleição, outros endereços.",casos:[
+{p:"🧩 Você escreveu network 2001:db8:acad:1::/64 area 0 no ipv6 router ospf.",o:["Não existe: use ipv6 ospf 1 area 0 na interface","Falta a curinga"],c:0,e:"OSPFv3 é só por interface."},
+{p:"🆔 Roteador novo, só com IPv6. O OSPFv3 não sobe.",o:["Falta router-id","Falta auto-cost"],c:0,e:"Sem IPv4, não há de onde tirar o RID."},
+{p:"👑 R1 é DR no OSPFv2 e DROTHER no OSPFv3.",o:["Normal: eleições separadas","Erro de configuração grave"],c:0,e:"Medido no Lab 7.3."},
+{p:"📍 A rota mostra via FE80::3, GigabitEthernet0/0.",o:["Forma normal do OSPFv3","Rota com problema"],c:0,e:"Link-local, sempre com a interface."},
+{p:"🌐 default-information originate no OSPFv3 do R2, e nada de ::/0 nos outros.",o:["Falta ipv6 route ::/0 no R2","Falta ip route 0.0.0.0"],c:0,e:"A estática IPv4 não serve."},
+{p:"🔐 \"O IPv6 tem IPsec obrigatório; o OSPFv3 já está protegido.\"",o:["Errado: sem configurar, nada é autenticado","Certo"],c:0,e:"RFC 8504: recomendado."},
+{p:"💻 ping -6 no PC do Packet Tracer deu Invalid Command.",o:["Use ping com o endereço IPv6","O IPv6 do PC falhou"],c:0,e:"Medido no Lab 7.3."},
+{p:"🔁 A loopback aparece na tabela IPv4, mas não na IPv6.",o:["Ela não tem IPv6","OSPFv3 ignora loopbacks"],c:0,e:"Como no Lab 7.3."}]},
+quiz:[
+{p:"O OSPFv3 ativa interfaces:",o:["Só por interface","Só com network","Com network ou por interface"],c:0,e:"O comando network não existe no OSPFv3."},
+{p:"Origem dos pacotes OSPFv3:",o:["Link-local","Global","Loopback"],c:0,e:"Toda interface com IPv6 tem link-local; o global não é necessário para formar vizinhança."},
+{p:"Multicast de todos os roteadores OSPFv3:",o:["ff02::5","ff02::1","224.0.0.5"],c:0,e:"ff02::6 é o grupo do DR e do BDR; ff02::1 é de todos os nós."},
+{p:"Tamanho do RID no OSPFv3:",o:["32 bits","128 bits","64 bits"],c:0,e:"Não mudou: continua com o formato de um IPv4."},
+{p:"Roteador só IPv6, sem router-id:",o:["O processo não inicia","Usa o link-local","Usa 0.0.0.0"],c:0,e:"Não há endereço IPv4 de onde tirar o RID."},
+{p:"No show ipv6 ospf neighbor, no lugar do endereço do vizinho aparece:",o:["O Interface ID","O link-local","A área"],c:0,e:"É o número que o vizinho dá à interface dele."},
+{p:"ip ospf priority 255 vale para:",o:["Só o OSPFv2","Os dois","Só o OSPFv3"],c:0,e:"No OSPFv3, o comando é ipv6 ospf priority."},
+{p:"Próximo salto numa rota OSPFv3:",o:["Link-local com a interface","Global sem interface","O RID"],c:0,e:"O link-local só vale no enlace; por isso, a interface vem junto."},
+{p:"Autenticação própria do OSPFv3 (RFC 7166):",o:["Authentication Trailer","Campo no cabeçalho","MD5"],c:0,e:"A outra opção é o IPsec, pela RFC 4552."},
+{p:"Lab 7.3: custo do R1 até 2001:db8:acad:4::/64 no PT:",o:["2100","300","110"],c:0,e:"O mesmo custo da rota IPv4 até a LAN-D."}],
+flash:[["OSPFv3","OSPF do IPv6."],["RFC 5340","Define o OSPFv3."],["ipv6 router ospf 1","Processo."],["ipv6 ospf 1 area 0","Interface entra."],["network","Não existe no v3."],["ff02::5","Todos os OSPF."],["ff02::6","DR e BDR."],["Link-local","Origem e próximo salto."],["RID","32 bits; só IPv6: à mão."],["Interface ID","No lugar do endereço."],["Duas eleições","Prioridades separadas."],["ipv6 route ::/0","Para o originate."],["router ospfv3","Sintaxe do IOS XE."],["Trailer","RFC 7166, HMAC-SHA."],["ping -6 no PT","Use ping."]],
+pratica:{aba:"Lab 7.3",html:`<div class="card"><h2>Lab 7.3 — OSPFv3 em pilha dupla</h2>
+<p class="aviso"><b>Situação:</b> executado no Packet Tracer 9.0.1 em 03/12/2026 e aprovado, a partir do arquivo final do Lab 7.1. Ficha: <span class="mono">etapa3/fichas/lab-7.3.md</span>.</p>
+<ol><li><span class="mono">ipv6 unicast-routing</span>, endereços globais e <span class="mono">fe80::n link-local</span> nos quatro roteadores. As loopbacks e o enlace com o provedor ficam só com IPv4.</li>
+<li>OSPFv3 com os mesmos RIDs, referência, passivas e ponto a ponto do Lab 7.1.</li>
+<li>Compare os papéis de DR e BDR nos dois protocolos (use a ferramenta "Duas eleições").</li>
+<li>PCs em IPv6 automático (SLAAC, Módulo 5) e teste do PC-D ao PC-A.</li></ol>
+<div class="tw"><table><tr><th>Item</th><th>Medido no PT</th></tr>
+<tr><td>Vizinhos do R1</td><td>2.2.2.2 FULL/BDR e 3.3.3.3 FULL/DR, Interface ID 1</td></tr>
+<tr><td>Papéis</td><td>OSPFv3: R3 DR, R2 BDR, R1 DROTHER. OSPFv2: R1 DR</td></tr>
+<tr><td>LAN-D no R1</td><td class="mono">O 2001:DB8:ACAD:4::/64 [110/2100] via FE80::3, GigabitEthernet0/0</td></tr>
+<tr><td>R3–R4 no R1</td><td class="mono">[110/1100] via FE80::3</td></tr>
+<tr><td>ping -6 no PC</td><td class="mono">Invalid Command.</td></tr>
+<tr><td>ping do PC-D ao PC-A</td><td>4 de 4, TTL 125</td></tr></table></div>
+<h3>Critério de aprovação</h3><p>Vizinhos pelos RIDs, a mesma escolha de caminho e os mesmos custos nos dois protocolos, e a explicação da diferença nas eleições.</p></div>`}
+});
+</script>
+</body>
+</html>

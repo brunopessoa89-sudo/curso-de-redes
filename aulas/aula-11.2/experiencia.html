@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:240px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:100px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+svg.faixa{width:100%;height:auto;display:block;margin-top:8px}
+svg.faixa text{font-size:11px;fill:currentColor}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const num=s=>{s=String(s).trim().replace(",",".");return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=(x,c=1)=>(+x.toFixed(c)).toLocaleString("pt-BR",{maximumFractionDigits:c});
+
+/* ---------- 1. plano de 2,4 GHz ---------- */
+function lePlano(t){const E=[],A=[];t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach((l,i)=>{const m=/^(\S{1,12})\s+(\d{1,2})(?:\s+(20|40[+-]?))?$/.exec(l);
+  if(!m){E.push(`Linha ${i+1}: use nome, canal e largura, como "AP1 6 20".`);return}
+  const c=+m[2];let w=m[3]||"20";if(c<1||c>13){E.push(`Linha ${i+1}: o canal vai de 1 a 13.`);return}
+  if(w==="40")w=c<=7?"40+":"40-";
+  if(w==="40+"&&c>9){E.push(`Linha ${i+1}: 40+ soma o canal ${c+4}, fora da faixa. Use 40-.`);return}
+  if(w==="40-"&&c<5){E.push(`Linha ${i+1}: 40- precisa do canal ${c-4}, que não existe. Use 40+.`);return}
+  const f=2407+5*c,k=w==="40+"?f+10:w==="40-"?f-10:f,h=w==="20"?10:20;A.push({n:m[1],c,w,lo:k-h,hi:k+h})});
+ if(A.length>12)E.push("Use no máximo 12 APs.");if(!A.length&&!E.length)E.push("Escreva pelo menos um AP.");return{E,A}}
+function par(a,b){if(a.lo===b.lo&&a.hi===b.hi)return"mesmo";const g=Math.max(a.lo,b.lo)-Math.min(a.hi,b.hi);return g<0?"sobre":g<5?"encosta":"livre"}
+const PLN=[["1, 6, 11","AP1 1 20\nAP2 6 20\nAP3 11 20"],["Exercício 20","AP1 1 40\nAP2 3 40\nAP3 6 40\nAP4 9 40"],["1, 5, 9, 13","AP1 1 20\nAP2 5 20\nAP3 9 20\nAP4 13 20"],["Vizinho no 5","MEU 1 20\nVIZINHO 5 20\nOUTRO 3 20"]];
+
+/* ---------- 2. blocos ---------- */
+const C5=[36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165],C6=Array.from({length:59},(_,i)=>1+4*i);
+function bloco(b,c,w){const L=b==="5"?C5:C6,n=w/20;if(!L.includes(c))return{e:b==="5"?`O canal ${c} não é um canal de 20 MHz em 5 GHz. Exemplos: 36, 40, 52, 100, 149.`:`O canal ${c} não é um canal de 20 MHz em 6 GHz. Eles vão de 1 a 233, de 4 em 4: 1, 5, 9…`};
+ const base=b==="5"?(c<=64?36:c<=144?100:149):1,i=Math.floor((c-base)/4/n),ini=base+i*4*n,cs=Array.from({length:n},(_,k)=>ini+4*k);
+ if(cs.some(x=>!L.includes(x)))return{e:`Com ${w} MHz, o canal ${c} não tem vizinhos suficientes para formar um bloco. Use uma largura menor.`};
+ const z=b==="5"?5000:5950,lo=z+5*cs[0]-10,hi=z+5*cs[n-1]+10;return{cs,lo,hi,ctr:(cs[0]+cs[n-1])/2,dfs:b==="5"&&cs.some(x=>x>=52&&x<=144)}}
+const BLQ=[["36 em 80","5","36","80"],["44 em 80","5","44","80"],["100 em 160","5","100","160"],["165 em 40","5","165","40"],["6 GHz, 33 em 160","6","33","160"],["6 GHz, 97 em 80","6","97","80"]];
+
+/* ---------- 3. taxa ---------- */
+const MCS=[["BPSK",1,1/2,"1/2"],["QPSK",2,1/2,"1/2"],["QPSK",2,3/4,"3/4"],["16-QAM",4,1/2,"1/2"],["16-QAM",4,3/4,"3/4"],["64-QAM",6,2/3,"2/3"],["64-QAM",6,3/4,"3/4"],["64-QAM",6,5/6,"5/6"],["256-QAM",8,3/4,"3/4"],["256-QAM",8,5/6,"5/6"],["1024-QAM",10,3/4,"3/4"],["1024-QAM",10,5/6,"5/6"],["4096-QAM",12,3/4,"3/4"],["4096-QAM",12,5/6,"5/6"]];
+const GER={n:{nome:"Wi-Fi 4 (802.11n)",sd:{20:52,40:108},t:3.2,gi:[.8,.4],max:7,ss:4},ac:{nome:"Wi-Fi 5 (802.11ac)",sd:{20:52,40:108,80:234,160:468},t:3.2,gi:[.8,.4],max:9,ss:8},ax:{nome:"Wi-Fi 6 (802.11ax)",sd:{20:234,40:468,80:980,160:1960},t:12.8,gi:[3.2,1.6,.8],max:11,ss:8},be:{nome:"Wi-Fi 7 (802.11be)",sd:{20:234,40:468,80:980,160:1960,320:3920},t:12.8,gi:[3.2,1.6,.8],max:13,ss:8}};
+const taxa=(g,w,s,m,gi)=>{const G=GER[g];return G.sd[w]*MCS[m][1]*MCS[m][2]*s/(G.t+gi)};
+/* combinações que a norma 802.11ac exclui (as mais comuns) */
+const vale=(g,w,s,m)=>!(g==="ac"&&((w==20&&m===9&&s%3!==0)||(w==80&&m===6&&(s===3||s===7))||(w==160&&m===9&&s===3)));
+function acha(g,ss,x){const R=[];for(const w in GER[g].sd)for(let s=1;s<=Math.min(ss,GER[g].ss);s++)for(let m=0;m<=GER[g].max;m++)for(const gi of GER[g].gi)if(vale(g,w,s,m)&&Math.abs(taxa(g,w,s,m,gi)-x)<0.06)R.push([w,s,m,gi]);return R}
+
+/* ---------- 4. anúncios ---------- */
+function anuncio(bytes,r){return r<=2?192+bytes*8/r:20+Math.ceil((22+8*bytes)/(4*r))*4}
+
+/* ---------- 5. log ---------- */
+const EVT={8000:"o Windows começou a conectar",11000:"associação iniciada",11001:"associação concluída",11010:"segurança iniciada",11005:"segurança concluída",11006:"falha na segurança",8001:"conectado",8002:"a conexão falhou",11004:"segurança interrompida",8003:"desconectado"};
+function leLog(t){const L=[];t.split(/\r?\n/).forEach(l=>{const m=/\b(8000|8001|8002|8003|11000|11001|11004|11005|11006|11010)\b/.exec(l);if(!m)return;const h=/(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?/.exec(l);L.push({id:+m[1],t:h?((+h[1]*60+ +h[2])*60+ +h[3])*1000+ +((h[4]||"0").padEnd(3,"0")):null})});return L}
+const LOGS=[["Conexão real","12:49:31.696 8000\n12:49:31.702 11000\n12:49:31.736 11001\n12:49:31.736 11010\n12:49:31.837 11005\n12:49:31.842 8001"],["Falhou na segurança","10:00:00.000 8000\n10:00:00.010 11000\n10:00:00.050 11001\n10:00:00.050 11010\n10:00:05.050 11006\n10:00:05.060 8002"],["Nem associou","10:00:00.000 8000\n10:00:00.010 11000\n10:00:03.000 8002"]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const COR=["#2563eb","#d97706","#16a34a","#9333ea","#dc2626","#0891b2"];
+ const R1=()=>{const{E,A}=lePlano($("cI").value),o=$("cOut");if(E.length){o.innerHTML=erro(E);return}
+  const X=f=>10+(f-2395)*580/95,H=24*A.length+34;let s=`<svg class="faixa" viewBox="0 0 600 ${H}" role="img" aria-label="Faixa de 2,4 GHz ocupada por cada AP">`;
+  for(let c=1;c<=13;c++){const x=X(2407+5*c);s+=`<line x1="${x}" x2="${x}" y1="0" y2="${H-18}" stroke="currentColor" opacity=".15"/><text x="${x}" y="${H-4}" text-anchor="middle">${c}</text>`}
+  A.forEach((a,i)=>{s+=`<rect x="${X(a.lo)}" y="${4+24*i}" width="${X(a.hi)-X(a.lo)}" height="18" rx="3" fill="${COR[i%6]}" opacity=".35" stroke="${COR[i%6]}"/><text x="${(X(a.lo)+X(a.hi))/2}" y="${17+24*i}" text-anchor="middle">${esc(a.n)}</text>`});s+="</svg>";
+  const P={mesmo:[],sobre:[],encosta:[]};for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const k=par(A[i],A[j]);if(P[k])P[k].push(`${esc(A[i].n)} e ${esc(A[j].n)}`)}
+  const larg=A.filter(a=>a.w!=="20").length;
+  o.innerHTML=s+(P.sobre.length?`<p style="margin:8px 0 0"><span class="ruim">Sobrepostos, sem conseguir revezar bem:</span> ${P.sobre.join("; ")}.</p>`:"")+(P.mesmo.length?`<p style="margin:8px 0 0"><span class="med">Mesmo canal, dividem o tempo:</span> ${P.mesmo.join("; ")}. Aceitável se estiverem longe um do outro.</p>`:"")+(P.encosta.length?`<p style="margin:8px 0 0"><span class="med">Encostados, sem folga:</span> ${P.encosta.join("; ")}. O sinal vaza para o vizinho se os APs ou clientes estiverem próximos.</p>`:"")+(!P.sobre.length&&!P.mesmo.length&&!P.encosta.length?`<p style="margin:8px 0 0"><span class="ok">${A.length===1?"Um AP só: nada a disputar neste plano.":"Nenhum par se atrapalha."}</span></p>`:"")+(larg?`<p style="margin:8px 0 0">${larg===1?"Um AP usa":larg+" APs usam"} 40 MHz: em 2,4 GHz, isso é quase metade da faixa. Prefira 20 MHz.</p>`:"")};
+ $("cI").oninput=R1;document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cI").value=PLN[+b.dataset.c][1];R1()});document.querySelector("[data-c]").click();
+ /* 2 */
+ const R2=()=>{const b=$("bB").value,c=num($("bC").value),w=+$("bW").value,o=$("bOut");if(isNaN(c)||c%1){o.innerHTML=erro(["Canal: digite um número inteiro."]);return}
+  const r=bloco(b,c,w);if(r.e){o.innerHTML=erro([r.e]);return}
+  o.innerHTML=`<p style="margin:0"><b>Bloco:</b> ${r.cs.length===1?"só o canal "+r.cs[0]:"canais "+r.cs.join(", ")} (${w} MHz, de ${r.lo} a ${r.hi} MHz)</p>${w>20?`<p style="margin:6px 0 0">Centro do bloco: canal ${r.ctr}. Outro AP de ${w} MHz em qualquer um desses canais disputa o mesmo ar.</p>`:""}${b==="5"?`<p style="margin:6px 0 0">${r.dfs?`<span class="med">Exige detecção de radar (DFS).</span> O AP pode ter de sair do canal.`:`<span class="ok">Sem DFS.</span>`}</p>`:`<p style="margin:6px 0 0">${r.hi<=6425?`<span class="ok">Dentro da parte que o Brasil mantém para o Wi-Fi</span> (até 6425 MHz).`:`<span class="ruim">Fora da parte que o Brasil mantém para o Wi-Fi</span> a partir de 1º/03/2027 (até 6425 MHz).`}</p>`}`};
+ $("bC").oninput=R2;$("bB").onchange=R2;$("bW").onchange=R2;document.querySelectorAll("[data-b]").forEach(x=>x.onclick=()=>{const p=BLQ[+x.dataset.b];$("bB").value=p[1];$("bC").value=p[2];$("bW").value=p[3];R2()});document.querySelector("[data-b]").click();
+ /* 3 */
+ const R3=()=>{const g=$("tG").value,ss=+$("tS").value,x=num($("tV").value),o=$("tOut");if(isNaN(x)||x<=0||x>30000){o.innerHTML=erro(["Taxa: digite um valor em Mb/s, maior que zero."]);return}
+  const G=GER[g],S=Math.min(ss,G.ss),w=Math.max(...Object.keys(G.sd).map(Number)),mx=taxa(g,w,S,vale(g,w,S,G.max)?G.max:G.max-1,G.gi[G.gi.length-1]),r=acha(g,ss,x);
+  o.innerHTML=(r.length?`<div class="tw"><table><tr><th>Largura</th><th>Fluxos</th><th>MCS</th><th>Modulação</th><th>Pausa</th></tr>${r.slice(0,12).map(q=>`<tr><td>${q[0]} MHz</td><td>${q[1]}</td><td>${q[2]}</td><td>${MCS[q[2]][0]} ${MCS[q[2]][3]}</td><td>${fmt(q[3])} µs</td></tr>`).join("")}</table></div>${r.length>1?`<p style="margin:6px 0 0">Mais de uma combinação dá essa taxa. A largura do canal do AP decide qual é a sua.</p>`:""}`:`<p style="margin:0"><span class="med">Nenhuma combinação de ${G.nome} com até ${S} ${S===1?"fluxo":"fluxos"} dá ${fmt(x)} Mb/s.</span> Confira a geração e o número de fluxos.</p>`)+`<p style="margin:6px 0 0">Máximo de ${G.nome} com ${S} ${S===1?"fluxo":"fluxos"} e ${w} MHz: ${fmt(mx)} Mb/s.${ss>G.ss?` Esta geração vai até ${G.ss} fluxos.`:""}</p>`};
+ $("tV").oninput=R3;$("tG").onchange=R3;$("tS").onchange=R3;const TX=[["ac","2","585"],["ac","2","650"],["ac","2","433,3"],["ac","2","351"],["ax","8","9607,8"],["be","2","5764,7"]];
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const p=TX[+b.dataset.t];$("tG").value=p[0];$("tS").value=p[1];$("tV").value=p[2];R3()});document.querySelector("[data-t]").click();
+ /* 4 */
+ const R4=()=>{const s=num($("aS").value),p=num($("aA").value),b=num($("aB").value),r=+$("aR").value,E=[];
+  if(isNaN(s)||s%1||s<1||s>16)E.push("SSIDs: de 1 a 16.");if(isNaN(p)||p%1||p<1||p>50)E.push("APs no mesmo canal: de 1 a 50.");if(isNaN(b)||b%1||b<50||b>2000)E.push("Tamanho: de 50 a 2000 bytes.");if(E.length){$("aOut").innerHTML=erro(E);return}
+  const u=anuncio(b,r),q=s*p*u/102400*100;
+  $("aOut").innerHTML=`<p style="margin:0"><b>${s*p} ${s*p===1?"anúncio":"anúncios"}</b> a cada 102,4 ms, ${fmt(u/1000,2)} ms cada.</p><p style="margin:6px 0 0">Tempo do canal gasto: <span class="${q>=20?"ruim":q>=10?"med":"ok"}">${q>100?"mais de 100%":fmt(q)+"%"}</span>${q>100?": o canal não comporta nem os anúncios.":q>=20?". Reduza os SSIDs, suba a taxa mínima ou separe os canais.":q>=10?". Já pesa.":"."}</p>`};
+ ["aS","aA","aB"].forEach(i=>$(i).oninput=R4);$("aR").onchange=R4;const AN=[["4","5","300","1"],["4","5","300","6"],["1","1","300","6"],["8","6","300","1"]];
+ document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const p=AN[+b.dataset.a];$("aS").value=p[0];$("aA").value=p[1];$("aB").value=p[2];$("aR").value=p[3];R4()});document.querySelector("[data-a]").click();
+ /* 5 */
+ const R5=()=>{let L=leLog($("lI").value);const o=$("lOut");if(!L.length){o.innerHTML=erro(["Não achei eventos conhecidos. Cole uma linha por evento, com o número (por exemplo, 11001)."]);return}
+  if(L.length>1&&L.every(x=>x.t!==null)&&L[0].t>L[L.length-1].t)L=L.reverse();
+  const tem=i=>L.some(x=>x.id===i);let v;
+  if(tem(11006))v=["ruim","Parou na segurança.","O cliente associou, então o AP e o sinal bastaram para isso. Em WPA2, confira a senha; depois, sinal fraco ou AP sobrecarregado."];
+  else if(tem(8001))v=["ok","Conectou.","Se ainda não há Internet, o problema vem depois: DHCP, gateway ou DNS."];
+  else if(tem(11010)&&!tem(11005))v=["med","A segurança começou e não terminou neste trecho.","Procure o evento seguinte: 11005 (concluída) ou 11006 (falha)."];
+  else if(tem(11000)&&!tem(11001))v=["ruim","Não associou.","O AP não respondeu ou recusou: sinal, AP cheio, faixa ou segurança incompatível. Em WPA3 com senha, confira também a senha."];
+  else if(tem(8000)&&!tem(11000))v=["med","Nem começou a associar.","O Windows procurou a rede e não há associação neste trecho: rede fora de alcance ou perfil errado."];
+  else if(tem(8003)||tem(11004))v=["med","É uma desconexão.","Compare o horário com a queda relatada."];
+  else v=["med","Trecho incompleto.","Inclua desde o evento 8000."];
+  let ant=null;o.innerHTML=`<div class="tw"><table><tr><th>Evento</th><th>Significado</th><th>Depois de</th></tr>${L.slice(0,40).map(x=>{const d=ant!==null&&x.t!==null?x.t-ant:null;ant=x.t;return`<tr><td>${x.id}</td><td>${EVT[x.id]}</td><td>${d===null||d<0?"—":d<1000?d+" ms":fmt(d/1000)+" s"}</td></tr>`}).join("")}</table></div><p style="margin:6px 0 0"><span class="${v[0]}">${v[1]}</span> ${v[2]}</p>`};
+ $("lI").oninput=R5;document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lI").value=LOGS[+b.dataset.l][1];R5()});document.querySelector("[data-l]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.2 — 802.11: arquitetura, gerações, canais e associação",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCNA v2.0 1.5; CCST 3.2 · Com taxas e uma conexão real lidas num notebook com Windows 11",
+deck:window.DECK,
+mapa:{centro:["802.11"],ramos:[["Conjuntos",["BSS","ESS","SSID e BSSID"]],["Gerações",["MIMO","OFDMA","MLO"]],["Canais",["1, 6, 11","blocos","DFS"]],["Taxa",["largura","fluxos","MCS"]],["Conexão",["beacon","associação","chaves"]],["Projeto",["20 ou 40 MHz","poucos SSIDs","documentar"]]]},
+anim:{html:`<div class="card"><h2>Plano de 2,4 GHz</h2>
+<label class="rot" for="cI">Um AP por linha: nome, canal e largura (20, 40, 40+ ou 40-)</label><textarea id="cI" class="cola" spellcheck="false"></textarea>
+${bt("c",PLN.map(p=>p[0]))}<div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">A conta usa a largura nominal e supõe que todos os APs se ouvem.</p></div>
+<div class="card"><h2>Blocos de 5 e 6 GHz</h2>
+<div class="form"><label for="bB">Faixa</label><select id="bB"><option value="5">5 GHz</option><option value="6">6 GHz</option></select><label for="bC">Canal</label><input id="bC" inputmode="numeric" autocomplete="off"><label for="bW">Largura</label><select id="bW"><option value="20">20 MHz</option><option value="40">40 MHz</option><option value="80">80 MHz</option><option value="160">160 MHz</option></select></div>
+${bt("b",BLQ.map(p=>p[0]))}<div class="reco" id="bOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os canais permitidos e as regras de radar mudam conforme o país. Confirme no AP, com o país configurado.</p></div>
+<div class="card"><h2>De onde vem a taxa?</h2>
+<div class="form"><label for="tG">Geração da conexão</label><select id="tG">${Object.keys(GER).map(k=>`<option value="${k}">${GER[k].nome}</option>`).join("")}</select><label for="tS">Fluxos, no máximo</label><select id="tS">${[1,2,3,4,8].map(n=>`<option>${n}</option>`).join("")}</select><label for="tV">Taxa (Mb/s)</label><input id="tV" inputmode="decimal" autocomplete="off"></div>
+${bt("t",["585","650","433,3","351","Wi-Fi 6: 9,6 Gb/s","Wi-Fi 7, 2 fluxos"])}<div class="reco" id="tOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os quatro primeiros valores apareceram neste notebook em 18/12/2026.</p></div>
+<div class="card"><h2>Tempo gasto em anúncios</h2>
+<div class="form"><label for="aS">SSIDs por AP</label><input id="aS" inputmode="numeric" autocomplete="off"><label for="aA">APs ouvidos no mesmo canal</label><input id="aA" inputmode="numeric" autocomplete="off"><label for="aB">Tamanho do anúncio (bytes)</label><input id="aB" inputmode="numeric" autocomplete="off"><label for="aR">Taxa do anúncio</label><select id="aR"><option value="1">1 Mb/s</option><option value="2">2 Mb/s</option><option value="6">6 Mb/s</option><option value="12">12 Mb/s</option><option value="24">24 Mb/s</option></select></div>
+${bt("a",["4 SSIDs, 5 APs, 1 Mb/s","O mesmo a 6 Mb/s","Casa","8 SSIDs, 6 APs"])}<div class="reco" id="aOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">300 bytes é um tamanho suposto; o real varia com a configuração do AP. A conta não inclui as esperas entre quadros.</p></div>
+<div class="card"><h2>Ler a conexão no log</h2>
+<label class="rot" for="lI">Horário e número do evento, um por linha</label><textarea id="lI" class="cola" spellcheck="false"></textarea>
+${bt("l",LOGS.map(p=>p[0]))}<div class="reco" id="lOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">O primeiro exemplo é real (14/12/2026). Os outros dois são de exercício.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Gerações</h2><table><tr><td>Wi-Fi 4</td><td>802.11n · 2,4 e 5 GHz</td></tr><tr><td>Wi-Fi 5</td><td>802.11ac · 5 GHz</td></tr><tr><td>Wi-Fi 6</td><td>802.11ax · 2,4 e 5 GHz</td></tr><tr><td>Wi-Fi 6E</td><td>802.11ax · 6 GHz</td></tr><tr><td>Wi-Fi 7</td><td>802.11be · 2,4, 5 e 6 GHz</td></tr></table></div>
+<div class="card"><h2>Centro do canal (MHz)</h2><table><tr><td>2,4 GHz</td><td>2407 + 5 × canal</td></tr><tr><td>5 GHz</td><td>5000 + 5 × canal</td></tr><tr><td>6 GHz</td><td>5950 + 5 × canal</td></tr></table></div>
+<div class="card"><h2>Onde parou?</h2><table><tr><td>Não vê a rede</td><td>alcance, faixa, país</td></tr><tr><td>Não associa</td><td>sinal, AP cheio; em WPA3, também a senha</td></tr><tr><td>Falha nas chaves</td><td>senha (WPA2), segurança</td></tr><tr><td>169.254.x.x</td><td>DHCP, VLAN</td></tr></table></div>`,
+sim:{titulo:"Simulação: canais e conexão",intro:"Escolha a melhor resposta.",fim:"Canal certo primeiro; potência depois.",casos:[
+{p:"📻 O canal 1 e o 6 estão cheios de vizinhos, e o 11 também. Onde pôr o seu AP em 2,4 GHz?",o:["No menos ocupado dos três","No 3, que está vazio"],c:0,e:"No 3, você ouve dois grupos como ruído."},
+{p:"🎤 Auditório com 300 pessoas, 4 APs em 80 MHz: trava quando enche.",o:["Canais de 20 MHz e mais APs","Canais de 160 MHz"],c:0,e:"Faltam canais independentes."},
+{p:"📡 Um AP troca do canal 100 para outro todas as manhãs.",o:["Procurar eventos de radar e usar um canal sem DFS","Trocar o AP"],c:0,e:"O canal 100 exige DFS."},
+{p:"🔑 O celular associa e cai cerca de 5 segundos depois, sem endereço.",o:["Conferir a senha e a troca de chaves","Verificar o DNS"],c:0,e:"Parou na segurança."},
+{p:"🧩 Dois APs de 80 MHz, um no canal 36 e outro no 44.",o:["Mudar um deles para o bloco do 149","Deixar: são canais diferentes"],c:0,e:"36 e 44 são o mesmo bloco."},
+{p:"🏢 O gerente quer um SSID por departamento: 9.",o:["Poucos SSIDs, com a VLAN definida na autenticação","Criar os 9"],c:0,e:"Cada SSID anuncia o tempo todo."},
+{p:"🕵️ Querem esconder o SSID para proteger a rede.",o:["Explicar que não protege e usar WPA3 ou 802.1X","Esconder e tirar a senha"],c:0,e:"O nome aparece na conexão."},
+{p:"🚀 Comprou um celular Wi-Fi 7, e a velocidade não mudou.",o:["Ver a geração do AP","Trocar o celular"],c:0,e:"Vale o menor dos dois lados."}]},
+quiz:[
+{p:"O BSSID identifica:",o:["O rádio do AP naquela rede","O nome da rede","O cliente"],c:0,e:"O nome é o SSID; o BSSID diz qual AP atende você."},
+{p:"Vários APs com o mesmo SSID e a mesma rede cabeada formam um:",o:["ESS","BSS","BSSID"],c:0,e:"Um BSS é só um AP com os seus clientes."},
+{p:"Canais sem sobreposição em 2,4 GHz:",o:["1, 6 e 11","1, 3 e 6","1, 4 e 8"],c:0,e:"Cada transmissão ocupa cerca de 20 MHz, e os canais ficam a 5 MHz um do outro."},
+{p:"Centro do canal 6 em 2,4 GHz:",o:["2437 MHz","2406 MHz","2460 MHz"],c:0,e:"2407 + 5 × 6 = 2437 MHz."},
+{p:"Qual geração trouxe o OFDMA ao Wi-Fi?",o:["Wi-Fi 6","Wi-Fi 4","Wi-Fi 5"],c:0,e:"É o recurso que atende vários clientes na mesma transmissão."},
+{p:"O canal 40, em 80 MHz, se junta a:",o:["36, 44 e 48","44, 48 e 52","32, 36 e 44"],c:0,e:"O bloco é fixo: 36, 40, 44 e 48."},
+{p:"DFS existe por causa de:",o:["Radares","Fornos de micro-ondas","Bluetooth"],c:0,e:"O AP precisa sair do canal se ouvir um radar."},
+{p:"Intervalo padrão entre beacons:",o:["102,4 ms","1 s","10 ms"],c:0,e:"São quase dez anúncios por segundo, para cada SSID."},
+{p:"O DHCP acontece:",o:["Depois da troca de chaves","Antes da associação","Junto com o beacon"],c:0,e:"Por isso, 169.254 indica que o rádio e a senha já passaram."},
+{p:"Quem decide em qual AP ficar?",o:["O cliente","O AP","O servidor DHCP"],c:0,e:"A rede pode incentivar, mas a decisão é do aparelho."}],
+flash:[["SSID","O nome da rede."],["BSSID","O MAC do rádio do AP naquela rede."],["BSS","Um AP e seus clientes."],["ESS","Vários APs, uma rede."],["MIMO","Fluxos em paralelo por várias antenas."],["OFDMA","Vários clientes na mesma transmissão."],["MLO","Mais de uma faixa ao mesmo tempo."],["DFS","Ouviu radar, sai do canal."],["MCS","Modulação e proteção contra erro."],["Beacon","Anúncio do AP a cada 102,4 ms."],["Probe request","O cliente pergunta pelas redes."],["Mesmo canal","Revezam."],["Canais sobrepostos","Um é ruído para o outro."],["6 GHz no Brasil","24 canais de 20 MHz (5925 a 6425 MHz)."],["169.254 no Wi-Fi","Associou; falhou o DHCP."]],
+pratica:{aba:"Mapa de canais e log da conexão",html:`<div class="card"><h2>1. Mapa de canais (Lab 11.1, passo 2)</h2>
+<p class="aviso">Só leitura. Não escreva no relatório os nomes nem os BSSIDs dos vizinhos: use "rede 1", "rede 2".</p>
+<ol class="passos"><li>Abra a lista de redes do Windows, ao lado do relógio, e espere alguns segundos. Isso atualiza a varredura.</li>
+<li>No PowerShell: <span class="mono">netsh wlan show networks mode=bssid</span></li>
+<li>Para cada BSSID, anote sinal, banda, canal e tipo de rádio.</li>
+<li>Em 2,4 GHz, marque as redes fora de 1, 6 e 11 e leve a lista à ferramenta "Plano de 2,4 GHz".</li>
+<li>Escolha o melhor canal para o seu AP e escreva o motivo. <b>Não mude o roteador</b> sem a autorização de quem cuida dele.</li></ol>
+<div class="tw"><table><tr><th>Rede</th><th>Banda</th><th>Canal</th><th>Sinal</th><th>Rádio</th></tr><tr><td>rede 1</td><td></td><td></td><td></td><td></td></tr><tr><td>rede 2</td><td></td><td></td><td></td><td></td></tr><tr><td>rede 3</td><td></td><td></td><td></td><td></td></tr></table></div>
+<details><summary>O que este PC mostrou</summary><div class="tw"><table><tr><th>Data</th><th>Banda e canal</th><th>Sinal</th></tr><tr><td>09/12/2026</td><td>5 GHz, 36</td><td>87%</td></tr><tr><td></td><td>5 GHz, 56</td><td>46%</td></tr><tr><td></td><td>2,4 GHz, <b>5</b></td><td>87%</td></tr><tr><td>18/12/2026</td><td>5 GHz, 36</td><td>86%</td></tr><tr><td></td><td>5 GHz, 104</td><td>57%</td></tr></table></div>
+<p style="margin:6px 0 0">O canal 5 fica entre o 1 e o 6 e se sobrepõe ao 6. Note também que a lista muda entre as leituras: uma leitura só não é um levantamento.</p></details></div>
+<div class="card"><h2>2. As etapas da sua conexão</h2>
+<ol class="passos"><li>Rode, numa linha só:<br><span class="mono" style="word-break:break-word">Get-WinEvent -LogName Microsoft-Windows-WLAN-AutoConfig/Operational -MaxEvents 60 | ForEach-Object { $_.TimeCreated.ToString('HH:mm:ss.fff') + ' ' + $_.Id }</span></li>
+<li>Cole o resultado na ferramenta "Ler a conexão no log". O comando mostra só horários e números, sem o nome da rede.</li>
+<li>Ache uma conexão completa (de 8000 a 8001) e calcule quanto levou cada etapa.</li></ol>
+<details><summary>Resultado medido (14/12/2026)</summary><p>Associação: 34 ms (de 11000 a 11001). Segurança: 101 ms (de 11010 a 11005). Total: 146 ms (de 8000 a 8001). O DHCP não aparece neste log.</p></details></div>
+<div class="card"><h2>3. Corrija o plano</h2>
+<p>Quatro APs em linha, em 2,4 GHz: AP1 no canal 1, AP2 no 3, AP3 no 6 e AP4 no 9, todos com 40 MHz.</p>
+<details><summary>Gabarito</summary><p>Use 20 MHz e os canais <b>1, 6, 11 e 1</b>. O canal 1 se repete nos APs 1 e 4, os mais distantes entre si. Depois, ajuste a potência para que mal se ouçam.</p></details>
+<h3>Critério de aprovação</h3><p>O mapa com pelo menos duas leituras, a escolha de canal justificada e os tempos das três etapas da conexão.</p></div>`}
+});
+</script>
+</body>
+</html>

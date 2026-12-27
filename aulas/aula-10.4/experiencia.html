@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:260px}
+.form input.largo{max-width:100%}
+textarea.cola{width:100%;box-sizing:border-box;min-height:150px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;margin-top:8px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.quebra{word-break:break-all}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+pre.saida{white-space:pre-wrap;word-break:break-all;font-size:12px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const dominio=s=>/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(s);
+
+/* ---------- endereços ---------- */
+function v4(s){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);if(!m)return null;const o=m.slice(1).map(Number);return o.every(x=>x<=255)&&m.slice(1).every(x=>x==="0"||!/^0/.test(x))?o:null}
+function v6(s){s=s.trim().toLowerCase();if(!/^[0-9a-f:]+$/.test(s)||(s.match(/::/g)||[]).length>1)return null;
+ const[a,b]=s.split("::"),A=a?a.split(":"):[],B=b!==undefined&&b?b.split(":"):[];
+ if(b===undefined&&A.length!==8)return null;if(b!==undefined&&A.length+B.length>7)return null;
+ const G=b===undefined?A:[...A,...Array(8-A.length-B.length).fill("0"),...B];
+ return G.every(g=>/^[0-9a-f]{1,4}$/.test(g))?G.map(g=>g.padStart(4,"0")):null}
+const n4=o=>((o[0]<<24)>>>0)+(o[1]<<16)+(o[2]<<8)+o[3];
+const n6=g=>BigInt("0x"+g.join(""));
+function noBloco(ip,bloco){ /* ip: {f:4|6,n}; bloco "192.0.2.0/24" */
+ const[e,p]=bloco.split("/");if(ip.f===4){const o=v4(e);if(!o)return null;const l=p===undefined?32:+p;if(!/^\d+$/.test(p??"32")||l>32)return null;const m=l===0?0:(0xFFFFFFFF<<(32-l))>>>0;return((ip.n&m)>>>0)===((n4(o)&m)>>>0)}
+ const g=v6(e);if(!g)return null;const l=p===undefined?128:+p;if(!/^\d+$/.test(p??"128")||l>128)return null;const sh=BigInt(128-l);return(ip.n>>sh)===(n6(g)>>sh)}
+
+/* ---------- 1. diálogo SMTP ---------- */
+function lerSMTP(txt){
+ const L=[];txt.split(/\r?\n/).forEach(l=>{const d=/^(\s*C:.*?)\s{2,}(S:.*)$/.exec(l);if(d){L.push(d[1].trim(),d[2].trim())}else L.push(l)});
+ const R={de:null,para:[],cab:{},cod:[],corpo:0};let dados=false,viuS=false,cmds=0,ult=null;
+ for(const bruta of L){const l=bruta.replace(/\s+$/,"");
+  let m;
+  if(m=/^\s*\|\s?(.*)$/.exec(l)){R.corpo++;const h=/^([A-Za-z-]+):\s*(.*)$/.exec(m[1]);if(h&&R.corpo<=30)R.cab[h[1].toLowerCase()]??=h[2];continue}
+  if(m=/^\s*S:\s*(\d{3})([ -])(.*)$/.exec(l)){viuS=true;R.cod.push(m[1]);if(m[1]==="354")dados=true;
+   if(/^[45]/.test(m[1])){R.recusados=(R.recusados||0)+1;if(ult==="de")R.de=null;else if(ult==="para")R.para.pop()}
+   ult=null;continue}
+  if(m=/^\s*C:\s?(.*)$/.exec(l)){const c=m[1];
+   if(dados){if(c.trim()==="."){dados=false;continue}if(/^\(conte/.test(c))continue;R.corpo++;const h=/^([A-Za-z-]+):\s*(.*)$/.exec(c);if(h)R.cab[h[1].toLowerCase()]??=h[2];continue}
+   cmds++;
+   ult=null;
+   if(m=/^MAIL FROM:\s*(<[^>]*>)/i.exec(c)){R.de=m[1];ult="de";continue}
+   if(m=/^RCPT TO:\s*(<[^>]*>)/i.exec(c)){R.para.push(m[1]);ult="para";continue}
+   if(/^DATA\s*$/i.test(c)&&!viuS)dados=true;
+   if(m=/^(EHLO|HELO)\s+(\S+)/i.exec(c))R.helo=m[2];
+   continue}
+ }
+ R.cmds=cmds;return R}
+const dom=a=>{const m=/@([^>\s]+)/.exec(a||"");return m?m[1].toLowerCase():null};
+const SMTP=[
+["Servidor de teste (medido)",`--- conexão de 127.0.0.1:57630 ---
+S: 220 mail.example.com ESMTP test server
+C: ehlo srv.example.net
+S: 250-mail.example.com hello srv.example.net
+S: 250 8BITMIME
+C: mail from:<ana@example.net>
+S: 250 OK
+C: rcpt to:<carla@example.com>
+S: 250 OK
+C: data
+S: 354 End data with <CR><LF>.<CR><LF>
+C: (conteúdo, 5 linhas)
+   | From: Diretoria <diretoria@example.com>
+   | To: carla@example.com
+   | Subject: Pagamento urgente
+   |
+   | Corpo da mensagem.
+S: 250 OK: accepted and discarded (test server)
+C: QUIT
+S: 221 Bye`],
+["Exemplo 10.4.1",`S: 220 mail.example.com ESMTP
+C: EHLO srv.example.net            S: 250-mail.example.com … 250 STARTTLS
+C: MAIL FROM:<ana@example.net>     S: 250 OK
+C: RCPT TO:<carla@example.com>     S: 250 OK
+C: DATA                            S: 354 Termine com "."
+C: From: Diretoria <diretoria@example.com>
+C: To: carla@example.com
+C: Subject: Pagamento urgente
+C:
+C: Corpo da mensagem.
+C: .                               S: 250 Mensagem aceita
+C: QUIT                            S: 221 Até logo`],
+["Comandos fora de ordem (medido)",`S: 220 mail.example.com ESMTP test server
+C: HELO t
+S: 250 mail.example.com
+C: RCPT TO:<a@example.com>
+S: 503 Need MAIL FROM first
+C: DATA
+S: 503 Need RCPT TO first
+C: VRFY x
+S: 502 Command not implemented
+C: QUIT
+S: 221 Bye`]];
+const CODS={"220":"servidor pronto","221":"encerrando","250":"pedido aceito","354":"pode mandar o conteúdo; termine com uma linha só com \".\"","502":"comando não implementado","503":"sequência errada de comandos"};
+
+/* ---------- 2. SPF ---------- */
+const RES={pass:["ok","pass (passa)"],fail:["ruim","fail (falha)"],softfail:["med","softfail (falha suave)"],neutral:["med","neutral (neutro)"],none:["med","none (sem SPF)"],permerror:["ruim","permerror (erro permanente)"]};
+const QUAL={"+":"pass","-":"fail","~":"softfail","?":"neutral"};
+const CONSULTA=["include","a","mx","ptr","exists"];
+function avaliaSPF(txt,ipTxt){
+ const s=ipTxt.trim(),o=v4(s),g=o?null:v6(s);
+ if(!o&&!g)return{erro:"IP de quem entrega: um IPv4 (como 203.0.113.77) ou IPv6 (como 2001:db8::25) válido."};
+ const ip=o?{f:4,n:n4(o)}:{f:6,n:n6(g)};
+ const L=txt.split(/\r?\n/).map(l=>l.trim().replace(/^"|"$/g,"").replace(/"\s*"/g,"")).filter(Boolean);
+ if(!L.length)return{erro:"Cole o registro TXT do domínio (um registro por linha)."};
+ const S=L.filter(l=>/^v=spf1(\s|$)/i.test(l)),out={linhas:[],notas:[]};
+ if(!S.length){out.res="none";out.notas.push(["med","Nenhuma linha começa com v=spf1: o domínio não tem SPF, e o resultado é none. Outros TXT (verificações, DMARC) não contam."]);return out}
+ if(S.length>1){out.res="permerror";out.notas.push(["ruim",`${S.length} registros v=spf1 no mesmo nome: o resultado é permerror (RFC 7208, 4.5). Junte os mecanismos num registro só.`]);return out}
+ const T=S[0].split(/\s+/).slice(1);let consultas=0,casou=null,cond=[],temAll=false,redir=null;
+ for(const t of T){
+  let m=/^(redirect|exp)=(.+)$/i.exec(t);
+  if(m){if(m[1].toLowerCase()==="redirect"){redir=m[2];consultas++;out.linhas.push([t,"modificador: se nada casar, vale o SPF de "+esc(m[2])+" (1 consulta)"])}else out.linhas.push([t,"modificador exp: texto de explicação; não muda o resultado"]);continue}
+  m=/^([+\-~?]?)(all|include|a|mx|ptr|exists|ip4|ip6)(?::([^\/]+))?(\/\d+(?:\/\/\d+)?)?$/i.exec(t);
+  if(!m){out.linhas.push([t,"<span class=\"ruim\">termo não reconhecido</span>"]);out.res="permerror";out.notas.push(["ruim",`"${esc(t)}" não é mecanismo nem modificador válido aqui; o registro é tratado como erro (permerror).`]);return out}
+  const q=m[1]||"+",mec=m[2].toLowerCase(),arg=m[3],masc=m[4];
+  if(CONSULTA.includes(mec))consultas++;
+  if(casou){out.linhas.push([t,"<span class=\"muted\">não testado: um mecanismo anterior já decidiu</span>"]);if(mec==="all")temAll=true;continue}
+  if(mec==="all"){temAll=true;casou=[t,QUAL[q]];out.linhas.push([t,`casa com qualquer IP → <b>${QUAL[q]}</b>`]);continue}
+  if(mec==="ip4"||mec==="ip6"){
+   if(!arg){out.res="permerror";out.notas.push(["ruim",`"${esc(t)}" sem endereço.`]);return out}
+   if((mec==="ip4")!==(ip.f===4)){out.linhas.push([t,`não se aplica a um ${ip.f===4?"IPv4":"IPv6"}`]);continue}
+   const r=noBloco(ip,arg+(masc||""));
+   if(r===null){out.res="permerror";out.notas.push(["ruim",`"${esc(t)}": endereço ou máscara inválidos.`]);return out}
+   if(r){casou=[t,QUAL[q]];out.linhas.push([t,`o IP está no bloco → <b>${QUAL[q]}</b>`])}else out.linhas.push([t,"o IP não está no bloco"]);continue}
+  cond.push([t,QUAL[q]]);out.linhas.push([t,`depende de consulta DNS (${mec}${arg?" "+esc(arg):""}): não resolvida aqui; se casar, o resultado é ${QUAL[q]}`])}
+ if(consultas>10){out.res="permerror";out.notas.push(["ruim",`${consultas} termos que consultam o DNS, acima do limite de 10 (RFC 7208, 4.6.4): permerror.`]);return out}
+ if(casou)out.res=casou[1];
+ else if(redir&&!temAll){out.res=null;out.notas.push(["med",`Nada casou: o resultado é o do SPF de <span class="mono">${esc(redir)}</span>. Se esse nome não tiver SPF, permerror (RFC 7208, 6.1).`])}
+ else out.res="neutral";
+ if(!casou&&!redir&&!temAll)out.notas.push(["med","Nenhum mecanismo casou e não há redirect: o resultado é neutral, como um ?all no fim (RFC 7208, 4.7)."]);
+ if(redir&&temAll)out.notas.push(["med","Há all no registro: o redirect é ignorado (RFC 7208, 5.1)."]);
+ if(cond.length)out.notas.push(["med",`Resultado condicional: ${cond.length} termo(s) dependem de consultas DNS que esta página não faz. Se algum deles casar antes do que decidiu, o resultado muda.`]);
+ out.notas.push([consultas>8?"med":"ok",`Consultas DNS neste registro: ${consultas} de 10. Os registros dos include e do redirect somam as consultas deles.`]);
+ return out}
+const SPFP=[
+["v=spf1 ip4:192.0.2.25 -all","203.0.113.77","10.4.2: outro IP"],
+["v=spf1 ip4:192.0.2.25 -all","192.0.2.25","10.4.2: servidor certo"],
+["v=spf1 ip4:192.0.2.25 include:_spf.provedor.example -all","198.51.100.9","Com include"],
+["v=spf1 ip4:192.0.2.25 -all\nv=spf1 include:_spf.provedor.example -all","192.0.2.25","Dois registros"],
+["v=spf1 -all","192.0.2.25","example.com (real)"],
+["v=spf1 redirect=_spf.google.com","192.0.2.25","gmail.com (real)"],
+["v=spf1 ip4:74.125.0.0/16 ip4:192.178.47.0/24 ip4:192.179.92.0/22 ip4:209.85.128.0/17 ip6:2001:4860:4864::/56 ip6:2404:6800:4864::/56 ip6:2607:f8b0:4864::/56 ip6:2800:3f0:4864::/56 ip6:2a00:1450:4864::/56 ip6:2c0f:fb50:4864::/56 ~all","2001:db8::25","_spf.google.com (real)"],
+["v=spf1 include:a.example include:b.example include:c.example include:d.example include:e.example include:f.example mx a include:g.example include:h.example include:i.example -all","192.0.2.25","11 consultas"]];
+
+/* ---------- 3. DMARC ---------- */
+const SUF2=["com.br","net.br","org.br","gov.br","edu.br","co.uk","ac.uk","org.uk","com.au"];
+function org(d){const p=d.toLowerCase().split(".");const u2=p.slice(-2).join(".");return SUF2.includes(u2)&&p.length>2?p.slice(-3).join("."):u2}
+function lerDMARC(t){t=t.trim().replace(/^"|"$/g,"");if(!/^v\s*=\s*DMARC1\s*(;|$)/i.test(t))return{erro:"O registro DMARC começa com v=DMARC1."};
+ const M={};t.split(";").map(x=>x.trim()).filter(Boolean).forEach(x=>{const i=x.indexOf("=");if(i>0)M[x.slice(0,i).trim().toLowerCase()]=x.slice(i+1).trim()});
+ const ok=["none","quarantine","reject"],ruim=!M.p?"O registro não tem a marca p=":!ok.includes(M.p.toLowerCase())?`p=${esc(M.p)} não é válido (use none, quarantine ou reject)`:M.sp&&!ok.includes(M.sp.toLowerCase())?`sp=${esc(M.sp)} não é válido (use none, quarantine ou reject)`:"";
+ let nota="";
+ if(ruim){if(!(M.rua||"").split(",").some(u=>/^\s*mailto:[^@\s]+@[^@\s]+\s*$/i.test(u)))return{erro:ruim+". Sem um endereço válido em rua=, o receptor não aplica o DMARC a esta mensagem (RFC 9989, 4.10.1)."};
+  nota=ruim+". Como há um endereço válido em rua=, o receptor age como se fosse p=none (RFC 9989, 4.10.1).";M.p="none";delete M.sp}
+ for(const k of["adkim","aspf"])if(M[k]&&!/^[rs]$/i.test(M[k]))return{erro:`${k}=${esc(M[k])}: use r (relaxado) ou s (estrito).`};
+ if(M.pct&&!(/^\d+$/.test(M.pct)&&+M.pct<=100))return{erro:"pct= é um inteiro de 0 a 100."};
+ if(M.t&&!/^[yn]$/i.test(M.t))return{erro:`t=${esc(M.t)}: use y (em teste) ou n (padrão).`};
+ return{nota,p:M.p.toLowerCase(),sp:M.sp?.toLowerCase(),adkim:(M.adkim||"r").toLowerCase(),aspf:(M.aspf||"r").toLowerCase(),pct:M.pct?+M.pct:100,t:(M.t||"n").toLowerCase(),rua:M.rua}}
+const alinha=(a,b,m)=>m==="s"?a===b:org(a)===org(b);
+const POL={none:["med","entregar normalmente e só relatar"],quarantine:["ruim","tratar como suspeita (spam)"],reject:["ruim","recusar"]};
+const DMP=[
+["example.com","v=DMARC1; p=reject","pass","example.net","none","","0","10.4.2"],
+["example.com","v=DMARC1; p=reject","fail","example.com","none","","0","Chamado C, antes"],
+["example.com","v=DMARC1; p=reject","pass","bounce.mkt.example","pass","example.com","0","Chamado C, com DKIM"],
+["example.com","v=DMARC1; p=reject","pass","mail.example.com","none","","0","SPF relaxado"],
+["example.com","v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s","pass","mail.example.com","none","","0","Estrito (example.com real)"],
+["news.example.com","v=DMARC1; p=none; sp=quarantine; rua=mailto:dmarc@example.com","fail","news.example.com","fail","news.example.com","1","Subdomínio (sp)"]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const S1=()=>{const o=$("dOut"),t=$("dT").value;if(!t.trim()){o.innerHTML=erro(["Cole um diálogo SMTP com linhas C: (cliente) e S: (servidor)."]);return}
+  const r=lerSMTP(t);if(!r.cmds&&!r.cod.length){o.innerHTML=erro(["Não achei linhas começando com C: ou S:. Use o formato do servidor de teste ou do Exemplo 10.4.1."]);return}
+  const dE=dom(r.de),dC=dom(r.cab.from);
+  const cods=[...new Set(r.cod)].map(c=>`<span class="mono">${c}</span> ${CODS[c]||""}`).join("; ");
+  let v;
+  if(!r.de)v=["med","Não houve MAIL FROM aceito: a sessão não chegou a transportar mensagem."];
+  else if(!r.cab.from)v=["med","Sem cabeçalho From: no conteúdo."];
+  else if(!dE)v=["med","Envelope vazio (<>): o SPF usaria postmaster@ e o nome do HELO."];
+  else if(dE===dC)v=["ok","Envelope e From: no mesmo domínio."];
+  else v=["ruim",`Envelope em <b>${esc(dE)}</b> e From: em <b>${esc(dC)}</b>. O SMTP aceitou: só o DMARC de ${esc(dC)} pode barrar.`];
+  o.innerHTML=`<div class="tw"><table><tr><th></th><th>Envelope (servidores)</th><th>Cabeçalho (usuário vê)</th></tr>
+<tr><td><b>Remetente</b></td><td class="mono">${esc(r.de||"—")}</td><td class="mono">${esc(r.cab.from||"—")}</td></tr>
+<tr><td><b>Destinatário</b></td><td class="mono">${esc(r.para.join(", ")||"—")}</td><td class="mono">${esc(r.cab.to||"—")}</td></tr>
+${r.cab.subject?`<tr><td><b>Assunto</b></td><td>—</td><td>${esc(r.cab.subject)}</td></tr>`:""}</table></div>
+<p style="margin:6px 0 0">Códigos: ${cods||"—"}.${r.recusados?` Comandos recusados (4xx/5xx): ${r.recusados}; os endereços recusados não entram na tabela.`:""}${r.helo?` HELO/EHLO: <span class="mono">${esc(r.helo)}</span>.`:""}</p>
+<p class="${v[0]}" style="margin:6px 0 0;font-weight:400">${v[0]==="ok"?"✓":v[0]==="ruim"?"✗":"!"} ${v[1]}</p>
+${dE&&dC?`<p style="margin:6px 0 0">O receptor avaliaria o <b>SPF</b> de <span class="mono">${esc(dE)}</span> e o <b>DMARC</b> em <span class="mono">_dmarc.${esc(dC)}</span>.</p>`:""}`};
+ $("dT").oninput=S1;
+ document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{$("dT").value=SMTP[+b.dataset.s][1];S1()});
+ document.querySelector("[data-s]").click();
+ /* 2 */
+ const S2=()=>{const o=$("fOut"),r=avaliaSPF($("fR").value,$("fI").value);if(r.erro){o.innerHTML=erro([r.erro]);return}
+  o.innerHTML=`${r.linhas.length?`<div class="tw"><table><tr><th>Termo</th><th>Avaliação, da esquerda para a direita</th></tr>${r.linhas.map(l=>`<tr><td class="mono quebra">${esc(l[0])}</td><td>${l[1]}</td></tr>`).join("")}</table></div>`:""}
+${r.res?`<p style="margin:6px 0 0">Resultado: <span class="${RES[r.res][0]}">${RES[r.res][1]}</span></p>`:""}
+${r.notas.map(n=>`<p class="${n[0]}" style="margin:6px 0 0;font-weight:400">${n[0]==="ok"?"✓":n[0]==="ruim"?"✗":"!"} ${n[1]}</p>`).join("")}`};
+ ["fR","fI"].forEach(i=>$(i).oninput=S2);
+ document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const p=SPFP[+b.dataset.f];$("fR").value=p[0];$("fI").value=p[1];S2()});
+ document.querySelector("[data-f]").click();
+ /* 3 */
+ const S3=()=>{const o=$("mOut"),E=[],fd=$("mF").value.trim().toLowerCase(),sd=$("mSD").value.trim().toLowerCase(),kd=$("mKD").value.trim().toLowerCase(),sr=$("mS").value,kr=$("mK").value,onde=$("mO").value;
+  if(!dominio(fd))E.push("Domínio do From: um nome como example.com.");
+  if(sr!=="none"&&!dominio(sd))E.push("Domínio do envelope (SPF): um nome como example.net.");
+  if(kr!=="none"&&!dominio(kd))E.push("Domínio d= do DKIM: um nome como example.com.");
+  const d=lerDMARC($("mR").value);if(d.erro)E.push(d.erro);
+  if(E.length){o.innerHTML=erro(E);return}
+  const sA=sr==="pass"&&alinha(sd,fd,d.aspf),kA=kr==="pass"&&alinha(kd,fd,d.adkim),passa=sA||kA;
+  const sub=onde==="1"&&org(fd)!==fd,pol=sub&&d.sp?d.sp:d.p;
+  const lin=(nome,res,dd,modo,al)=>`<tr><td><b>${nome}</b></td><td>${res}</td><td class="mono">${res==="none"?"—":esc(dd)}</td><td>${res!=="pass"?"—":al?`<span class="ok">alinhado</span>`:`<span class="ruim">não alinhado</span>`} (${modo==="s"?"estrito":"relaxado"})</td></tr>`;
+  o.innerHTML=`<div class="tw"><table><tr><th></th><th>Resultado</th><th>Domínio</th><th>Com ${esc(fd)}</th></tr>${lin("SPF",sr,sd,d.aspf,sA)}${lin("DKIM",kr,kd,d.adkim,kA)}</table></div>
+<p style="margin:6px 0 0">Domínio organizacional do From: <span class="mono">${esc(org(fd))}</span>${org(fd)!==fd?" (o From: é um subdomínio)":""}.</p>
+${passa?`<p class="ok" style="margin:6px 0 0">DMARC: pass — ${sA&&kA?"SPF e DKIM":sA?"o SPF":"o DKIM"} passou alinhado. A política não se aplica.</p>`
+:`<p class="ruim" style="margin:6px 0 0">DMARC: fail — nenhum mecanismo passou alinhado.</p><p style="margin:6px 0 0">Política aplicada: <b>${pol}</b>${sub?(d.sp?" (sp=, porque o registro veio do domínio organizacional)":" (sem sp=, vale o p=)"):""} → <span class="${POL[pol][0]}">${POL[pol][1]}</span>${d.t==="y"&&pol!=="none"?`. O registro está em teste (t=y): no lugar dela, vale a política um nível abaixo, <b>${pol==="reject"?"quarantine":"none"}</b>`:""}${d.pct<100?` (o pct=${d.pct} deste registro foi retirado pela RFC 9989: receptores atualizados o ignoram)`:""}.</p>`}
+${!passa&&sr==="pass"&&!sA?`<p class="med" style="margin:6px 0 0;font-weight:400">! O SPF passou, mas para ${esc(sd)}: o DMARC só aceita o que estiver alinhado com o From:.</p>`:""}
+${d.nota?`<p class="med" style="margin:6px 0 0;font-weight:400">! ${d.nota}</p>`:""}
+${d.rua?`<p style="margin:6px 0 0">Relatórios agregados vão para <span class="mono">${esc(d.rua)}</span>.</p>`:""}
+<p class="muted" style="margin:6px 0 0">O domínio organizacional aqui é uma aproximação: os dois últimos rótulos (três em sufixos como .com.br). O receptor real sobe a árvore do DNS até achar o registro (RFC 9989, 4.10).</p>`};
+ ["mF","mR","mSD","mKD"].forEach(i=>$(i).oninput=S3);["mS","mK","mO"].forEach(i=>$(i).onchange=S3);
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const p=DMP[+b.dataset.m];[["mF",0],["mR",1],["mS",2],["mSD",3],["mK",4],["mKD",5],["mO",6]].forEach(([i,k])=>$(i).value=p[k]);S3()});
+ document.querySelector("[data-m]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.4 — Correio eletrônico e autenticação de domínio",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCNA v2.0 4.4 (MX, TXT, PTR); SPF, DKIM e DMARC além do CCNA; CCST 6.2 · Conteúdo da aula, um servidor SMTP de teste local e registros reais consultados no DNS",
+deck:window.DECK,
+mapa:{centro:["Correio"],ramos:[["Caminho",["agente de usuário","servidor","MX"]],["Protocolos",["SMTP 25","587 e 465","IMAP 993","POP3 995"]],["Mensagem",["envelope","cabeçalhos","corpo"]],["SPF",["IP autorizado","qualificadores","10 consultas"]],["DKIM",["assinatura","seletor","d="]],["DMARC",["alinhamento","p=","rua="]]]},
+anim:{html:`<div class="card"><h2>Ler um diálogo SMTP</h2>
+<textarea id="dT" class="cola" spellcheck="false" aria-label="Diálogo SMTP"></textarea>
+<div class="ops">${SMTP.map((s,i)=>`<button class="btn sec" data-s="${i}">${s[0]}</button>`).join("")}</div>
+<div class="reco" id="dOut" aria-live="polite"></div></div>
+<div class="card"><h2>Avaliar o SPF</h2>
+<textarea id="fR" class="cola" style="min-height:70px" spellcheck="false" aria-label="Registros TXT do domínio"></textarea>
+<div class="form"><label for="fI">IP de quem entrega</label><input id="fI" spellcheck="false"></div>
+<div class="ops">${SPFP.map((s,i)=>`<button class="btn sec" data-f="${i}">${s[2]}</button>`).join("")}</div>
+<div class="reco" id="fOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os registros marcados "real" foram consultados em 17/12/2026; podem mudar. "_spf.provedor.example" e os demais .example são nomes de exemplo.</p></div>
+<div class="card"><h2>Avaliar o DMARC</h2>
+<div class="form"><label for="mF">Domínio do From:</label><input id="mF" spellcheck="false">
+<label for="mR">Registro DMARC</label><input id="mR" class="largo" spellcheck="false">
+<label for="mO">Registro encontrado em</label><select id="mO"><option value="0">_dmarc do próprio From:</option><option value="1">_dmarc do domínio organizacional</option></select>
+<label for="mS">SPF</label><select id="mS"><option>pass</option><option>fail</option><option>softfail</option><option>neutral</option><option>none</option><option>permerror</option></select>
+<label for="mSD">Domínio do envelope</label><input id="mSD" spellcheck="false">
+<label for="mK">DKIM</label><select id="mK"><option>pass</option><option>fail</option><option>none</option></select>
+<label for="mKD">Domínio d= do DKIM</label><input id="mKD" spellcheck="false"></div>
+<div class="ops">${DMP.map((s,i)=>`<button class="btn sec" data-m="${i}">${s[7]}</button>`).join("")}</div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Portas</h2><table><tr><td>25</td><td>servidor → servidor</td></tr><tr><td>587</td><td>submissão, STARTTLS</td></tr><tr><td>465</td><td>submissão, TLS implícito</td></tr><tr><td>993 · 995</td><td>IMAP · POP3 com TLS</td></tr></table></div>
+<div class="card"><h2>Onde fica no DNS</h2><table><tr><td>MX</td><td class="mono">dominio</td></tr><tr><td>SPF</td><td class="mono">TXT dominio</td></tr><tr><td>DKIM</td><td class="mono">sel._domainkey.dominio</td></tr><tr><td>DMARC</td><td class="mono">_dmarc.dominio</td></tr></table></div>
+<div class="card"><h2>SPF</h2><table><tr><td class="mono">+ - ~ ?</td><td>pass · fail · softfail · neutral</td></tr><tr><td>consultas</td><td>include, a, mx, ptr, exists, redirect ≤ 10</td></tr><tr><td>nada casou</td><td>neutral</td></tr></table></div>
+<div class="card"><h2>DMARC</h2><table><tr><td class="mono">p= sp=</td><td>none · quarantine · reject</td></tr><tr><td class="mono">adkim= aspf=</td><td>r (padrão) · s</td></tr><tr><td class="mono">t= rua=</td><td>y = em teste · relatórios</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de correio",intro:"Escolha a melhor resposta.",fim:"O From: só é protegido com DMARC alinhado.",casos:[
+{p:"🎣 E-mail \"da diretoria\" com envelope de outro domínio chegou à caixa.",o:["Publicar DMARC com política","Trocar a senha da diretoria"],c:0,e:"Envelope ≠ From:."},
+{p:"🧾 O domínio tem dois TXT v=spf1.",o:["Juntar num registro só","Manter: o receptor escolhe"],c:0,e:"permerror."},
+{p:"📣 A plataforma de marketing é recusada após p=reject.",o:["include no SPF e DKIM com o domínio","Voltar para p=none para sempre"],c:0,e:"Chamado C."},
+{p:"🔢 O SPF ficou com 12 include.",o:["Reduzir: o limite é 10 consultas","Sem problema"],c:0,e:"permerror."},
+{p:"🖥️ Uma estação envia direto pela porta 25.",o:["Investigar malware e bloquear","Liberar, é o padrão"],c:0,e:"Só os servidores."},
+{p:"🔐 O cliente não conecta pela 465 com STARTTLS.",o:["A 465 é TLS implícito","Trocar para a porta 25"],c:0,e:"RFC 8314."},
+{p:"🆕 Quer começar o DMARC num domínio grande.",o:["p=none com rua= e analisar","p=reject já"],c:0,e:"Em etapas."},
+{p:"🔄 Servidor novo vai para o spam.",o:["Conferir PTR e o nome de volta","Reenviar várias vezes"],c:0,e:"DNS reverso."}]},
+quiz:[
+{p:"Porta da submissão com STARTTLS:",o:["587","25","993"],c:0,e:"A 465 já começa com TLS; a 25 é entre servidores."},
+{p:"O SPF verifica o domínio do:",o:["Envelope (MAIL FROM)","From: exibido","Assunto"],c:0,e:"Por isso, sozinho, ele não protege o remetente exibido."},
+{p:"Quem protege o From: exibido:",o:["DMARC","SPF sozinho","MX"],c:0,e:"Ele exige que o domínio verificado combine com o do From:."},
+{p:"Dois registros v=spf1 no mesmo nome:",o:["permerror","O primeiro vale","Os dois somam"],c:0,e:"Junte os mecanismos num registro só (RFC 7208)."},
+{p:"Limite de consultas DNS do SPF:",o:["10","5","Sem limite"],c:0,e:"Acima disso, o resultado é permerror."},
+{p:"Nenhum mecanismo casou, sem redirect:",o:["neutral","fail","pass"],c:0,e:"Por isso, termine o registro com -all ou ~all."},
+{p:"Chave DKIM com seletor sel1 em example.com:",o:["sel1._domainkey.example.com","_dmarc.example.com","example.com MX"],c:0,e:"Seletor, depois _domainkey, depois o domínio."},
+{p:"Alinhamento padrão do DMARC:",o:["Relaxado","Estrito","Nenhum"],c:0,e:"Basta o mesmo domínio organizacional."},
+{p:"p=quarantine significa:",o:["Tratar como spam","Recusar","Só relatar"],c:0,e:"É um pedido do dono do domínio; quem recebe decide."},
+{p:"Resposta do servidor ao DATA:",o:["354","250","221"],c:0,e:"354 quer dizer \"pode mandar o conteúdo\"."}],
+flash:[["SMTP","Envia e transfere mensagens."],["IMAP · POP3","Leitura: no servidor · baixa."],["25 · 587 · 465","Servidores · submissão · TLS implícito."],["Envelope","MAIL FROM e RCPT TO."],["Cabeçalho","From:, To:, Subject: — o que se vê."],["SPF","Quem pode enviar pelo domínio."],["-all · ~all","Falha · falha suave."],["10 consultas","Limite do SPF; acima, permerror."],["redirect=","Usa o SPF de outro domínio."],["DKIM","Assinatura; chave em seletor._domainkey."],["d= · s=","Domínio responsável · seletor."],["DMARC","SPF ou DKIM alinhado com o From:."],["p= · sp=","Política · dos subdomínios."],["rua=","Relatórios agregados."],["PTR","IP do servidor → nome → mesmo IP."]],
+pratica:{aba:"SMTP local e registros reais",html:`<div class="card"><h2>O envelope e o cabeçalho, no seu PC</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7, 17/12/2026. O servidor desta pasta escuta só em 127.0.0.1:2525 e <b>não entrega nada</b>: mostra o diálogo e descarta a mensagem.</p>
+<ol class="passos"><li>Abra o PowerShell na pasta <span class="mono">aula-10.4</span> e rode <span class="mono">python servidor_smtp_teste.py</span>.</li>
+<li>Em outra janela do PowerShell, na mesma pasta, rode <span class="mono">python envia_teste.py</span>. Ele envia com envelope <span class="mono">ana@example.net</span> e <span class="mono">From:</span> <span class="mono">diretoria@example.com</span>.</li>
+<li>Compare as duas janelas: o <span class="mono">send:</span>/<span class="mono">reply:</span> do cliente e o resumo do servidor.</li>
+<li>Copie o diálogo do servidor e cole em "Ler um diálogo SMTP" (aba Animação).</li>
+<li>Pare o servidor com <b>Ctrl+C</b>.</li></ol>
+<details><summary>Resultado medido</summary><p>O servidor aceitou tudo: <span class="mono">250</span> para <span class="mono">MAIL FROM:&lt;ana@example.net&gt;</span> e para <span class="mono">RCPT TO</span>; <span class="mono">354</span> para o <span class="mono">DATA</span>; e <span class="mono">250</span> para o conteúdo terminado em <span class="mono">.</span>. O resumo dele mostrou envelope em <span class="mono">example.net</span> e <span class="mono">From:</span> em <span class="mono">example.com</span>.</p>
+<p>O <span class="mono">smtplib</span> do Python mandou os comandos em minúsculas (<span class="mono">mail from:</span>, <span class="mono">rcpt to:</span>, <span class="mono">data</span>); o SMTP não diferencia.</p>
+<p>Com comandos fora de ordem: <span class="mono">503</span> para <span class="mono">RCPT TO</span> antes do <span class="mono">MAIL FROM</span> e para <span class="mono">DATA</span> sem destinatário; <span class="mono">502</span> para um comando que esse servidor não implementa.</p></details></div>
+<div class="card"><h2>Os registros reais</h2>
+<p class="aviso"><b>Medido:</b> <span class="mono">Resolve-DnsName</span>, 17/12/2026. Os registros de terceiros podem mudar.</p>
+<ol class="passos"><li><span class="mono">nslookup -type=TXT example.com</span> e <span class="mono">nslookup -type=TXT _dmarc.example.com</span>.</li>
+<li>O mesmo para <span class="mono">gmail.com</span>, e <span class="mono">nslookup -type=MX gmail.com</span>.</li>
+<li>Avalie os SPF na ferramenta e conte as consultas.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Nome</th><th>Registro</th></tr>
+<tr><td class="mono">example.com</td><td>TXT <span class="mono">v=spf1 -all</span>; MX nulo (0 <span class="mono">.</span>)</td></tr>
+<tr><td class="mono">_dmarc.example.com</td><td class="mono quebra">v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s</td></tr>
+<tr><td class="mono">example.net</td><td>os mesmos SPF, DMARC e MX nulo</td></tr>
+<tr><td class="mono">gmail.com</td><td>TXT <span class="mono">v=spf1 redirect=_spf.google.com</span>, mais 4 TXT de verificação</td></tr>
+<tr><td class="mono">_spf.google.com</td><td>10 blocos <span class="mono">ip4:</span>/<span class="mono">ip6:</span> e <span class="mono">~all</span></td></tr>
+<tr><td class="mono">_dmarc.gmail.com</td><td class="mono quebra">v=DMARC1; p=none; sp=quarantine; rua=mailto:…</td></tr>
+<tr><td class="mono">gmail.com MX</td><td>5 servidores, preferências 5, 10, 20, 30 e 40</td></tr></table></div>
+<p style="margin:6px 0 0">Os dois domínios de documentação dizem "não envio e-mail" de todas as formas: SPF <span class="mono">-all</span>, DMARC <span class="mono">reject</span> estrito e MX nulo. O <span class="mono">gmail.com</span> usa uma consulta só no SPF e, no DMARC, <span class="mono">p=none</span> com <span class="mono">sp=quarantine</span>.</p></details></div>
+<div class="card"><h2>Lab 10.4, chamado C</h2>
+<p>Mensagens da nova plataforma de marketing em nome de <span class="mono">example.com</span> são recusadas. O domínio publica <span class="mono">v=spf1 ip4:192.0.2.25 -all</span> e <span class="mono">_dmarc</span> com <span class="mono">p=reject</span>.</p>
+<details><summary>Resposta esperada</summary><p>O IP da plataforma não está no SPF, e a mensagem não tem DKIM alinhado: o DMARC falha, e <span class="mono">p=reject</span> pede a recusa. Publique o <span class="mono">include:</span> da plataforma no <b>mesmo</b> registro SPF, respeitando o limite de 10 consultas, e configure na plataforma o DKIM com o domínio <span class="mono">example.com</span>. Confira com os atalhos "Chamado C" de "Avaliar o DMARC".</p>
+<p>A resposta supõe que a plataforma não assina com DKIM de <span class="mono">example.com</span>; se assinar, com alinhamento, o DMARC passa pelo DKIM.</p></details>
+<h3>Critério de aprovação</h3><p>O diálogo do servidor de teste com o envelope e o <span class="mono">From:</span> separados; o SPF e o DMARC dos domínios consultados explicados; e o relatório do chamado C.</p></div>`}
+});
+</script>
+</body>
+</html>

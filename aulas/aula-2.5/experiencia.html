@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.calc label{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0}
+.calc input,.calc select{font:inherit;padding:4px 6px;border-radius:8px}
+.calc input[type=number]{width:6em}
+.term{font:13px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:6em;max-height:16em;overflow-y:auto}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+.mt{width:100%;font:13px ui-monospace,Consolas,monospace}
+.mt td,.mt th{padding:3px 6px}
+.mt tr.novo{background:rgba(34,197,94,.25)}
+.big{font:700 20px ui-monospace,Consolas,monospace}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const fmt=(x,d=0)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d});
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ---------- 1. simulador do switch ---------- */
+ const H={A:{p:1,mac:"0000.5e00.530a",xy:[70,40]},B:{p:2,mac:"0000.5e00.530b",xy:[250,40]},C:{p:3,mac:"0000.5e00.530c",xy:[430,40]},D:{p:4,mac:"0000.5e00.530d",xy:[520,215]},E:{p:4,mac:"0000.5e00.530e",xy:[630,150]}};
+ const P={1:[130,130],2:[250,130],3:[370,130],4:[490,130]},HUB=[560,150],CAP=8;
+ const sv=$("swSvg"),ns="http://www.w3.org/2000/svg";
+ const el=(t,a,txt)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;sv.appendChild(e);return e};
+ el("rect",{x:100,y:115,width:420,height:46,rx:10,fill:"#64748b"});el("text",{x:310,y:190,"text-anchor":"middle",fill:"currentColor"},"SW1 (portas 1 a 4)");
+ Object.entries(P).forEach(([n,[x,y]])=>{el("rect",{x:x-16,y:y-10,width:32,height:20,rx:4,fill:"#1e293b",id:"pt"+n});el("text",{x,y:y+4,"text-anchor":"middle",style:"fill:#fff"},n)});
+ const ligaH=k=>{const h=H[k];if(h.p<4)el("line",{x1:h.xy[0],y1:h.xy[1]+18,x2:P[h.p][0],y2:P[h.p][1]-10,stroke:"#94a3b8","stroke-width":3});else el("line",{x1:h.xy[0],y1:h.xy[1],x2:HUB[0],y2:HUB[1],stroke:"#94a3b8","stroke-width":3})};
+ el("line",{x1:P[4][0]+16,y1:P[4][1],x2:HUB[0]-20,y2:HUB[1],stroke:"#94a3b8","stroke-width":3});
+ Object.keys(H).forEach(ligaH);
+ el("rect",{x:HUB[0]-22,y:HUB[1]-12,width:44,height:24,rx:5,fill:"#9333ea"});el("text",{x:HUB[0],y:HUB[1]+4,"text-anchor":"middle",style:"fill:#fff"},"hub");
+ const cores={A:mmCor("--c1"),B:"#15803d",C:"#0e7490",D:"#b45309",E:"#b91c1c"};
+ Object.entries(H).forEach(([k,h])=>{el("circle",{cx:h.xy[0],cy:h.xy[1],r:18,fill:cores[k]});el("text",{x:h.xy[0],y:h.xy[1]+5,"text-anchor":"middle",style:"fill:#fff;font-weight:700"},k)});
+ const pos=no=>no==="hub"?HUB:no[0]==="p"?P[no.slice(1)]:H[no].xy;
+ const anda=(rota,cor)=>new Promise(res=>{const d=el("circle",{r:8,fill:cor,stroke:"#fff","stroke-width":2});let i=0,t0=null;
+  const f=ts=>{if(!t0)t0=ts;const k=Math.min((ts-t0)/300,1),a=pos(rota[i]),b=pos(rota[i+1]);d.setAttribute("cx",a[0]+(b[0]-a[0])*k);d.setAttribute("cy",a[1]+(b[1]-a[1])*k);
+   if(k<1)requestAnimationFrame(f);else if(++i<rota.length-1){t0=null;requestAnimationFrame(f)}else setTimeout(()=>{d.remove();res()},200)};requestAnimationFrame(f)});
+ const ateHost=k=>H[k].p<4?["p"+H[k].p,k]:["p4","hub",k];
+ const deHost=k=>H[k].p<4?[k,"p"+H[k].p]:[k,"hub","p4"];
+ let tab=[],falsos=0,ocup=false;const T=$("tSw"),log=s=>{T.textContent+=s+"\n";T.scrollTop=1e9};
+ const mostra=(novo)=>{$("tabSw").innerHTML=tab.length?`<table class="mt"><tr><th>Vlan</th><th>Mac Address</th><th>Type</th><th>Ports</th><th>idade</th></tr>`+tab.map(e=>`<tr class="${e.mac===novo?"novo":""}"><td>1</td><td>${e.mac}</td><td>DYNAMIC</td><td>porta ${e.p}</td><td>${e.idade} s</td></tr>`).join("")+`</table><p class="muted">${tab.length} de ${CAP} entradas (tabela de brinquedo: os switches reais guardam milhares).</p>`:"<i>Tabela vazia.</i>"};
+ const quadro=async(o,d)=>{const h=H[o],bc=d==="bc";
+  T.textContent+=`\n— Quadro ${o} → ${bc?"broadcast":d} (entra pela porta ${h.p}) —\n`;
+  let ent=tab.find(e=>e.mac===h.mac);
+  if(ent){if(ent.p!==h.p){log(`Aprende: ${o} mudou da porta ${ent.p} para a ${h.p}; a entrada é atualizada.`);ent.p=h.p}else log(`Aprende: ${o} já está na porta ${h.p}; o tempo é renovado.`);ent.idade=0}
+  else if(tab.length>=CAP)log(`Aprende: a tabela está CHEIA (${CAP} de ${CAP}); ${o} não pode ser registrado.`);
+  else{tab.push({mac:h.mac,p:h.p,idade:0});log(`Aprende: ${o} (${h.mac}) na porta ${h.p}.`)}
+  mostra(h.mac);
+  const trajIn=deHost(o);const vaiHub=h.p===4;
+  // o hub repete para todos os seus hosts, antes da decisão do switch
+  let ps=[anda(trajIn,cores[o])];
+  if(vaiHub){const outro=o==="D"?"E":"D";ps.push(anda([o,"hub",outro],cores[o]))}
+  await Promise.all(ps);
+  const alvo=bc?null:tab.find(e=>e.mac===H[d].mac);
+  let portas;
+  if(bc){portas=[1,2,3,4].filter(p=>p!==h.p);log(`Destino broadcast: INUNDA pelas portas ${portas.join(", ")}.`)}
+  else if(!alvo){portas=[1,2,3,4].filter(p=>p!==h.p);log(`Destino ${d} desconhecido: INUNDA pelas portas ${portas.join(", ")}.`)}
+  else if(alvo.p===h.p){log(`Destino ${d} está na mesma porta de entrada (${h.p}): FILTRA, descarta o quadro. ${d} já o recebeu pelo hub.`);return}
+  else{portas=[alvo.p];log(`Destino ${d} conhecido na porta ${alvo.p}: ENCAMINHA só por ela.`)}
+  const tr=[];portas.forEach(p=>{const hs=Object.keys(H).filter(k=>H[k].p===p);
+   if(p===4)tr.push(anda(["p4","hub"],cores[o]).then(()=>Promise.all(hs.map(k=>anda(["hub",k],cores[o])))));else hs.forEach(k=>tr.push(anda(ateHost(k),cores[o])))});
+  if(falsos&&!bc&&(!alvo))log("O tráfego legítimo vai para todas as portas, inclusive a do atacante: ele vê o que não devia.");
+  await Promise.all(tr);
+  if(!bc){const rec=portas.flatMap(p=>Object.keys(H).filter(k=>H[k].p===p));if(vaiHub)rec.unshift((o==="D"?"E":"D")+" (pelo hub)");log(`Recebem: ${rec.join(", ")}. `+(rec.length>1?`Só ${d} aceita; os demais descartam.`:""))}};
+ const trava=v=>{ocup=v;document.querySelectorAll("#swCtl button").forEach(b=>b.disabled=v)};
+ $("bQ").onclick=async()=>{if(ocup)return;const o=$("sO").value,d=$("sD").value;if(o===d){T.textContent+="\nEscolha um destino diferente da origem.\n";return}trava(true);await quadro(o,d);trava(false)};
+ $("bEx").onclick=async()=>{if(ocup)return;trava(true);tab=[];falsos=0;mostra();T.textContent="Exemplo 2.5.1: tabela vazia; A na porta 1, B na 2, C na 3.\nAqui também há a porta 4 (hub com D e E); por isso, as inundações incluem a porta 4, que não existe no exemplo da aula.\n";for(const [o,d] of [["A","B"],["B","A"],["C","bc"],["A","C"]])await quadro(o,d);trava(false)};
+ $("bEnv").onclick=()=>{if(ocup)return;tab.forEach(e=>e.idade+=100);const sai=tab.filter(e=>e.idade>=300);tab=tab.filter(e=>e.idade<300);if(sai.some(e=>e.mac.startsWith("02")))falsos=Math.max(0,falsos-sai.filter(e=>e.mac.startsWith("02")).length);
+  T.textContent+=`\n+100 s sem tráfego. `+(sai.length?`${sai.length} entrada(s) chegaram a 300 s e foram apagadas.`:"Nenhuma entrada chegou a 300 s.")+"\n";mostra()};
+ $("bClr").onclick=()=>{if(ocup)return;tab=[];falsos=0;mostra();T.textContent+="\nSW1# clear mac address-table dynamic\nEntradas aprendidas apagadas.\n"};
+ $("bAtk").onclick=()=>{if(ocup)return;tab=[];falsos=0;while(tab.length<CAP){falsos++;tab.push({mac:"02"+(falsos.toString(16).padStart(2,"0"))+".0000."+(falsos.toString(16).padStart(4,"0")),p:3,idade:0})}
+  mostra();T.textContent+=`\nAtaque: C gera ${CAP} MACs falsos e enche a tabela. Agora envie A → B: nenhum dos dois pode ser aprendido, e o switch inunda. A defesa (port security) está no Módulo 12.\n`};
+ mostra();
+ /* ---------- 2. atraso de armazenar e repassar ---------- */
+ const atr=()=>{const q=parseInt($("aQ").value,10),v=+$("aV").value,n=parseInt($("aN").value,10);
+  if(!(q>=64&&q<=1522)){$("aOut").innerHTML="Digite um tamanho de quadro entre 64 e 1.522 bytes.";return}
+  if(!(n>=1&&n<=20)){$("aOut").innerHTML="Digite um número de switches entre 1 e 20.";return}
+  const us=q*8/v*1e6;$("aOut").innerHTML=`Cada switch espera o quadro inteiro: ${fmt(q)} × 8 ÷ ${fmt(v)} = <b>${fmt(us,3)} µs</b>.<br>Nos ${n}: <span class="big">${fmt(us*n,2)} µs</span> (sem contar filas).`};
+ ["aQ","aV","aN"].forEach(i=>{$(i).oninput=atr;$(i).onchange=atr});atr();
+ /* ---------- 3. domínios ---------- */
+ const DOM={hub:["4 PCs ligados a um hub","1 domínio de colisão e 1 de broadcast: o hub não divide nada."],sw:["4 PCs ligados a um switch","4 domínios de colisão (um por porta) e 1 de broadcast: o switch não divide o broadcast."],rt:["Dois switches com 4 PCs cada, ligados a um roteador","10 domínios de colisão (5 portas usadas em cada switch: 4 PCs + o enlace com o roteador) e 2 de broadcast: o roteador isola um lado do outro."]};
+ document.querySelectorAll("[data-dom]").forEach(b=>b.onclick=()=>{const x=DOM[b.dataset.dom];document.querySelectorAll("[data-dom]").forEach(y=>y.classList.toggle("sec",y!==b));$("domOut").innerHTML=`<b>${x[0]}:</b> ${x[1]}`});
+ /* ---------- 4. show mac address-table (Exemplo 2.5.3) ---------- */
+ const CAPT=[["SW1# show mac address-table dynamic","Só as entradas aprendidas."],["Vlan    Mac Address       Type        Ports","VLAN (Módulo 3), MAC no formato do IOS, tipo e porta."],["   1    0000.5e00.530a    DYNAMIC     Fa0/1","Aprendida dinamicamente: o equipamento …:0a está ligado na Fa0/1."],["   1    0000.5e00.530b    DYNAMIC     Fa0/2","O equipamento …:0b está na Fa0/2."],["   1    0000.5e00.5301    DYNAMIC     Gi0/1","…:01 aparece na Gi0/1. Se essa porta for um uplink, o equipamento está atrás do próximo switch: siga com o CDP ou o LLDP (aula 2.7)."],["Total Mac Addresses for this criterion: 3","Total de entradas que atendem ao filtro do comando."]];
+ $("cap").innerHTML=CAPT.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").innerHTML=CAPT[d.dataset.i][1]});
+}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.5 — O switch: aprendizado, encaminhamento e domínios",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["O switch"],ramos:[["Tabela MAC",["MAC → porta (e VLAN)","também chamada CAM","tamanho limitado"]],["Aprender",["pelo MAC de ORIGEM","renova o tempo","envelhece: 300 s"]],["Decidir",["encaminha: outra porta","filtra: mesma porta","inunda: desconhecido ou broadcast"]],["Domínios",["colisão: por porta","broadcast: o switch não divide","roteador e VLAN dividem"]],["Comutação",["armazenar e repassar","corte direto","livre de fragmentos"]],["Riscos",["inundação da tabela MAC","port security (Módulo 12)","MAC flapping: laço"]],["Switch × roteador",["MAC × IP","sem config. × rotas","repassa × isola broadcast"]],["IOS",["show mac address-table","clear … dynamic","entrada estática"]]]},
+anim:{html:`<div class="card calc"><h2>Simulador do switch</h2><svg id="swSvg" viewBox="0 0 660 240" width="100%" role="img" aria-label="Switch com A na porta 1, B na 2, C na 3 e um hub com D e E na porta 4"></svg>
+<p class="muted">A porta 4 leva a um hub com D e E: é a construção que mostra a regra de filtrar.</p>
+<div id="swCtl"><label>Origem <select id="sO" aria-label="Origem"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option></select></label><label>Destino <select id="sD" aria-label="Destino"><option>B</option><option>A</option><option>C</option><option>D</option><option>E</option><option value="bc">broadcast</option></select></label><button class="btn" id="bQ">Enviar quadro</button>
+<div class="ops"><button class="btn sec" id="bEx">▶ Exemplo 2.5.1</button><button class="btn sec" id="bEnv">⏱ +100 s sem tráfego</button><button class="btn sec" id="bClr">clear mac address-table dynamic</button><button class="btn sec" id="bAtk">⚠ Ataque: encher a tabela</button></div></div>
+<div class="reco" id="tabSw" style="margin-top:10px"></div><div class="term" id="tSw" aria-live="polite" style="margin-top:10px">Comece pelo Exemplo 2.5.1 ou envie quadros à vontade.</div></div>
+<div class="card calc"><h2>Atraso de armazenar e repassar (Exemplo 2.5.2)</h2><label>Quadro (bytes) <input type="number" id="aQ" min="64" max="1522" value="1518" aria-label="Tamanho do quadro"></label><label>Enlace <select id="aV" aria-label="Velocidade"><option value="1e8">100 Mb/s</option><option value="1e9" selected>1 Gb/s</option><option value="1e10">10 Gb/s</option></select></label><label>Switches <input type="number" id="aN" min="1" max="20" value="3" aria-label="Número de switches"></label><p class="reco" id="aOut" aria-live="polite"></p></div>
+<div class="card"><h2>Conte os domínios</h2><div class="ops"><button class="btn sec" data-dom="hub">4 PCs num hub</button><button class="btn sec" data-dom="sw">4 PCs num switch</button><button class="btn sec" data-dom="rt">2 switches + roteador</button></div><p class="reco" id="domOut">Pense na resposta antes de clicar.</p></div>
+<div class="card"><h2>Lendo <code>show mac address-table</code> (Exemplo 2.5.3)</h2><p class="muted">Saída ilustrativa. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">Clique numa linha.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>O que o switch faz com cada quadro</h2><table><tr><th>Situação do destino</th><th>Ação</th></tr><tr><td>Conhecido em outra porta</td><td><b>Encaminha</b> só por ela</td></tr><tr><td>Conhecido na porta de entrada</td><td><b>Filtra</b> (descarta)</td></tr><tr><td>Desconhecido</td><td><b>Inunda</b> todas menos a de entrada</td></tr><tr><td>Broadcast</td><td><b>Inunda</b> todas menos a de entrada</td></tr></table></div>
+<div class="card"><h2>Domínios e equipamentos</h2><table><tr><th>Equipamento</th><th>Divide colisão?</th><th>Divide broadcast?</th></tr><tr><td>Hub</td><td>Não</td><td>Não</td></tr><tr><td>Switch</td><td>Sim, por porta</td><td>Não</td></tr><tr><td>Roteador</td><td>Sim</td><td>Sim</td></tr></table><p class="muted">A VLAN também divide o broadcast (Módulo 3).</p></div>
+<div class="card"><h2>Métodos de comutação</h2><table><tr><th>Método</th><th>Vantagem</th><th>Desvantagem</th></tr><tr><td>Armazenar e repassar</td><td>Não propaga quadros corrompidos</td><td>Atraso de receber o quadro inteiro</td></tr><tr><td>Corte direto</td><td>Menor atraso</td><td>Propaga quadros com erro</td></tr><tr><td>Livre de fragmentos</td><td>Evita fragmentos de colisão</td><td>Intermediária, hoje rara</td></tr></table></div>
+<div class="card"><h2>Comandos da tabela MAC</h2><table><tr><th>Comando</th><th>Função</th></tr><tr><td><code>show mac address-table dynamic</code></td><td>Só as entradas aprendidas</td></tr><tr><td><code>show mac address-table address 0000.5e00.530a</code></td><td>Onde está um MAC</td></tr><tr><td><code>show mac address-table interface fa0/1</code></td><td>Que MACs estão numa porta</td></tr><tr><td><code>show mac address-table aging-time</code></td><td>O tempo de validade</td></tr><tr><td><code>clear mac address-table dynamic</code></td><td>Apaga as entradas aprendidas</td></tr><tr><td><code>mac address-table static 0000.5e00.5310 vlan 1 interface fa0/5</code></td><td>Entrada estática (configuração global)</td></tr></table><p class="muted">No switch 2960 do Packet Tracer, as opções <code>address</code> e <code>aging-time</code> são recusadas: use <code>show mac address-table</code> e procure na lista.</p><p class="muted">Versões antigas do IOS escrevem com hífen: <code>show mac-address-table</code> e, na configuração, <code>mac-address-table static &lt;MAC&gt; vlan &lt;n&gt; interface &lt;porta&gt;</code> (Fey e Gauer, <i>Configuração de Roteadores e Switches Cisco Nível Intermediário</i>, 3. ed., p. 204–205). Para remover a entrada, o mesmo comando com <code>no</code> na frente: <code>no</code> nega um comando (ajuda do IOS reproduzida na p. 183 do mesmo livro).</p></div>`,
+sim:{titulo:"Simulação: o switch no suporte e no NOC",intro:"Escolha a resposta certa.",fim:"O switch aprende pela origem e decide pelo destino.",casos:[
+{p:"🧠 Um quadro de A chega pela porta 5. O que o switch registra?",o:["O MAC de origem (A) na porta 5","O MAC de destino na porta 5"],c:0,e:"Aprende pela origem."},
+{p:"❓ O destino do quadro não está na tabela.",o:["Inunda por todas as portas menos a de entrada","Descarta"],c:0,e:"É o funcionamento normal; para quando o destino responder."},
+{p:"🔁 O destino está na tabela, na mesma porta por onde o quadro entrou.",o:["Filtra (descarta)","Encaminha pela mesma porta"],c:0,e:"O destino já recebeu o quadro pelo segmento dele."},
+{p:"📡 Uma porta de uplink para outro switch mostra 40 MACs.",o:["Normal: os equipamentos atrás do outro switch aparecem ali","Ataque de inundação"],c:0,e:"Numa porta de usuário, mereceria investigação."},
+{p:"🔍 Onde está ligado o equipamento 0000.5e00.530a?",o:["show mac address-table address 0000.5e00.530a","show ip route"],c:0,e:"Se a porta for um uplink, siga para o próximo switch."},
+{p:"🚨 O log mostra MAC flapping: o mesmo MAC pulando entre duas portas.",o:["Provável laço de camada 2","Tabela cheia"],c:0,e:"Módulo 3 (STP)."},
+{p:"⚡ Datacenter com aplicação sensível a microssegundos.",o:["Avaliar switches de corte direto","Usar hubs"],c:0,e:"Armazenar e repassar soma o tempo de receber o quadro em cada salto."},
+{p:"🕵️ A tabela enche de MACs falsos e o tráfego passa a chegar a todas as portas.",o:["Inundação da tabela MAC; defesa: port security","Falha de duplex"],c:0,e:"Módulo 12."},
+{p:"🌐 Quantos domínios de broadcast há em 3 switches ligados entre si, sem roteador nem VLANs?",o:["1","3"],c:0,e:"O switch não divide o broadcast."}]},
+quiz:[
+{p:"O switch aprende:",o:["O MAC de origem","O MAC de destino","O IP de origem"],c:0,e:"Na porta de entrada."},
+{p:"Destino desconhecido:",o:["Descarta","Inunda","Devolve à origem"],c:1,e:"Todas as portas menos a de entrada."},
+{p:"Tempo padrão de envelhecimento no IOS:",o:["300 s","4 horas","60 s"],c:0,e:"4 horas é o do ARP no IOS."},
+{p:"Quem divide o domínio de broadcast?",o:["O switch","O roteador (e a VLAN)","O hub"],c:1,e:"O switch repassa broadcasts."},
+{p:"Cada porta de um switch é:",o:["Um domínio de colisão","Um domínio de broadcast","Uma VLAN"],c:0,e:"O hub não divide nada."},
+{p:"Armazenar e repassar começa a enviar quando:",o:["Leu o MAC de destino","Recebeu o quadro inteiro e conferiu o FCS","Leu 64 bytes"],c:1,e:"Não propaga quadros corrompidos."},
+{p:"1518 B a 1 Gb/s: atraso por switch de armazenar e repassar:",o:["1,2144 µs","12,144 µs","121,44 µs"],c:1,e:"1518 × 8 ÷ 10⁹."},
+{p:"Uma entrada estática:",o:["Envelhece em 300 s","Não envelhece nem se move","Só existe no roteador"],c:1,e:"Exige manutenção manual."},
+{p:"Comando que apaga as entradas aprendidas:",o:["clear mac address-table dynamic","clear arp-cache","no mac address-table"],c:0,e:"clear arp-cache é da tabela ARP."},
+{p:"Caminhos redundantes entre switches:",o:["Formam laços e exigem STP","São usados pelo melhor caminho","Não são possíveis"],c:0,e:"Módulo 3."}],
+flash:[["Tabela MAC (CAM)","MAC → porta (e VLAN)."],["Aprende","Pelo MAC de origem, na porta de entrada."],["Encaminha","Destino em outra porta."],["Filtra","Destino na mesma porta de entrada."],["Inunda","Destino desconhecido ou broadcast."],["Envelhecimento","300 s no IOS."],["Domínio de colisão","Um por porta de switch; hub não divide."],["Domínio de broadcast","Roteador e VLAN dividem; switch não."],["Armazenar e repassar","Quadro inteiro + FCS; não propaga erro."],["Corte direto","Leu o destino; menor atraso; propaga erro."],["Livre de fragmentos","64 bytes; rara."],["Entrada estática","Não envelhece nem se move."],["Inundação da tabela MAC","MACs falsos; defesa port security."],["MAC flapping","MAC pulando entre portas: laço."],["show mac address-table","dynamic · address · interface · aging-time."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: siga um MAC até a porta</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. Use um switch de laboratório (Packet Tracer, EVE-NG ou equipamento próprio), nunca a rede de produção sem autorização.</p>
+<ol><li>Monte um switch com três PCs em portas diferentes. Antes de qualquer tráfego, rode <code>show mac address-table dynamic</code>.</li>
+<li>Faça um <code>ping</code> de um PC a outro e repita o comando. Quais MACs apareceram, e em que portas? Compare com o Exemplo 2.5.1.</li>
+<li>Rode <code>show mac address-table aging-time</code> e confira o valor de 300 s. (O 2960 do Packet Tracer recusa este comando; faça este passo no EVE-NG.)</li>
+<li>Escolha um MAC e localize-o com <code>show mac address-table address &lt;mac&gt;</code>. Depois, liste os MACs da porta com <code>… interface</code>. (No 2960 do Packet Tracer, a opção <code>address</code> não existe: procure o MAC na lista completa.)</li>
+<li>Rode <code>clear mac address-table dynamic</code> e veja as entradas voltarem com o tráfego.</li>
+<li>Opcional: troque um PC de porta e observe a entrada mudar.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>As saídas antes e depois do ping, com a explicação de cada entrada.</li><li>A localização de um MAC pela tabela.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

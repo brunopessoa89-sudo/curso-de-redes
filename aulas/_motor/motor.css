@@ -1,0 +1,28 @@
+/* Motor comum das experiências multimídia (curso_redes/multimidia). Estilo extraído do piloto da Aula 1.2. */
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2430;--tx2:#4a5568;--bd:#dde2ea;--pri:#1f5fbf;--pri2:#e7effb;--ok:#1d7a46;--okb:#e5f4ec;--er:#b42318;--erb:#fdecea;
+--c7:#7c3aed;--c6:#a855f7;--c5:#d946ef;--c4:#ea580c;--c3:#0891b2;--c2:#16a34a;--c1:#475569}
+@media (prefers-color-scheme:dark){:root{--bg:#12161d;--card:#1b212b;--tx:#e6eaf0;--tx2:#a9b3c1;--bd:#2c3542;--pri:#7fb0ff;--pri2:#1d2b44;--ok:#6fd39b;--okb:#163325;--er:#ff8a80;--erb:#3a1c1a}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:18px 20px 8px;max-width:1080px;margin:auto}h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--tx2);font-size:14px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--bd)}nav div{max-width:1080px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:8px 16px}
+nav button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--pri);border-color:var(--pri);color:#fff}
+main{max-width:1080px;margin:auto;padding:16px 20px 60px}main>section{display:none}main>section.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:14px}
+h2{font-size:19px;margin:0 0 10px}h3{font-size:16px;margin:14px 0 6px}.muted{color:var(--tx2);font-size:14px}
+.btn{border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}.btn.sec{background:transparent;color:var(--pri)}.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.slide{min-height:330px;display:flex;flex-direction:column;justify-content:center}.slide h2{font-size:24px}.slide ul,.slide ol{margin:6px 0;padding-left:20px}.slide li{margin:6px 0}
+.dots{display:flex;gap:6px;margin-left:auto}.dots i{width:8px;height:8px;border-radius:50%;background:var(--bd)}.dots i.on{background:var(--pri)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--bd);padding:8px;text-align:left;vertical-align:top}th{background:var(--pri2)}
+.ig{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.ig .card{margin:0;border-left:6px solid var(--pri)}.ig h3{margin-top:0}
+.op{display:block;width:100%;text-align:left;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;padding:10px 12px;margin:6px 0;font:inherit;cursor:pointer}
+.op.certa{background:var(--okb);border-color:var(--ok)}.op.errada{background:var(--erb);border-color:var(--er)}
+.fb{margin-top:8px;padding:10px;border-radius:8px;font-size:14px}.fb.ok{background:var(--okb)}.fb.no{background:var(--erb)}
+.flash{perspective:900px;height:220px;cursor:pointer;margin:10px 0}.flash>div{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.flash.vira>div{transform:rotateY(180deg)}.face{position:absolute;inset:0;backface-visibility:hidden;border-radius:12px;border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:18px;background:var(--card)}
+.face.v{transform:rotateY(180deg);background:var(--pri2);font-size:16px}
+svg text{fill:var(--tx);font:13px system-ui,sans-serif}svg .ln{stroke:var(--bd);stroke-width:2}
+code{background:var(--pri2);padding:1px 5px;border-radius:4px;font-size:14px}pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow-x:auto;font-size:13px}
+.aviso{border-left:4px solid #d97706;background:rgba(217,119,6,.08);padding:10px 12px;border-radius:6px;font-size:14px}
+.chip{display:inline-block;border:1px solid var(--bd);border-radius:999px;padding:6px 12px;margin:3px;cursor:pointer;background:var(--card);color:var(--tx);font:inherit;font-size:14px}.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.grade{border-collapse:collapse;margin:8px 0;width:auto!important;font:15px/1 ui-monospace,Consolas,monospace}
+.grade td{width:34px;height:34px;text-align:center;border:1px solid var(--line)}
+.grade td.d{cursor:pointer;background:var(--pri2)}.grade td.d:hover{outline:2px solid var(--c2)}
+.grade td.p{background:transparent;color:var(--muted,#64748b)}
+.grade td.troc{background:#fde68a;color:#92400e;font-weight:700}
+.grade td.mal{box-shadow:inset 0 0 0 3px #ef4444}
+.grade td.rot{border:none;font:12px/1.2 system-ui,sans-serif;width:auto;padding:0 6px;color:var(--muted,#64748b)}
+.div{background:#0b1220;color:#d1fae5;font:14px/1.5 ui-monospace,Consolas,monospace;border-radius:10px;padding:12px;white-space:pre;overflow-x:auto;min-height:90px}
+.div .dim{color:#94a3b8}.div .ok{color:#86efac}.div .er{color:#fca5a5}
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.bits button{font:15px ui-monospace,Consolas,monospace;min-width:30px;padding:4px 6px;margin:2px;border-radius:6px;border:1px solid var(--line);background:var(--pri2);cursor:pointer}
+.bits button.troc{background:#fde68a;color:#92400e;font-weight:700}
+.rx{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.quadro{display:inline-flex;border-radius:8px;overflow:hidden;font:13px ui-monospace,Consolas,monospace;transition:transform .9s}
+.quadro span{padding:6px 10px;color:#fff}
+.cont{font:700 28px ui-monospace,Consolas,monospace}
+input.bin{font:15px ui-monospace,Consolas,monospace;width:9em;padding:4px 6px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades do CRC (aritmética módulo 2: a "subtração" é XOR) ---------- */
+function divideCRC(bits,g){ /* bits: string; g: string começando com 1. Devolve {passos, resto} */
+ const b=bits.split("").map(Number),G=g.split("").map(Number),r=G.length-1,passos=[];
+ for(let i=0;i+r<b.length;i++){if(b[i]!==1)continue;for(let k=0;k<=r;k++)b[i+k]^=G[k];passos.push({i,depois:b.join("")})}
+ return {passos,resto:b.slice(b.length-r).join("")};
+}
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ---------- 1. paridade bidimensional (Exemplo 2.1.1, paridade par) ---------- */
+ const ORIG=[[1,0,1,1],[0,1,1,0],[1,1,0,1]];
+ const PL=ORIG.map(l=>l.reduce((a,b)=>a+b)%2);                 /* paridade de cada linha, enviada */
+ const PC=[0,1,2,3].map(c=>ORIG.reduce((a,l)=>a+l[c],0)%2);     /* paridade de cada coluna, enviada */
+ const PT=PL.reduce((a,b)=>a+b)%2;
+ let D=ORIG.map(l=>l.slice());
+ const desenhaG=()=>{
+  const lMal=D.map((l,i)=>(l.reduce((a,b)=>a+b)+PL[i])%2===1);
+  const cMal=[0,1,2,3].map(c=>(D.reduce((a,l)=>a+l[c],0)+PC[c])%2===1);
+  let h=`<tr><td class="rot"></td>${[1,2,3,4].map(c=>`<td class="rot">col. ${c}</td>`).join("")}<td class="rot">paridade<br>da linha</td></tr>`;
+  D.forEach((l,i)=>{h+=`<tr><td class="rot">linha ${i+1}</td>${l.map((v,c)=>`<td class="d${v!==ORIG[i][c]?" troc":""}${lMal[i]&&cMal[c]?" mal":""}" data-i="${i}" data-c="${c}" role="button" tabindex="0" aria-label="bit da linha ${i+1}, coluna ${c+1}: ${v}">${v}</td>`).join("")}<td class="p${lMal[i]?" mal":""}">${PL[i]}</td></tr>`});
+  h+=`<tr><td class="rot">paridade<br>da coluna</td>${PC.map((v,c)=>`<td class="p${cMal[c]?" mal":""}">${v}</td>`).join("")}<td class="p">${PT}</td></tr>`;
+  $("grade").innerHTML=h;
+  $("grade").querySelectorAll("td.d").forEach(td=>{const f=()=>{D[td.dataset.i][td.dataset.c]^=1;desenhaG()};td.onclick=f;td.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});
+  const nl=lMal.filter(Boolean).length,nc=cMal.filter(Boolean).length,ntroc=D.flat().filter((v,k)=>v!==ORIG.flat()[k]).length;
+  let t;
+  if(!ntroc)t="Nenhum bit trocado: todas as linhas e colunas somam um número par. Clique num bit de dados para simular um erro no caminho.";
+  else if(nl===1&&nc===1&&ntroc>1){const i=lMal.indexOf(true),c=cMal.indexOf(true);t=`<b>${ntroc} bits trocados:</b> as marcas apontam o cruzamento da linha ${i+1} com a coluna ${c+1}, mas inverter esse bit não recupera o bloco original. A correção da aula vale para <b>um</b> bit trocado.`}
+  else if(nl===1&&nc===1){const i=lMal.indexOf(true),c=cMal.indexOf(true);t=`<b>Detectado:</b> a linha ${i+1} e a coluna ${c+1} passaram a somar um número ímpar. <b>Correção:</b> o cruzamento aponta o bit da linha ${i+1}, coluna ${c+1}; basta invertê-lo de volta.`}
+  else if(!nl&&!nc)t=`<b>${ntroc} bits trocados e nenhuma marca:</b> as trocas se cancelaram em todas as linhas e colunas. Este padrão passa sem ser detectado.`;
+  else t=`<b>${ntroc} bits trocados:</b> ${nl} linha(s) e ${nc} coluna(s) com soma ímpar. O erro foi percebido, mas as marcas não apontam um único cruzamento: a correção da aula vale para <b>um</b> bit trocado.`;
+  $("gTxt").innerHTML=t;$("gCor").disabled=!(nl===1&&nc===1&&ntroc===1)};
+ $("gCor").onclick=()=>{D=ORIG.map(l=>l.slice());desenhaG()};
+ $("gRei").onclick=()=>{D=ORIG.map(l=>l.slice());desenhaG()};
+ desenhaG();
+ /* ---------- 2. CRC passo a passo ---------- */
+ let est=null;
+ const linhas=(dados,g)=>{const r=g.length-1,base=dados+"0".repeat(r),dv=divideCRC(base,g);
+  const out=[`<span class="dim">D com ${r} zeros:</span> ${dados}<b>${"0".repeat(r)}</b>`,base];
+  dv.passos.forEach(p=>{out.push(" ".repeat(p.i)+g+" ".repeat(Math.max(1,base.length-p.i-g.length+3))+"→ "+p.depois)});
+  return {out,resto:dv.resto,r}};
+ const calcula=()=>{const d=$("cD").value.trim(),g=$("cG").value.trim();
+  if(!/^[01]+$/.test(d)||!/^[01]+$/.test(g)){$("cOut").innerHTML=`<span class="er">Use só 0 e 1 em D e em G.</span>`;est=null;$("cTx").innerHTML="";return}
+  if(g[0]!=="1"||g.length<2){$("cOut").innerHTML=`<span class="er">O gerador G precisa começar com 1 e ter pelo menos 2 bits.</span>`;est=null;$("cTx").innerHTML="";return}
+  if(d.length>24||g.length>9){$("cOut").innerHTML=`<span class="er">Para caber na tela: D com até 24 bits e G com até 9.</span>`;est=null;$("cTx").innerHTML="";return}
+  const L=linhas(d,g);est={d,g,r:L.r,resto:L.resto,tx:d+L.resto,troc:new Set(),out:L.out,n:1};mostraC()};
+ const mostraC=()=>{if(!est)return;const vis=est.out.slice(0,est.n+1);let h=vis.join("\n");
+  if(est.n>=est.out.length-1)h+=`\n<span class="ok">resto R = ${est.resto}</span>`;
+  $("cOut").innerHTML=h;$("cPasso").disabled=est.n>=est.out.length-1;
+  if(est.n>=est.out.length-1)mostraTx();else $("cTx").innerHTML=""};
+ const mostraTx=()=>{const tx=est.tx.split("").map((v,k)=>est.troc.has(k)?String(1-+v):v).join("");
+  const rec=divideCRC(tx,est.g).resto;const zero=/^0+$/.test(rec);
+  $("cTx").innerHTML=`<p><b>Transmite-se D seguido de R:</b> clique num bit para trocá-lo no caminho.</p><div class="bits">${tx.split("").map((v,k)=>`<button class="${est.troc.has(k)?"troc":""}" data-k="${k}" aria-label="bit ${k+1}: ${v}">${v}</button>${k===est.d.length-1?" │ ":""}`).join("")}</div>
+  <p class="reco"><b>No receptor:</b> ${tx} ÷ ${est.g} dá resto <b>${rec}</b>. ${zero?(est.troc.size?"Resto zero mesmo com bits trocados: este padrão de erro não é detectável com este gerador.":"Nenhum erro detectado: o quadro é aceito."):"Resto diferente de zero: <b>o quadro é descartado</b> e o contador de CRC sobe."}</p>`;
+  $("cTx").querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=+b.dataset.k;est.troc.has(k)?est.troc.delete(k):est.troc.add(k);mostraTx()})};
+ $("cCalc").onclick=()=>{calcula()};
+ $("cPasso").onclick=()=>{if(est){est.n++;mostraC()}};
+ $("cTudo").onclick=()=>{if(!est)calcula();if(est){est.n=est.out.length-1;mostraC()}};
+ $("cEx").onclick=()=>{$("cD").value="101101";$("cG").value="1011";calcula()};
+ calcula();
+ /* ---------- 3. o receptor e o contador ---------- */
+ let ncrc=0,ok=0;const fila=$("qFila");
+ const envia=bom=>{fila.innerHTML=`<div class="quadro" id="qq" style="transform:translateX(0)"><span style="background:${mmCor("--c1")}">cabeçalho</span><span style="background:${mmCor("--c2")}">dados</span><span style="background:${bom?mmCor("--c3"):"#ef4444"}">FCS</span></div>`;
+  $("qBom").disabled=$("qMau").disabled=true;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{const q=$("qq");if(q)q.style.transform="translateX(120px)"}));
+  setTimeout(()=>{if(bom){ok++;$("qTxt").innerHTML="<b>FCS confere:</b> o receptor entrega o conteúdo à camada de rede."}else{ncrc++;fila.innerHTML=`<span class="muted">quadro descartado</span>`;$("qTxt").innerHTML="<b>FCS não confere:</b> o receptor <b>descarta</b> o quadro e soma 1 ao contador de CRC. O emissor <b>não é avisado</b>; quem percebe a falta é uma camada de cima, como o TCP, ou o usuário."}
+   $("qOk").textContent=ok;$("qCrc").textContent=ncrc;$("qBom").disabled=$("qMau").disabled=false},1000)};
+ $("qBom").onclick=()=>envia(true);$("qMau").onclick=()=>envia(false);
+ $("qZera").onclick=()=>{ncrc=0;ok=0;$("qOk").textContent=0;$("qCrc").textContent=0;fila.innerHTML="";$("qTxt").innerHTML="Contadores zerados. Na prática do NOC, zerar e observar se voltam a crescer é o primeiro passo."};
+}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.1 — Serviços da camada de enlace e detecção de erros",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Camada de enlace","e detecção de erros"],ramos:[["Serviços",["enquadramento","acesso ao meio (half)","detecção (CRC-32)"]],["Não faz na Ethernet",["entrega confiável","correção de erros","(sem fio: confirma)"]],["Onde fica",["NIC: hardware","CRC, quadro, meio","driver: liga à rede"]],["Paridade",["simples: nº ímpar de bits","2D: linha × coluna","corrige 1 bit"]],["Checksum",["palavras de 16 bits","IPv4, TCP, UDP","leve em software"]],["CRC",["resto da divisão por G","XOR, sem vai-um","rajadas < r + 1 bits"]],["FCS",["CRC-32 da IEEE 802.3","não confere → descarta","contador de CRC +1"]],["No campo",["CRC crescente = físico","zerar e observar","cordão → transceptor"]]]},
+anim:{html:`<div class="card"><h2>Paridade bidimensional (Exemplo 2.1.1)</h2><p class="muted">Paridade par. Clique num bit de dados para trocá-lo “no caminho”.</p><table class="grade" id="grade" aria-label="Bloco com paridade por linha e por coluna"></table><p class="reco" id="gTxt" aria-live="polite"></p><div class="ops"><button class="btn" id="gCor">Corrigir pelo cruzamento</button><button class="btn sec" id="gRei">↺ Voltar ao bloco original</button></div></div>
+<div class="card"><h2>CRC passo a passo (Exemplo 2.1.2)</h2><div class="row" style="flex-wrap:wrap;gap:10px;align-items:center"><label>Dados D <input class="bin" id="cD" value="101101" inputmode="numeric" aria-label="Dados D em binário"></label><label>Gerador G <input class="bin" id="cG" value="1011" inputmode="numeric" aria-label="Gerador G em binário"></label></div><div class="ops"><button class="btn sec" id="cCalc">Recomeçar a divisão</button><button class="btn" id="cPasso">Próximo XOR ▶</button><button class="btn sec" id="cTudo">Mostrar tudo</button><button class="btn sec" id="cEx">Valores da aula</button></div><div class="div" id="cOut" style="margin-top:10px" aria-live="polite"></div><div id="cTx"></div></div>
+<div class="card"><h2>O receptor e o contador de CRC</h2><p class="muted">Ilustração do comportamento descrito na aula, sem valores medidos.</p><div class="ops"><button class="btn" id="qBom">Enviar quadro íntegro</button><button class="btn sec" id="qMau">Enviar quadro corrompido</button><button class="btn sec" id="qZera">Zerar contadores</button></div><div class="rx"><div id="qFila" style="min-width:300px;min-height:34px"></div><div>Entregues: <span class="cont" id="qOk">0</span></div><div>Erros de CRC: <span class="cont" id="qCrc" style="color:#ef4444">0</span></div></div><p class="reco" id="qTxt" aria-live="polite">Envie um quadro.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Serviços da camada de enlace</h2><table><tr><th>Serviço</th><th>O que é</th><th>Na Ethernet com fio</th></tr><tr><td>Enquadramento</td><td>Montar o quadro com cabeçalho, dados e trailer</td><td>Sim</td></tr><tr><td>Controle de acesso ao meio</td><td>Decidir quem transmite num meio compartilhado</td><td>Só em half-duplex (aula 2.2)</td></tr><tr><td>Entrega confiável</td><td>Confirmar e retransmitir quadros perdidos</td><td>Não: a taxa de erros no cabo é muito baixa</td></tr><tr><td>Detecção de erros</td><td>Perceber que o quadro chegou corrompido</td><td>Sim, com CRC-32</td></tr><tr><td>Correção de erros</td><td>Consertar bits trocados sem retransmitir</td><td>Não (há correção no nível físico de alguns padrões, invisível para o quadro)</td></tr></table></div>
+<div class="card"><h2>Formas de detectar erros</h2><table><tr><th>Método</th><th>Como funciona</th><th>O que detecta ou onde é usado</th></tr><tr><td>Paridade simples</td><td>Um bit extra deixa a soma dos bits par (ou ímpar)</td><td>Detecta um número ímpar de bits trocados; pouco usado em redes</td></tr><tr><td>Paridade bidimensional</td><td>Paridade por linha e por coluna de um bloco</td><td>Detecta e <b>corrige</b> um bit trocado</td></tr><tr><td>Checksum</td><td>Soma dos dados em palavras de 16 bits</td><td>IPv4 (só o cabeçalho), TCP e UDP (cabeçalho e dados): leve em software (Módulo 9)</td></tr><tr><td>CRC</td><td>Resto de uma divisão polinomial</td><td>Ethernet (CRC-32), Wi-Fi: feito em hardware</td></tr></table></div>
+<div class="card"><h2>Onde cada parte roda</h2><table><tr><th>Na placa de rede (hardware)</th><th>No driver e no sistema operacional (software)</th></tr><tr><td>Enquadramento, CRC e acesso ao meio</td><td>A ligação com a camada de rede</td></tr></table></div>
+<div class="card"><h2>CRC crescente numa porta: a sequência do NOC</h2><ol><li>Limpar os contadores.</li><li>Observar se voltam a crescer.</li><li>Trocar o cordão.</li><li>Depois, o transceptor.</li></ol><p class="muted">Em fibra, a limpeza dos conectores vem antes da troca de qualquer peça. Causas de um contador que cresce: cabo, conector, transceptor, interferência ou duplex errado.</p></div>`,
+sim:{titulo:"Simulação: o que a camada de enlace faz (e não faz)",intro:"Escolha a resposta certa para cada situação.",fim:"O CRC detecta; quem recupera é uma camada de cima.",casos:[
+{p:"🔌 Um quadro chega com o FCS que não confere. O que o receptor Ethernet faz?",o:["Pede a retransmissão ao emissor","Descarta o quadro e soma 1 ao contador de CRC, sem avisar ninguém"],c:1,e:"A Ethernet não confirma nem retransmite."},
+{p:"📈 O contador de CRC do uplink cresce a cada minuto. Diagnóstico inicial?",o:["Problema físico ativo até prova em contrário","Normal: alguns erros não fazem mal"],c:0,e:"Cabo, conector, transceptor, interferência ou duplex errado."},
+{p:"🧰 Qual é o primeiro passo do NOC diante de CRC crescente?",o:["Trocar o transceptor","Limpar os contadores e observar se voltam a crescer"],c:1,e:"Depois: cordão; depois: transceptor."},
+{p:"💡 Enlace de fibra com erros de CRC no datacenter. Antes de trocar peças:",o:["Limpar os conectores","Trocar o switch"],c:0,e:"Em fibra, os erros costumam vir de conectores sujos."},
+{p:"📶 Em qual tipo de enlace a entrega confiável na camada de enlace é comum?",o:["Ethernet com fio","Sem fio, onde a perda é frequente"],c:1,e:"No cabo, a taxa de erros é muito baixa (Módulo 11 trata do sem fio)."},
+{p:"🧮 Qual método é usado no IPv4, no TCP e no UDP?",o:["Checksum, leve em software","CRC-32, em hardware"],c:0,e:"O CRC fica com a Ethernet e o Wi-Fi."},
+{p:"🧩 Com paridade bidimensional, um bit trocado deixa uma linha e uma coluna ímpares. O que fazer?",o:["Descartar o bloco inteiro","Inverter o bit do cruzamento"],c:1,e:"A paridade bidimensional detecta e corrige um bit trocado."},
+{p:"🖥️ Quem faz o CRC e o enquadramento?",o:["O hardware da placa de rede","O navegador"],c:0,e:"No software fica a ligação com a camada de rede."},
+{p:"❓ “O CRC corrigiu os erros e o arquivo chegou bem.” Está certo?",o:["Sim, o CRC corrige","Não: o CRC só detecta; uma camada de cima retransmitiu"],c:1,e:"Quem recupera é a retransmissão de uma camada de cima, como o TCP."}]},
+quiz:[
+{p:"Qual serviço a Ethernet com fio NÃO oferece?",o:["Enquadramento","Entrega confiável","Detecção de erros"],c:1,e:"A taxa de erros no cabo é muito baixa."},
+{p:"O controle de acesso ao meio é usado na Ethernet:",o:["Sempre","Só em half-duplex","Nunca"],c:1,e:"Aula 2.2."},
+{p:"Onde fica o cálculo do CRC?",o:["No hardware da placa de rede","No sistema operacional","No switch do provedor"],c:0,e:"Junto com o enquadramento e o acesso ao meio."},
+{p:"A paridade simples detecta:",o:["Qualquer erro","Um número ímpar de bits trocados","Só rajadas longas"],c:1,e:"Pouco usada em redes."},
+{p:"O que a paridade bidimensional faz com um bit trocado?",o:["Só detecta","Detecta e corrige","Não percebe"],c:1,e:"O cruzamento da linha e da coluna aponta o bit."},
+{p:"No CRC, a “subtração” da divisão em módulo 2 é:",o:["Um XOR, sem vai-um","Uma subtração comum","Uma soma com vai-um"],c:0,e:"Aritmética módulo 2."},
+{p:"No Exemplo 2.1.2 (D = 101101, G = 1011), qual é o resto R?",o:["000","011","101"],c:1,e:"Transmite-se 101101011."},
+{p:"No receptor, resto diferente de zero significa:",o:["Quadro aceito","Quadro descartado","Quadro corrigido"],c:1,e:"E o contador de CRC sobe."},
+{p:"O campo do quadro Ethernet que leva o CRC chama-se:",o:["FCS","TTL","MTU"],c:0,e:"Frame Check Sequence; CRC-32 da IEEE 802.3."},
+{p:"Quem percebe que um quadro descartado por CRC se perdeu?",o:["O emissor, avisado pelo receptor","Uma camada de cima, como o TCP, ou o usuário","O switch, que retransmite"],c:1,e:"A Ethernet não avisa o emissor."}],
+flash:[["Enquadramento","Montar o quadro: cabeçalho, dados e trailer."],["Acesso ao meio","Quem transmite num meio compartilhado. Na Ethernet, só em half-duplex."],["Entrega confiável","Confirmar e retransmitir. Não na Ethernet com fio; comum no sem fio."],["NIC","Hardware: quadro, CRC, acesso ao meio. Software: ligação com a camada de rede."],["Paridade simples","Um bit extra; detecta número ímpar de bits trocados."],["Paridade 2D","Linha × coluna: detecta e corrige um bit."],["Checksum","Soma em palavras de 16 bits; IPv4, TCP, UDP."],["CRC","Resto da divisão por um gerador G, em módulo 2 (XOR)."],["r","O gerador tem r + 1 bits; o resto, r bits."],["Rajadas","O CRC detecta todas as rajadas com menos de r + 1 bits."],["FCS","Campo do quadro com o CRC-32 (IEEE 802.3)."],["FCS não confere","Descarta, contador de CRC +1, emissor não é avisado."],["CRC crescente","Problema físico ativo: cabo, conector, transceptor, interferência, duplex."],["Sequência do NOC","Zerar, observar, trocar cordão, depois transceptor."]],
+pratica:{aba:"Exercícios",html:`<div class="card"><h2>Exercícios: paridade e CRC à mão</h2>
+<p class="aviso">Exercícios de lápis e papel. Confira cada resposta na aba Animação, no simulador de CRC e na grade de paridade.</p>
+<h3>Parte 1 — Paridade bidimensional</h3><ol><li>Monte um bloco 3 × 4 com bits à sua escolha e calcule a paridade par de cada linha e de cada coluna.</li><li>Troque um bit e mostre como a linha e a coluna apontam o erro.</li><li>Troque dois bits na <b>mesma linha</b>. A linha percebe? As colunas percebem? O cruzamento ainda aponta um único bit? Confira na grade da animação.</li></ol>
+<h3>Parte 2 — CRC</h3><ol><li>Com G = 1011 (r = 3), calcule o resto R para D = 110101. Escreva cada XOR, como no Exemplo 2.1.2.</li><li>Escreva o que é transmitido (D seguido de R) e faça a divisão do lado do receptor.</li><li>Troque um bit e refaça a divisão no receptor. O resto ainda é 000?</li><li>Confira tudo no simulador, digitando D e G.</li></ol>
+<h3>Parte 3 — No campo</h3><p>Uma porta de uplink mostra erros de CRC que crescem. Escreva, na ordem, o que você faria antes de trocar qualquer peça, e o que muda se o enlace for de fibra.</p>
+<h3>Critérios de aprovação</h3><ul><li>Divisões completas, com cada XOR, conferidas no simulador.</li><li>Explicação de por que o quadro com erro “some” sem aviso.</li><li>A sequência do NOC na ordem certa.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.cola{width:100%;box-sizing:border-box;min-height:210px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input:not([type=checkbox]),.form select{width:100%;box-sizing:border-box;max-width:270px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,6}$/.test(String(s).trim())?+s:NaN;
+
+/* ---------- auditor: nunca devolve segredos, só o nome do comando ---------- */
+const SUB=/^(password|login|no login|transport|exec-timeout|no exec-timeout|access-class|ipv6 access-class|privilege level|logging synchronous|authorization|accounting|session-timeout|stopbits|history|no exec)\b/;
+function audita(t){const L=t.split(/\r?\n/).map(s=>s.trim().replace(/^\S+?(\([^)]*\))?#\s*/,"").replace(/\s+/g," ")).filter(s=>s&&!s.startsWith("!")),A=[],ad=(n,x,y)=>A.push([n,x,y]),tem=r=>L.some(s=>r.test(s));
+ if(!tem(/^(enable|username|line|aaa|login|ip|hostname|service|tacacs|radius|crypto|no|security|banner)\b/))return null;
+ const aaa=tem(/^aaa new-model/),us=L.filter(s=>/^username \S+/.test(s)),sec=(s,q)=>{const m=/\bsecret (?:(\d) )?\S+/.exec(s);if(!m)return;if(m[1]==="5"||m[1]==="4")ad("med",`${q}: secret tipo ${m[1]}.`,"Prefira o 8 ou o 9.");else if(m[1]==="0"||!m[1])ad("med",`${q}: tipo não informado.`,"Confira o número no show running-config.")};
+ if(tem(/^enable password/))ad("ruim","enable password.","Use enable secret e remova esta linha.");
+ const es=L.find(s=>/^enable (algorithm-type \S+ )?secret/.test(s));if(!es)ad("med","Sem enable secret.","O modo privilegiado fica sem senha forte.");else if(!/algorithm-type/.test(es))sec(es,"enable");
+ us.forEach(s=>{const n=s.split(" ")[1];if(/ password /.test(s)||/ nopassword/.test(s))ad("ruim",`Usuário ${n}: password.`,"Use secret, tipo 8 ou 9.");else if(!/algorithm-type/.test(s))sec(s,`Usuário ${n}`)});
+ if(us.some(s=>/^username (admin|cisco|root|suporte)\b/i.test(s)))ad("med","Conta com nome genérico.","Use contas individuais: o registro precisa dizer quem foi.");
+ if(tem(/^ip http server/))ad("ruim","Página web sem cifra ligada.","Use no ip http server.");
+ if(!tem(/^ip ssh version 2/))ad("med","Falta ip ssh version 2.","Sem ela, a versão 1 pode ser aceita.");
+ if(!tem(/^login block-for/))ad("med","Sem freio de tentativas.","Use login block-for.");else if(!tem(/^login quiet-mode access-class/))ad("med","Freio sem exceção.","Um atacante pode trancar você para fora. Use login quiet-mode access-class.");
+ const B=[];let c=null;for(const s of L){if(/^line /.test(s)){c={n:s,k:[]};B.push(c)}else if(c&&SUB.test(s)&&!/^login (block-for|quiet-mode|delay|on-)/.test(s))c.k.push(s);else c=null}
+ const V=B.filter(b=>/^line vty/.test(b.n));if(!V.length)ad("med","Nenhuma linha vty no trecho.","Cole também as linhas line vty.");
+ for(const b of V){const n=b.n.slice(5),k=b.k,h=r=>k.some(s=>r.test(s)),tr=k.filter(s=>/^transport input/.test(s)).pop();
+  if(!tr)ad("med",`${n}: sem transport input.`,"O padrão muda com a versão. Escreva ssh.");else if(/\b(telnet|all)\b/.test(tr))ad("ruim",`${n}: aceita Telnet.`,"Use transport input ssh.");
+  if(!h(/^access-class/)&&!(tr&&/none/.test(tr)))ad("med",`${n}: aceita qualquer origem.`,"Aplique access-class.");
+  if(h(/^exec-timeout 0( 0)?$/)||h(/^no exec-timeout/))ad("ruim",`${n}: a sessão nunca expira.`,"Use exec-timeout 10 0.");
+  if(!aaa&&h(/^no login/))ad("ruim",`${n}: entra sem senha.`,"Use login local.");else if(!aaa&&!h(/^login local/))ad("med",`${n}: sem login local.`,"Uma senha única não diz quem entrou.")}
+ if(V.length&&!V.some(b=>/vty (\d+ )?(1[0-5]|[5-9])$/.test(b.n)))ad("med","Só vty 0 a 4 no trecho.","Veja se o equipamento tem as linhas 5 a 15.");
+ if(aaa){if(!us.length)ad("ruim","AAA sem usuário local.","Se o servidor sumir, ninguém entra.");const d=L.find(s=>/^aaa authentication login default/.test(s));if(!d)ad("med","AAA sem lista default.","As linhas usam a base local, e a console fica de fora. Escreva as listas.");else if(/\bnone\b/.test(d))ad("ruim","Lista default com none.","Sem servidor, qualquer um entra.");else if(/group/.test(d)&&!/\blocal(-case)?\b/.test(d))ad("ruim","Lista default sem local.","Se o servidor sumir, ninguém entra.")}
+ return A}
+
+/* ---------- tipo 7: constante pública; conferida com valores conhecidos ---------- */
+const K7="dsfd;kfoA,.iyewrkldJKDHSUBsgvca69834ncxv9873254k;fg87";
+const vai7=(t,s)=>String(s).padStart(2,"0")+[...t].map((c,i)=>(c.charCodeAt(0)^K7.charCodeAt((s+i)%K7.length)).toString(16).toUpperCase().padStart(2,"0")).join("");
+const volta7=h=>{const s=+h.slice(0,2);let r="";for(let i=2;i<h.length;i+=2)r+=String.fromCharCode(parseInt(h.slice(i,i+2),16)^K7.charCodeAt((s+i/2-1)%K7.length));return r};
+
+/* ---------- lista de métodos ---------- */
+function metodos(lista,srv,noSrv,noLoc){const P=[];for(const m of lista.split(" ")){
+ if(m==="group"){if(srv==="off"){P.push(["Servidor","não respondeu: passa ao próximo"]);continue}P.push(["Servidor",noSrv?"respondeu sim":"respondeu não: para aqui"]);return{P,ok:noSrv}}
+ if(m==="local"){P.push(["Base local",noLoc?"senha confere":"usuário ou senha não conferem"]);return{P,ok:noLoc}}
+ P.push(["none","aceita sem conferir"]);return{P,ok:true,risco:1}}
+ return{P,ok:false,fim:1}}
+
+/* ---------- freio: o silêncio começa na N-ésima falha dentro da janela (observado no Packet Tracer) ---------- */
+function freio(F,bl,n,w){const Q=[];let J=[];for(const t of F){if(Q.length&&t<Q[Q.length-1]+bl)continue;J=J.filter(x=>t-x<=w);J.push(t);if(J.length>=n){Q.push(t);J=[]}}return Q}
+
+/* ---------- níveis ---------- */
+const CM={"show version":1,"ping":1,"show privilege":1,"enable":0,"clear counters":15,"show running-config":15,"configure terminal":15,"reload":15};
+
+const RUIM=`enable password exemplo
+username admin password 7 0000
+ip http server
+line vty 0 4
+ password exemplo
+ login
+ transport input telnet ssh
+ exec-timeout 0 0`,MEIO=`aaa new-model
+aaa authentication login default group GRUPO-TAC
+enable secret 5 exemplo
+ip ssh version 2
+login block-for 120 attempts 3 within 60
+line vty 0 4
+ transport input ssh
+ access-class ADM-SSH in
+ exec-timeout 10 0`,BOA=`enable secret 9 exemplo
+username joana privilege 15 secret 9 exemplo
+ip ssh version 2
+login block-for 120 attempts 3 within 60
+login quiet-mode access-class ADM-SSH
+no ip http server
+line vty 0 15
+ login local
+ transport input ssh
+ access-class ADM-SSH in
+ exec-timeout 10 0`;
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");
+ const R1=()=>{const r=audita($("uT").value),o=$("uOut");if(!r){o.innerHTML=$("uT").value.trim()?`<span class="ruim">Não reconheci comandos do IOS.</span>`:"Cole um trecho da configuração.";return}const g=r.filter(x=>x[0]==="ruim").length;o.innerHTML=r.length?`<p style="margin:0"><b>${g}</b> grave(s) e <b>${r.length-g}</b> a melhorar.</p><ul class="lis">${[...r].sort((a,b)=>(b[0]==="ruim")-(a[0]==="ruim")).map(x=>`<li><span class="${x[0]}">${esc(x[1])}</span> ${x[2]}</li>`).join("")}</ul>`:`<span class="ok">Nenhum achado nas regras desta página.</span> Ela não confere a ACL nem o conteúdo das senhas.`};$("uT").oninput=R1;document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{$("uT").value=[RUIM,MEIO,BOA][+b.dataset.a];R1()});document.querySelector("[data-a]").click();
+ const R2=()=>{const t=$("tP").value,o=$("tOut");if(!/^[\x21-\x7e]{1,25}$/.test(t)){o.innerHTML=er(["Use de 1 a 25 letras, números ou sinais, sem espaço nem acento."]);return}const h=vai7(t,9);o.innerHTML=`<p style="margin:0">Na configuração: <span class="mono">password 7 ${h}</span></p><p style="margin:6px 0 0">Desfeito pela página: <b class="mono">${esc(volta7(h))}</b></p><p style="margin:6px 0 0"><span class="ruim">Não houve adivinhação.</span> Os dois primeiros números dizem onde começar numa lista fixa e pública.</p>`};$("tP").oninput=R2;$("tP").value="gerencia";R2();
+ const R3=()=>{const r=metodos($("mL").value,$("mS").value,$("mT").checked,$("mB").checked);$("mOut").innerHTML=`<ol class="passos">${r.P.map(x=>`<li>${x[0]}: ${x[1]}.</li>`).join("")}</ol><p style="margin:6px 0 0"><span class="${r.ok?r.risco?"ruim":"ok":"ruim"}">${r.ok?"Entra.":"Não entra."}</span> ${r.risco?"Sem conferir nada: perigoso.":r.fim?"A lista acabou. Sobra a console, se ela tiver lista própria.":""}</p>`};["mL","mS","mT","mB"].forEach(i=>$(i).onchange=R3);const PM=[["group local","on",1,1],["group local","on",0,1],["group local","off",0,1],["group","off",1,1]];document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const p=PM[+b.dataset.m];$("mL").value=p[0];$("mS").value=p[1];$("mT").checked=!!p[2];$("mB").checked=!!p[3];R3()});document.querySelector("[data-m]").click();
+ const R4=()=>{const[bl,n,w,q]=["fB","fN","fW","fQ"].map(i=>int($(i).value)),E=[],F=$("fMom").value.split(/[\s,;]+/).filter(Boolean).map(int),o=$("fOut");if([bl,n,w].some(x=>!(x>=1&&x<=65535)))E.push("Bloqueio, tentativas e janela: de 1 a 65535.");if(F.some(isNaN)||F.length>50)E.push("Falhas: até 50 tempos em segundos, separados por vírgula.");if(isNaN(q))E.push("Sua tentativa: o tempo em segundos.");if(E.length){o.innerHTML=er(E);return}
+  F.sort((a,b)=>a-b);const Q=freio(F.filter(t=>t<=q),bl,n,w),a=Q.find(t=>q>=t&&q<t+bl),x=$("fX").checked;o.innerHTML=`<p style="margin:0">${Q.length?`Silêncio: ${Q.map(t=>`de ${t} a ${t+bl} s`).join("; ")}.`:"O freio não disparou até aqui."}</p><p style="margin:6px 0 0">${a===undefined?`<span class="ok">Aos ${q} s, o login é aceito para conferência.</span>`:x?`<span class="ok">Aos ${q} s, você entra:</span> a sua rede está na exceção.`:`<span class="ruim">Aos ${q} s, você é recusado,</span> mesmo com a senha certa. Espere até ${a+bl} s ou use a console.`}</p>`};
+ ["fB","fN","fW","fMom","fQ"].forEach(i=>$(i).oninput=R4);$("fX").onchange=R4;const PF=[["120","3","60","0, 20, 40","90",0],["120","3","60","0, 20, 40","90",1],["120","3","60","0, 50, 100, 150","160",0]];document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const p=PF[+b.dataset.f];["fB","fN","fW","fMom","fQ"].forEach((i,k)=>$(i).value=p[k]);$("fX").checked=!!p[5];R4()});document.querySelector("[data-f]").click();
+ const R5=()=>{const u=+$("nU").value,c=$("nC").value,m=$("nM").checked,e=m&&c==="clear counters"?5:CM[c];$("nOut").innerHTML=`<span class="${u>=e?"ok":"ruim"}">${u>=e?"Permitido.":"Recusado."}</span> O comando está no nível ${e}; o usuário, no ${u}.`};["nU","nC","nM"].forEach(i=>$(i).onchange=R5);$("nU").value="5";$("nC").value="clear counters";$("nM").checked=true;R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.4 — Segurança do equipamento e AAA",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCNA 4.1 · CCST 5.5 e 6.2",
+deck:window.DECK,
+mapa:{centro:["Roteador","protegido"],ramos:[["De onde",["access-class","vty 0 a 15","IPv6 à parte"]],["Por onde",["SSH versão 2","sem Telnet","sem HTTP"]],["Quem",["conta individual","secret 8 ou 9","AAA"]],["O quê",["níveis 0 a 15","TACACS+","contabilização"]],["Freio",["login block-for","quiet-mode","exec-timeout"]],["Vizinhos",["OSPF com chave","NTP com chave","CoPP"]]]},
+anim:{html:`<div class="card"><h2>Auditor de configuração</h2>
+<textarea id="uT" class="cola" spellcheck="false" aria-label="Trecho da configuração"></textarea>
+<p class="muted" style="margin:4px 0 0">Antes de colar, troque senhas, hashes e chaves pela palavra <b>exemplo</b>.</p>
+${bt("a",["Cheia de furos","Quase lá","Boa"])}<div class="reco" id="uOut" aria-live="polite"></div></div>
+<div class="card"><h2>O disfarce do tipo 7</h2>
+<div class="form">${ci("tP","Palavra de teste")}</div><p class="muted" style="margin:4px 0 0">Não use uma senha real.</p><div class="reco" id="tOut" aria-live="polite"></div></div>
+<div class="card"><h2>Quem deixa entrar?</h2>
+<div class="form"><label for="mL">Lista de métodos</label>${op("mL",[["group local","group, local"],["group","só group"],["local","só local"],["group none","group, none"]])}<label for="mS">Servidor AAA</label>${op("mS",[["on","responde"],["off","não responde"]])}</div>${ck("mT","O servidor aprova este usuário")}${ck("mB","A base local tem este usuário e esta senha")}
+${bt("m",["Dia normal","Só existe no local","Servidor caiu","Sem plano B"])}<div class="reco" id="mOut" aria-live="polite"></div></div>
+<div class="card"><h2>O freio de tentativas</h2>
+<div class="form">${ci("fB","Bloquear por (s)")}${ci("fN","Após quantas falhas")}${ci("fW","Dentro de (s)")}${ci("fMom","Momentos das falhas (s)")}${ci("fQ","Você tenta entrar em (s)")}</div>${ck("fX","A sua rede está no login quiet-mode access-class")}
+${bt("f",["Ataque","Com exceção","Ataque lento"])}<div class="reco" id="fOut" aria-live="polite"></div></div>
+<div class="card"><h2>O nível permite?</h2>
+<div class="form"><label for="nU">Nível do usuário</label>${op("nU",[...Array(16).keys()].map(i=>[i,i]))}<label for="nC">Comando</label>${op("nC",Object.keys(CM).map(x=>[x,x]))}</div>${ck("nM","Com privilege exec level 5 clear counters")}<div class="reco" id="nOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Tipos de senha</h2><table><tr><td>0</td><td>em claro</td></tr><tr><td>7</td><td>reversível</td></tr><tr><td>5</td><td>MD5; evite</td></tr><tr><td>8</td><td>PBKDF2 com SHA-256</td></tr><tr><td>9</td><td>scrypt</td></tr></table></div>
+<div class="card"><h2>AAA</h2><table><tr><th></th><th>TACACS+</th><th>RADIUS</th></tr><tr><td>Porta</td><td>TCP 49</td><td>UDP 1812 e 1813</td></tr><tr><td>Sobre TLS</td><td>TCP 300</td><td>RFC 6614</td></tr><tr><td>Uso</td><td>equipamentos</td><td>acesso à rede</td></tr></table></div>
+<div class="card"><h2>Verificar</h2><table><tr><td>show ip ssh</td><td>versão</td></tr><tr><td>show login</td><td>freio</td></tr><tr><td>show users</td><td>quem está dentro</td></tr><tr><td>show privilege</td><td>seu nível</td></tr></table></div>
+<div class="card"><h2>Registro de configuração</h2><table><tr><td>0x2102</td><td>normal</td></tr><tr><td>0x2142</td><td>ignora a configuração salva</td></tr></table></div>`,
+sim:{titulo:"Simulação: quem cuida da chave",intro:"Escolha a melhor decisão.",fim:"Teste cada tranca por dentro e por fora.",casos:[
+{p:"🧾 Uma configuração com password 7 foi anexada a um chamado público.",o:["Trocar a senha já","Apagar o anexo e seguir"],c:0,e:"Alguém já pode ter copiado."},
+{p:"🚪 As vty 0 a 4 estão protegidas. O switch tem 16 linhas.",o:["Aplicar o mesmo nas 5 a 15","Está resolvido"],c:0,e:"As outras linhas continuam com a regra antiga."},
+{p:"⏳ Um ataque dispara o freio, e a equipe não entra por SSH.",o:["Criar a exceção da gerência","Desligar o freio"],c:0,e:"A exceção mantém a proteção e libera a equipe."},
+{p:"🖥️ O TACACS+ responde \"não\" ao admin local.",o:["Cadastrá-lo no servidor, se for o caso","Esperar a base local"],c:0,e:"Uma recusa encerra a lista."},
+{p:"🔧 Você vai ligar o AAA num roteador a 300 km.",o:["Testar numa segunda sessão antes de salvar","Salvar logo para não perder"],c:0,e:"Sem salvar, um reinício desfaz o erro."},
+{p:"👥 Cinco pessoas usam a conta \"admin\".",o:["Criar uma conta para cada uma","Trocar a senha todo mês"],c:0,e:"O registro precisa dizer quem fez."},
+{p:"🕰️ O RADIUS do Wi-Fi nunca foi atualizado.",o:["Atualizar e exigir Message-Authenticator","Trocar a porta"],c:0,e:"É a defesa contra o Blast-RADIUS."},
+{p:"📦 O roteador da filial fica num corredor aberto.",o:["Trancá-lo num armário","Trocar o banner"],c:0,e:"Com a console na mão, as senhas são contornadas."}]},
+quiz:[
+{p:"Qual tipo de senha é reversível?",o:["7","8","9"],c:0,e:"Ferramentas comuns recuperam a senha em segundos. Os tipos 8 e 9 são hashes."},
+{p:"O algorithm-type scrypt gera o tipo:",o:["9","5","7"],c:0,e:"Para o tipo 8, a opção é sha256."},
+{p:"Para recusar Telnet nas vty:",o:["transport input ssh","login local","service password-encryption"],c:0,e:"O login local pede usuário, mas não escolhe o protocolo."},
+{p:"O access-class serve para:",o:["Limitar a origem de quem acessa","Cifrar a sessão","Criar usuários"],c:0,e:"Ele aplica uma ACL às linhas de acesso, como as vty."},
+{p:"Em \"group TAC local\", a base local é usada quando:",o:["O servidor não responde","O servidor recusa","Sempre"],c:0,e:"Se o servidor respondeu não, a tentativa termina ali."},
+{p:"Autorização por comando é o forte do:",o:["TACACS+","RADIUS","TFTP"],c:0,e:"Por isso, ele é preferido para administrar equipamentos."},
+{p:"O TACACS+ original usa:",o:["TCP 49","UDP 1812","TCP 22"],c:0,e:"O UDP 1812 é do RADIUS. A versão sobre TLS usa o TCP 300."},
+{p:"Contabilização responde:",o:["O que foi feito","Quem é você","Qual é a rota"],c:0,e:"Quem é você é a autenticação."},
+{p:"Antes do aaa new-model, crie:",o:["Um usuário local","Uma VLAN","Um túnel"],c:0,e:"Sem ele, se o servidor não responder, ninguém entra."},
+{p:"O CoPP protege:",o:["O processador do roteador","O cabo","A memória do PC"],c:0,e:"Ele limita o tráfego destinado ao próprio roteador."}],
+flash:[["Tipo 7","Disfarce reversível."],["Tipo 8","PBKDF2 com SHA-256."],["Tipo 9","scrypt."],["vty","Linhas virtuais de acesso remoto."],["access-class","ACL aplicada às vty."],["exec-timeout","Encerra sessões paradas."],["login block-for","Freia tentativas de senha."],["quiet-mode","Período em que logins são recusados."],["Nível 15","Acesso total no IOS."],["AAA","Autenticar, autorizar, contabilizar."],["TACACS+","TCP 49; administração de equipamentos."],["RADIUS","UDP 1812 e 1813; acesso à rede."],["Lista de métodos","Só avança se não houver resposta."],["CoPP","Limita o tráfego para o processador."],["0x2142","Inicia ignorando a configuração salva."]],
+pratica:{aba:"Corrigir e provar",html:`<div class="card"><h2>1. Conserte no papel</h2>
+<p>Na aba Animação, carregue "Cheia de furos". Edite o texto até não restar nenhum achado. Anote, para cada correção, qual das quatro trancas ela fecha.</p>
+<details><summary>Pistas</summary><p>Comece pelos graves. Troque <code>password</code> por <code>secret</code>, dê nome às contas e cuide de todas as vty. Compare com o exemplo "Boa" só no fim.</p></details></div>
+<div class="card"><h2>2. Prove no laboratório (Lab 12.1)</h2>
+<table><tr><th>Teste</th><th>Deve acontecer</th></tr><tr><td>SSH da gerência</td><td>entra</td></tr><tr><td>SSH de outro PC</td><td>recusado</td></tr><tr><td>Telnet</td><td>fecha logo</td></tr><tr><td>3 senhas erradas</td><td>silêncio de 120 s</td></tr><tr><td>Servidor AAA desligado</td><td>entra o usuário local</td></tr><tr><td>Servidor religado</td><td>o usuário local é recusado</td></tr></table>
+<p>No Packet Tracer 9.0.1, faltam o <code>algorithm-type</code> e o <code>show tacacs</code>, e o nível 5 não libera o <code>clear counters</code>. Os dois primeiros pedem o EVE-NG. O nível 5 com <code>clear counters</code> ainda não foi testado lá.</p>
+<p class="aviso">Faça no laboratório. Num equipamento de verdade, só com autorização, console à mão e janela de mudança.</p></div>
+<div class="card"><h2>3. Responda</h2>
+<p>a) Lista <code>group local</code>, servidor ligado, usuário só na base local: entra? b) Freio de 120 s, 3 falhas em 60 s, com erros em 0, 50 e 100 s: dispara? c) Por que <code>service password-encryption</code> não resolve um vazamento?</p>
+<details><summary>Gabarito</summary><p>a) Não: o servidor responde "não", e a lista para. b) Não: nunca há três falhas dentro de 60 s. Um atacante paciente passa por baixo do freio; por isso, ainda são necessárias senhas fortes e a restrição de origem. c) Porque gera o tipo 7, que é reversível.</p></details>
+<h3>Critério de aprovação</h3><p>Configuração sem achados, seis testes com o resultado anotado e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

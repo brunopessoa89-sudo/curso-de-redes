@@ -1,0 +1,30 @@
+/* Slides da Aula 3.4. data-s = frase do roteiro em que o trecho aparece. */
+(function(){const fig=k=>`<div class="fig">${FIG[k]}</div>`,li=(s,t)=>`<li data-s="${s}">${t}</li>`,tr=(s,...c)=>`<tr${s===""?"":` data-s="${s}"`}>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`,th=(...c)=>`<tr>${c.map(x=>`<th>${x}</th>`).join("")}</tr>`;
+window.TELAS=[
+{t:"O segundo cabo que derruba a rede",g:1,html:`<p class="nota">Dois switches, um cabo. Alguém liga um segundo cabo, "para garantir". Sem proteção, a rede inteira para em segundos.</p><p><b>Ao fim desta aula, você vai:</b></p><ul>${li(1,"explicar o que é um laço e por que ele não para;")}${li(1,"dizer quem é a ponte raiz;")}${li(2,"prever qual porta fica bloqueada;")}${li(2,"conhecer os tempos do STP clássico.")}</ul><p>Antes: aulas 2.5 e 3.2. Exame: CCNA v2.0 2.5.</p>`},
+{t:"O laço",html:`${fig("laco")}`},
+{t:"O que se vê num laço",g:1,html:`<table>${th("Efeito","O que aparece")}${tr(1,"Tempestade de broadcast","Enlaces lotados, LEDs piscando sem parar")}${tr(2,"Tabela MAC instável","O mesmo MAC pula de porta: <i>MAC flapping</i>")}${tr(3,"Quadros duplicados","O host recebe várias cópias")}</table><p class="nota" data-s="4">Para parar: tire um cabo ou desligue uma porta. Sozinho, ele não termina.</p>`},
+{t:"Uma comparação: as ruas com cancela",g:1,html:`<table>${th("Na vila","No STP")}${tr(0,"Ruas que formam voltas","Cabos que formam laços")}${tr(1,"Cancelas fecham algumas ruas","Portas bloqueadas")}${tr(2,"Interditou? Abre-se uma cancela","Caiu um enlace? Uma porta passa a encaminhar")}</table><p class="nota" data-s="3"><b>O limite:</b> na vila, alguém vê o mapa inteiro. No STP, cada switch decide só com as mensagens dos vizinhos.</p>`},
+{t:"Quatro passos",g:1,html:`<ol>${li(1,"<b>Raiz:</b> o switch com o menor <i>Bridge ID</i>.")}${li(2,"<b>Porta raiz:</b> em cada outro switch, a de menor custo até a raiz.")}${li(3,"<b>Porta designada:</b> uma por enlace. Na raiz, todas.")}${li(4,"<b>O resto bloqueia.</b>")}</ol><p class="nota" data-s="5"><i>Bridge ID</i> = prioridade (32768 + número da VLAN) e, no empate, o MAC. As mensagens são as <b>BPDUs</b>, a cada 2 s.</p>`},
+{t:"Quanto custa cada enlace",g:1,html:`<table>${th("Velocidade","Custo (método curto)")}${tr(1,"10 Mb/s","100")}${tr(1,"100 Mb/s","19")}${tr(2,"1 Gb/s","4")}${tr(2,"10 Gb/s","2")}</table><p class="nota" data-s="3">Existe também o método longo: 20.000 para 1 Gb/s. <code>show spanning-tree summary</code> mostra qual está em uso.</p>`},
+{t:"O custo é somado no caminho",html:`${fig("custo")}`},
+{t:"Um triângulo de verdade",html:`${fig("triangulo")}`},
+{t:"O que o SW3 mostrou",g:1,html:`<pre>SW3# show spanning-tree vlan 10
+  Root ID    Priority    32778
+             Address     <b>0001.965B.6942</b>
+             Cost        4
+Interface   Role Sts Cost  Prio.Nbr Type
+Gi0/1       <b>Root FWD</b> 4     128.25   P2p
+Gi0/2       <b>Altn BLK</b> 4     128.26   P2p
+Fa0/1       <b>Desg FWD</b> 19    128.1    P2p</pre><ul>${li(1,"A raiz é o SW1, pelo MAC.")}${li(2,"Gi0/1 leva à raiz; Gi0/2 está bloqueada; Fa0/1 atende o PC.")}</ul><p style="font-size:.8em">Saída real do Packet Tracer 9.2.0 (Lab 3.3), resumida.</p>`},
+{t:"Dois cabos entre os mesmos switches",html:`${fig("doiscabos")}<p class="nota" data-s="3">Quem decide é o ID da porta <b>do vizinho</b>, que enviou o BPDU. Não o da porta local.</p>`},
+{t:"Até 50 segundos",html:`${fig("tempos")}<p class="nota" data-s="5">Se o cabo caiu na própria porta raiz, não há a espera de 20 s: são 30 s.</p>`},
+{t:"Escolha a raiz",g:1,html:`<table>${th("Se ninguém configurar","Se você configurar")}${tr(1,"Vence o menor MAC","Vence a menor prioridade")}${tr(2,"Costuma ser o switch mais antigo","O switch de distribuição")}${tr(3,"O tráfego passa pelo canto da rede","O tráfego segue o projeto")}</table><p class="nota" data-s="4">Mudar a raiz muda a porta bloqueada, e com ela os caminhos.</p>`},
+{t:"Roteiro: prever a porta bloqueada",g:1,html:`<ol>${li(1,"Menor Bridge ID: é a raiz. Portas dela: <b>D</b>.")}${li(2,"Nos outros, some os custos. O menor caminho é a <b>R</b>.")}${li(3,"Em cada enlace que sobrou, marque <b>D</b> no lado de menor custo; no empate, menor Bridge ID.")}${li(4,"Sem letra? Bloqueada. Confira com o comando.")}</ol>`},
+{t:"Do sintoma à causa",g:1,html:`<table>${th("Sintoma","Causa provável")}${tr(1,"Tudo lento de uma vez, LEDs sem parar","Laço: veja o último cabo ligado")}${tr(2,"<code>MACFLAP</code> no log","O mesmo MAC em duas portas")}${tr(3,"Rede parada por 30 a 50 s quando um cabo cai","STP clássico em uso")}${tr(4,"Porta <code>Altn BLK</code>","Nada errado: é a reserva")}</table>`},
+{t:"Dois erros comuns",g:1,html:`<table>${th("Frase","Por que está errada")}${tr(1,"\"O STP usa o caminho mais curto entre dois PCs.\"","Ele usa o menor custo <b>até a raiz</b>")}${tr(2,"\"Vou desligar o STP para ficar mais rápido.\"","O primeiro cabo redundante derruba a rede")}</table>`},
+{t:"Sua vez: três questões",pausa:1,html:`<ol><li>Três switches com a mesma prioridade. MACs terminados em 5301, 5302 e 5303. Quem é a raiz?<p class="resp nota"><b>O 5301</b>, o menor MAC.</p></li><li>Um switch está a dois enlaces de 1 Gb/s da raiz. Qual é o custo?<p class="resp nota"><b>8</b> (4 + 4).</p></li><li>Uma porta aparece <code>Altn BLK</code>. É defeito?<p class="resp nota"><b>Não.</b> É a reserva.</p></li></ol><button class="ver" type="button">Mostrar respostas</button>`},
+{t:"Resumo",g:1,html:`<ul>${li(1,"O quadro não tem TTL: um <b>laço</b> não para sozinho.")}${li(2,"O <b>STP</b> elege uma raiz e bloqueia as portas que sobram.")}${li(3,"O clássico leva até <b>50 s</b> para se refazer.")}${li(4,"<b>Próxima aula:</b> a versão rápida e as proteções.")}</ul><p style="font-size:.78em"><b>Fontes:</b> IEEE 802.1D-2004 e 802.1Q; Perlman (1985); Cisco, Understanding and Configuring STP on Catalyst Switches; Silvério, p. 224–245.</p>`}
+];
+window.DECK={titulo:"Curso de Redes · Aula 3.4",arquivo:"Aula-3.4-slides",telas:TELAS,roteiro:ROTEIRO.R,tempos:TEMPOS,audio:"audio/",pdf:"slides.pdf"};
+})();

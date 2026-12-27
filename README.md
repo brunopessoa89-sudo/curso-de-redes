@@ -1,6 +1,6 @@
 # Curso de Redes
 
-Aplicativo de estudo e projeto de redes de computadores, alinhado às certificações **CCST Networking** e **CCNA** da Cisco. Ele roda inteiro no navegador, em um único arquivo HTML, sem instalação e sem criar conta. Antes, o app se chamava IPv4 Master.
+Aplicativo de estudo e projeto de redes de computadores, alinhado às certificações **CCST Networking** e **CCNA** da Cisco. Ele roda inteiro no navegador, sem instalação e sem criar conta. Antes, o app se chamava IPv4 Master.
 
 **Acesse:** https://brunopessoa89-sudo.github.io/curso-de-redes/
 
@@ -12,7 +12,7 @@ O app tem sete áreas, no menu superior.
 |---|---|
 | **Início** | Ponto de partida, com atalhos para cada área e a "Minha jornada": progresso e insígnias, guardados só no seu navegador. A gamificação pode ser desligada. |
 | **Calculadora** | Faz cálculos de IPv4, IPv6, FLSM, VLSM e sumarização de rotas: rede, broadcast, hosts e máscara, explicando cada etapa. |
-| **Módulos** | O **Curso de Redes de Computadores**, com 13 módulos e 101 aulas: dos fundamentos e da Ethernet até OSPF, BGP, redes sem fio, segurança e automação. Cada módulo traz a carga estimada, e há 5 apêndices de consulta. |
+| **Módulos** | O **Curso de Redes de Computadores**, com 13 módulos e 101 aulas: dos fundamentos e da Ethernet até OSPF, BGP, redes sem fio, segurança e automação. Cada aula tem texto, 17 slides, PDF, animações e exercícios. A narração está pronta em 3 aulas (4.1 a 4.3); nas outras, o app mostra que a videoaula está incompleta. Cada módulo traz a carga estimada, e há 5 apêndices de consulta. |
 | **Projetista** | Monta o projeto de uma rede passo a passo: endereçamento, equipamentos, topologia e configuração, com auditoria do resultado. A topologia pode ser exportada em SVG ou PNG, ou aberta no draw.io. |
 | **Exercícios** | Questões de sub-redes com correção comentada. |
 | **Flashcards** | Cartões de frente e verso com máscaras de sub-rede e faixas das classes. |
@@ -28,8 +28,10 @@ Abra o endereço https://brunopessoa89-sudo.github.io/curso-de-redes/ em um nave
 
 ### No seu computador
 
-1. Baixe o arquivo `index.html`: clique nele aqui no repositório e depois em **Download raw file**. Se preferir o repositório inteiro, use **Code → Download ZIP**.
-2. Dê dois cliques no arquivo baixado. Ele abre direto no navegador.
+1. Aqui no repositório, use **Code → Download ZIP** e extraia tudo em uma pasta.
+2. Dê dois cliques em `index.html`. Ele abre direto no navegador.
+
+Mantenha a pasta `aulas` junto do `index.html`. Sem ela, o app funciona, mas os slides, os PDFs e as animações das aulas não abrem.
 
 ### Requisitos
 
@@ -53,7 +55,8 @@ A chave e o endereço ficam só no seu navegador e nas propriedades do seu scrip
 ## Estrutura do repositório
 
 ```
-index.html          o aplicativo completo, em um só arquivo
+index.html          o aplicativo
+aulas/              slides, PDFs, narração, animações e arquivos das 101 aulas
 apps-script/Code.gs script opcional de sincronização com o Google Drive
 README.md           este arquivo
 LICENSE             termos de uso

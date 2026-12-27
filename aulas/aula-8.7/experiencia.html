@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form input[type=checkbox]{width:auto}
+.form select{width:100%;max-width:220px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+/* Lista de VLANs: "10,20,30-32". Devolve a lista ordenada, [] se vazia, null se inválida. */
+const lista=s=>{s=String(s).trim();if(!s)return[];const o=new Set();for(const p of s.split(/\s*,\s*/)){const m=p.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;const a=+m[1],b=m[2]?+m[2]:a;if(a<1||b>4094||a>b)return null;for(let i=a;i<=b;i++)o.add(i)}return[...o].sort((x,y)=>x-y)};
+const fmt=l=>{if(!l.length)return"nenhuma";const r=[];let a=l[0],p=l[0];for(const x of l.slice(1).concat([null])){if(x===p+1){p=x;continue}r.push(a===p?`${a}`:`${a}-${p}`);a=p=x}return r.join(",")};
+const ok=t=>`<li><span class="ok">✓</span> ${t}</li>`,ruim=t=>`<li><span class="ruim">✗</span> ${t}</li>`;
+
+/* ---------- 1. Caminho do quadro ---------- */
+const VMS={WEB1:{v:10,ip:"10.10.10.21",h:"A"},WEB2:{v:10,ip:"10.10.10.22",h:"A"},BD1:{v:20,ip:"10.10.20.31",h:"A"},WEB3:{v:10,ip:"10.10.10.23",h:"B"}};
+function caminho(o,d,T,C,G,mig){const h=x=>x==="BD1"&&mig?"B":VMS[x].h,s=VMS[o].v,v=VMS[d].v,ho=h(o),hd=h(d),P=[];
+ if(s===v&&ho===hd){P.push(ok(`${o} → vSwitch do host ${ho} → ${d}: mesma VLAN ${s} e mesmo host. O quadro não sai do host e não aparece numa captura no switch físico.`));return{P,fim:true}}
+ P.push(ok(`${o} entrega o quadro ao vSwitch do host ${ho}, no grupo de portas da VLAN ${s}.`));
+ if(!C.includes(s)){P.push(ruim(`A VLAN ${s} não existe no switch físico. O trunk não encaminha VLAN inexistente.`));return{P}}
+ if(!T[ho].includes(s)){P.push(ruim(`A VLAN ${s} não está permitida no trunk do host ${ho}. O switch descarta o quadro.`));return{P}}
+ P.push(ok(`Sai pelo trunk do host ${ho} com a etiqueta ${s}.`));
+ if(s===v){if(!T[hd].includes(v)){P.push(ruim(`A VLAN ${v} não está permitida no trunk do host ${hd}${d==="BD1"&&mig?", para onde BD1 migrou":""}. ${d} fica isolado.`));return{P}}
+  P.push(ok(`O switch encaminha na VLAN ${v} até o trunk do host ${hd}, com a etiqueta ${v}.`))}
+ else{if(!G.includes(s)){P.push(ruim(`Não há gateway na VLAN ${s}. ${o} não tem para onde mandar o pacote destinado a outra rede.`));return{P}}
+  if(!C.includes(v)){P.push(ruim(`A VLAN ${v} não existe no switch físico.`));return{P}}
+  if(!G.includes(v)){P.push(ruim(`O roteador (ou switch L3) não tem interface na VLAN ${v}. Não há como entregar o pacote a ${d}.`));return{P}}
+  P.push(ok(`O gateway da VLAN ${s} roteia o pacote para a VLAN ${v}.`));
+  if(!T[hd].includes(v)){P.push(ruim(`A VLAN ${v} não está permitida no trunk do host ${hd}${d==="BD1"&&mig?", para onde BD1 migrou":""}. ${d} fica isolado, embora tudo pareça certo no hipervisor.`));return{P}}
+  P.push(ok(`Volta pelo trunk do host ${hd} com a etiqueta ${v}.`))}
+ P.push(ok(`O vSwitch do host ${hd} entrega a ${d} (${VMS[d].ip}).`));return{P,fim:true}}
+
+/* ---------- 2. Acesso ao contêiner ---------- */
+const HIP="192.168.1.2",CIP="172.17.0.2";
+function acesso(modo,pub,S,org){const R=[];let p=null;
+ if(pub){const m=pub.match(/^(?:(\d{1,3}(?:\.\d{1,3}){3}):)?(\d+):(\d+)$/);if(!m)return{e:'Publicação: use "porta_do_host:porta_do_contêiner", com endereço opcional antes (ex.: 127.0.0.1:8080:80), ou deixe vazio.'};
+  const ip=m[1]||"0.0.0.0",H=int(m[2],1,65535),Cp=int(m[3],1,65535);if(H===null||Cp===null)return{e:"Publicação: portas de 1 a 65535."};
+  if(!["0.0.0.0","127.0.0.1",HIP].includes(ip))return{e:`Publicação: o endereço precisa ser do host: 0.0.0.0 (todos), 127.0.0.1 ou ${HIP}.`};p={ip,H,C:Cp}}
+ const nome={host:"o próprio host",lan:"outro computador da LAN",ct:"outro contêiner na bridge padrão (172.17.0.3)"}[org];
+ if(modo==="host"){if(p)R.push(`<span class="med">Aviso do Docker:</span> no modo host, as portas publicadas são descartadas. A opção <span class="mono">-p ${esc(pub)}</span> não tem efeito.`);
+  const a=org==="host"?`localhost:${S}`:`${HIP}:${S}`;R.push(`O contêiner usa a rede do host: o serviço escuta direto na porta ${S} do host.`);R.push(`<span class="ok">De ${nome}: ${a}.</span>`);if(org==="ct")R.push("Pelo endereço do host, como qualquer outro serviço dele.");return{R}}
+ if(org==="ct"){R.push(`<span class="ok">De ${nome}: ${CIP}:${S}.</span> Na mesma bridge, os contêineres se alcançam em qualquer porta, sem publicar nada.`);R.push("Na bridge padrão, só pelo IP. Numa bridge criada pelo usuário (<span class=\"mono\">docker network create</span>), também pelo nome do contêiner.");if(p)R.push(`A publicação não interfere: ela serve para quem está fora da bridge.`);return{R}}
+ if(org==="host")R.push(`No Linux, o host alcança o contêiner direto por ${CIP}:${S}, pela <span class="mono">docker0</span> (172.17.0.1).`);
+ if(!p){if(org==="lan")R.push(`<span class="ruim">Sem publicação, a LAN não alcança o serviço.</span> O endereço ${CIP} é interno do host; a LAN não tem rota para ele.`);return{R}}
+ if(p.C!==S){R.push(`<span class="ruim">A publicação leva a porta ${p.H} do host à porta ${p.C} do contêiner, mas o serviço escuta na ${S}.</span> A conexão chega ao contêiner e falha. Corrija para <span class="mono">-p ${p.ip==="0.0.0.0"?"":p.ip+":"}${p.H}:${S}</span>.`);return{R}}
+ if(org==="host"){const a=p.ip===HIP?`${HIP}:${p.H}`:`localhost:${p.H}`;R.push(`<span class="ok">Pela publicação: ${a}.</span> O host faz o NAT da porta ${p.H} para ${CIP}:${S}.`)}
+ else{if(p.ip==="127.0.0.1")R.push(`<span class="ruim">Publicada só em 127.0.0.1:</span> apenas o próprio host acessa. A LAN não chega à porta ${p.H}.`);
+  else R.push(`<span class="ok">Pela publicação: ${HIP}:${p.H}.</span> O host recebe na porta ${p.H} e faz o NAT para ${CIP}:${S}.${p.ip==="0.0.0.0"?" Publicar sem endereço abre a porta em todos os endereços do host: qualquer um que alcance o host alcança o serviço.":""}`)}
+ return{R}}
+
+/* ---------- 3. Porta do host ---------- */
+function porta(G,M,A,N,F,W,H,S,V){const P=[];
+ if(M==="access"){const fora=G.filter(x=>x!==A[0]);P.push(`<span class="ruim">Porta de acesso na VLAN ${A[0]}:</span> ${fora.length?`as VMs das VLANs ${fmt(fora)} ficam isoladas.`:"só funciona se o grupo de portas mandar o quadro sem etiqueta, e não comporta uma segunda VLAN."} Use trunk.`)}
+ else{const falta=G.filter(x=>!A.includes(x)),sobra=A.filter(x=>!G.includes(x));
+  if(falta.length)P.push(`<span class="ruim">VLANs dos grupos de portas fora do trunk: ${fmt(falta)}.</span> As VMs delas ficam isoladas.`);
+  if(sobra.length)P.push(`<span class="med">VLANs permitidas sem uso no host: ${fmt(sobra)}.</span> Reduza a lista ao que o host usa.`);
+  if(G.includes(N))P.push(`<span class="med">A VLAN nativa (${N}) é de um grupo de portas.</span> Os quadros dela passam sem etiqueta, e o grupo precisaria estar sem etiqueta no hipervisor. Use uma nativa sem uso.`)}
+ if(!F)P.push(`<span class="med">Sem PortFast:</span> a cada religamento do host, a porta passa pelas fases de escuta e aprendizado do STP (cerca de 30 s com os tempos padrão) antes de encaminhar.`);
+ if(W!==H)P.push(`<span class="ruim">Agregação diferente nos dois lados</span> (switch ${W==="l"?"com":"sem"} LACP, host ${H==="l"?"com":"sem"} LACP): as portas podem ficar fora do grupo ou haver perda de tráfego.`);
+ if(S!==null&&S<V)P.push(`<span class="ruim">Port security com máximo de ${S} MAC${S>1?"s":""} e ${V} vNICs:</span> a violação derruba a porta no modo padrão (shutdown), e todas as VMs do host caem juntas.`);
+ const nat=G.includes(N)||M==="access"?999:N,cfg=["interface range g1/0/10 - 11"," description HOST-VIRT-01"," switchport mode trunk",` switchport trunk native vlan ${nat}`,` switchport trunk allowed vlan ${fmt(G)}`," switchport nonegotiate"," spanning-tree portfast trunk"];
+ if(H==="l")cfg.push(" channel-group 1 mode active");
+ if(S!==null&&S<V)cfg.push(` switchport port-security maximum ${V}`);
+ return{P,cfg}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const Q=()=>{const o=$("vOut"),E=[],A=lista($("vA").value),B=lista($("vB").value),C=lista($("vC").value),G=lista($("vG").value),O=$("vO").value,D=$("vD").value;
+  [["Trunk do host A",A],["Trunk do host B",B],["VLANs do switch",C],["VLANs com gateway",G]].forEach(([n,l])=>{if(l===null)E.push(`${n}: números de 1 a 4094, separados por vírgula (ex.: 10,20 ou 10-20), ou vazio.`)});
+  if(O===D)E.push("Escolha origem e destino diferentes.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=caminho(O,D,{A,B},C,G,$("vM").checked);
+  o.innerHTML=`<ol class="passos">${r.P.join("")}</ol><p style="margin:6px 0 0">${r.fim?'<span class="ok">Comunicação possível.</span> A resposta faz o caminho inverso, com as mesmas exigências.':'<span class="ruim">O quadro para aqui.</span> No hipervisor, a VM parece correta; o problema está no caminho físico.'}</p>`};
+ ["vA","vB","vC","vG"].forEach(i=>$(i).oninput=Q);["vO","vD","vM"].forEach(i=>$(i).onchange=Q);
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v.split(";");["vO","vD","vA","vB","vC","vG"].forEach((i,k)=>$(i).value=v[k]);$("vM").checked=v[6]==="1";Q()});document.querySelector("[data-v]").click();
+ /* 2 */
+ const K=()=>{const o=$("cOut"),S=int($("cS").value,1,65535);if(S===null){o.innerHTML='<span class="ruim">Porta do serviço: de 1 a 65535.</span>';return}
+  const r=acesso($("cM").value,$("cP").value.trim(),S,$("cO").value);if(r.e){o.innerHTML=`<span class="ruim">${esc(r.e)}</span>`;return}
+  const med=$("cM").value==="bridge"&&$("cP").value.trim()==="8080:80"&&S===80&&$("cO").value!=="ct";
+  o.innerHTML=r.R.map(x=>`<p style="margin:0 0 6px">${x}</p>`).join("")+(med?'<p class="muted" style="margin:0">Medido no Lab 8.4: HTTP 200 em localhost:8080 e a partir do Windows em 192.168.1.2:8080.</p>':"")};
+ $("cP").oninput=K;$("cS").oninput=K;["cM","cO"].forEach(i=>$(i).onchange=K);
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const v=b.dataset.c.split(";");$("cM").value=v[0];$("cP").value=v[1];$("cS").value=v[2];$("cO").value=v[3];K()});document.querySelector("[data-c]").click();
+ /* 3 */
+ const W=()=>{const o=$("pOut"),E=[],G=lista($("pG").value),M=$("pM").value,A=lista($("pA").value),N=int($("pN").value,1,4094),sv=$("pS").value.trim(),S=sv?int(sv,1,1000):null,V=int($("pV").value,1,1000);
+  if(G===null||(G&&!G.length))E.push("VLANs dos grupos de portas: pelo menos uma, de 1 a 4094 (ex.: 10,20,99).");
+  if(A===null)E.push("VLANs da porta: números de 1 a 4094, separados por vírgula.");else if(M==="access"&&A.length!==1)E.push("Porta de acesso: informe uma VLAN só.");else if(M==="trunk"&&!A.length)E.push("Trunk: informe as VLANs permitidas.");
+  if(M==="trunk"&&N===null)E.push("VLAN nativa: de 1 a 4094.");if(sv&&S===null)E.push("Port security: máximo de 1 a 1000 MACs, ou vazio (desligado).");if(V===null)E.push("vNICs no host: de 1 a 1000.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=porta(G,M,A,N,$("pF").checked,$("pW").value,$("pH").value,S,V);
+  o.innerHTML=(r.P.length?r.P.map(x=>`<p style="margin:0 0 6px">${x}</p>`).join(""):'<p style="margin:0 0 6px"><span class="ok">Os dois lados combinam.</span></p>')+`<p style="margin:0"><b>Configuração ${r.P.length?"corrigida":"conferida"}:</b></p><pre class="cfg">${r.cfg.join("\n")}</pre>${$("pH").value==="l"?'<p class="muted" style="margin:6px 0 0">Com LACP, o trunk vai também na interface port-channel.</p>':""}`};
+ ["pG","pA","pN","pS","pV"].forEach(i=>$(i).oninput=W);["pM","pF","pW","pH"].forEach(i=>$(i).onchange=W);
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const v=b.dataset.p.split(";");["pG","pM","pA","pN"].forEach((i,k)=>$(i).value=v[k]);$("pF").checked=v[4]==="1";$("pW").value=v[5];$("pH").value=v[6];$("pS").value=v[7];$("pV").value=v[8];W()});document.querySelector("[data-p]").click()}
+
+const VMOPT=Object.keys(VMS).map(k=>`<option value="${k}">${k} (VLAN ${VMS[k].v})</option>`).join("");
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.7 — Virtualização: hipervisores, máquinas virtuais e contêineres",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · CCNA v2.0 1.2 e 2.2; CCST 1.4 · Conteúdo da aula e Lab 8.4 medido no VMware Workstation e no Docker",
+deck:window.DECK,
+mapa:{centro:["Virtualização"],ramos:[["Hipervisor",["tipo 1 (bare metal)","tipo 2 (hospedado)","host"]],["VM",["sistema completo","vNIC com MAC","vSwitch","grupos de portas"]],["Contêiner",["núcleo do host","namespaces","cgroups","imagem"]],["Modos tipo 2",["NAT","bridge","somente host"]],["Docker",["bridge docker0","NAT","-p publica","host, macvlan"]],["Switch físico",["trunk","VLANs permitidas","nativa sem uso","portfast trunk","LACP dos dois lados"]]]},
+anim:{html:`<div class="card"><h2>Caminho do quadro entre VMs</h2>
+<p class="muted" style="margin:0">Host A: WEB1 e WEB2 (VLAN 10), BD1 (VLAN 20). Host B: WEB3 (VLAN 10). Cada host liga a um trunk do mesmo switch.</p>
+<div class="form"><label for="vO">Origem</label><select id="vO">${VMOPT}</select>
+<label for="vD">Destino</label><select id="vD">${VMOPT}</select>
+<label for="vA">VLANs no trunk do host A</label><input id="vA">
+<label for="vB">VLANs no trunk do host B</label><input id="vB">
+<label for="vC">VLANs criadas no switch</label><input id="vC">
+<label for="vG">VLANs com gateway</label><input id="vG">
+<label for="vM">BD1 migrada para o host B</label><input id="vM" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-v="WEB1;WEB2;10,20,99;10,20,99;10,20,99,999;10,20;0">WEB1 → WEB2</button><button class="btn sec" data-v="WEB1;BD1;10,20,99;10,20,99;10,20,99,999;10,20;0">WEB1 → BD1</button><button class="btn sec" data-v="WEB1;BD1;10,99;10,20,99;10,20,99,999;10,20;0">VLAN 20 fora do trunk</button><button class="btn sec" data-v="WEB1;WEB3;10,20,99;10,20,99;10,20,99,999;10,20;0">Outro host</button><button class="btn sec" data-v="WEB1;BD1;10,20,99;10,99;10,20,99,999;10,20;1">BD1 migrada</button><button class="btn sec" data-v="WEB1;BD1;10,20,99;10,20,99;10,99,999;10;0">VLAN 20 não criada</button><button class="btn sec" data-v="WEB1;BD1;10,20,99;10,20,99;10,20,99,999;10;0">Sem gateway na 20</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div></div>
+<div class="card"><h2>Acesso a um contêiner</h2>
+<p class="muted" style="margin:0">Host Linux em 192.168.1.2 na LAN; contêiner web em 172.17.0.2 na bridge padrão.</p>
+<div class="form"><label for="cM">Modo de rede</label><select id="cM"><option value="bridge">bridge (padrão)</option><option value="host">host (--network host)</option></select>
+<label for="cP">Publicação (-p)</label><input id="cP" placeholder="vazio: sem publicar" spellcheck="false">
+<label for="cS">Porta do serviço no contêiner</label><input id="cS" inputmode="numeric">
+<label for="cO">Acesso a partir de</label><select id="cO"><option value="host">o próprio host</option><option value="lan">outro computador da LAN</option><option value="ct">outro contêiner na mesma bridge</option></select></div>
+<div class="ops"><button class="btn sec" data-c="bridge;8080:80;80;host">Lab 8.4, no host</button><button class="btn sec" data-c="bridge;8080:80;80;lan">Lab 8.4, da LAN</button><button class="btn sec" data-c="bridge;;80;lan">Sem publicar</button><button class="btn sec" data-c="bridge;127.0.0.1:8080:80;80;lan">Só localhost</button><button class="btn sec" data-c="bridge;8080:81;80;host">Porta errada</button><button class="btn sec" data-c="bridge;;80;ct">Outro contêiner</button><button class="btn sec" data-c="host;8080:80;80;lan">Modo host</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Comportamentos da documentação do Docker (Port publishing; Bridge e Host network drivers).</p></div>
+<div class="card"><h2>Porta do host de virtualização</h2>
+<div class="form"><label for="pG">VLANs dos grupos de portas</label><input id="pG">
+<label for="pM">Modo da porta</label><select id="pM"><option value="trunk">trunk</option><option value="access">acesso</option></select>
+<label for="pA">VLANs permitidas (ou a de acesso)</label><input id="pA">
+<label for="pN">VLAN nativa</label><input id="pN" inputmode="numeric">
+<label for="pF">spanning-tree portfast trunk</label><input id="pF" type="checkbox">
+<label for="pW">Agregação no switch</label><select id="pW"><option value="n">sem LACP</option><option value="l">LACP</option></select>
+<label for="pH">Agregação no vSwitch</label><select id="pH"><option value="n">sem LACP</option><option value="l">LACP</option></select>
+<label for="pS">Port security (máx. de MACs)</label><input id="pS" inputmode="numeric" placeholder="vazio: desligado">
+<label for="pV">vNICs no host</label><input id="pV" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-p="10,20,99;trunk;10,20,99;999;1;n;n;;3">Configuração da aula</button><button class="btn sec" data-p="10,20,99;trunk;10,99;999;1;n;n;;3">VLAN 20 esquecida</button><button class="btn sec" data-p="10,20,99;access;10;999;1;n;n;;3">Porta de acesso</button><button class="btn sec" data-p="10,20,99;trunk;10,20,99;999;1;l;n;;3">LACP só no switch</button><button class="btn sec" data-p="10,20,99;trunk;10,20,99;999;1;n;n;1;3">Port security 1</button><button class="btn sec" data-p="10,20,99;trunk;10,20,99;999;0;n;n;;3">Sem PortFast</button><button class="btn sec" data-p="10,20,99;trunk;1-4094;10;1;n;n;;3">Nativa 10, tudo permitido</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Hipervisores</h2><div class="tw"><table><tr><th>Tipo</th><th>Onde roda</th><th>Exemplos</th></tr><tr><td>1 (bare metal)</td><td>no hardware</td><td>ESXi, Hyper-V, KVM</td></tr><tr><td>2 (hospedado)</td><td>sobre um sistema operacional</td><td>VirtualBox, VMware Workstation</td></tr></table></div></div>
+<div class="card"><h2>VM × contêiner</h2><div class="tw"><table><tr><th></th><th>VM</th><th>Contêiner</th></tr><tr><td>Sistema</td><td>completo, próprio</td><td>núcleo do host</td></tr><tr><td>Isolamento</td><td>hardware virtual</td><td>namespaces e cgroups</td></tr><tr><td>Tamanho e partida</td><td>GB; minutos</td><td>MB; segundos</td></tr></table></div></div>
+<div class="card"><h2>Modos de rede</h2><div class="tw"><table><tr><th>Modo</th><th>Endereço</th><th>Internet</th><th>A LAN alcança?</th></tr><tr><td>NAT (VM)</td><td>interno do hipervisor</td><td>sim</td><td>não</td></tr><tr><td>Bridge (VM)</td><td>da LAN</td><td>sim</td><td>sim</td></tr><tr><td>Somente host</td><td>rede isolada</td><td>não</td><td>não</td></tr><tr><td>Docker bridge</td><td>172.17.x.x</td><td>sim (NAT)</td><td>só o publicado</td></tr><tr><td>Docker host</td><td>o do host</td><td>sim</td><td>sim</td></tr></table></div></div>
+<div class="card"><h2>Porta do switch para o host</h2><table><tr><td>Modo</td><td>trunk, sem DTP</td></tr><tr><td>Permitidas</td><td>as dos grupos de portas e a de gerência</td></tr><tr><td>Nativa</td><td>sem uso (ex.: 999)</td></tr><tr><td>STP</td><td>portfast trunk + BPDU guard</td></tr><tr><td>LACP</td><td>igual nos dois lados</td></tr><tr><td>Port security</td><td>nunca limite de 1 MAC</td></tr></table></div>`,
+sim:{titulo:"Simulação: VMs e contêineres na rede",intro:"Escolha a melhor resposta.",fim:"Confira os dois lados: o hipervisor e o switch físico.",casos:[
+{p:"🖥️ VM nova na VLAN 20 não pinga ninguém; o grupo de portas está certo.",o:["Conferir a VLAN 20 no trunk do host","Reinstalar a VM"],c:0,e:"O grupo de portas não basta."},
+{p:"🔍 Captura no switch físico não mostra o tráfego WEB1 → WEB2.",o:["Normal: mesmo host e VLAN, fica no vSwitch","Espelhamento quebrado"],c:0,e:"O quadro não sai do host."},
+{p:"🚚 VM migrada de host perde a rede.",o:["VLAN ausente no trunk do host de destino","IP duplicado"],c:0,e:"A VLAN precisa estar em todos os hosts."},
+{p:"🔒 Porta do host em err-disabled ao ligar as VMs.",o:["Port security com limite baixo","PortFast"],c:0,e:"Um MAC por vNIC."},
+{p:"🔗 Perda de tráfego após ativar LACP só no switch.",o:["Configurar os dois lados iguais","Trocar o cabo"],c:0,e:"Com LACP de um lado só, as portas podem ficar fora do grupo ou haver perda."},
+{p:"🐳 Contêiner sem -p não abre de outro computador.",o:["Publicar a porta","Trocar o IP do contêiner"],c:0,e:"172.17.x.x é interno do host."},
+{p:"🌐 -p 127.0.0.1:8080:80 e a LAN não acessa.",o:["Esperado: só o host acessa","Defeito do Docker"],c:0,e:"Publicação restrita ao localhost."},
+{p:"📶 VM em bridge no Wi-Fi da empresa fica sem endereço.",o:["A rede recusa vários MACs; usar cabo ou outra rede","Mudar a VM para somente host"],c:0,e:"Troubleshooting do Lab 8.4."}]},
+quiz:[
+{p:"Hipervisor que roda direto no hardware:",o:["Tipo 1","Tipo 2","Contêiner"],c:0,e:"Também chamado de bare metal; é o dos servidores."},
+{p:"VirtualBox é um hipervisor:",o:["Tipo 2","Tipo 1","De contêiner"],c:0,e:"Ele roda como aplicativo, sobre o sistema operacional do computador."},
+{p:"O contêiner:",o:["Compartilha o núcleo do host","Tem núcleo próprio","Emula hardware"],c:0,e:"Por isso é leve; quem tem sistema completo é a VM."},
+{p:"Define a VLAN da vNIC no hipervisor:",o:["O grupo de portas","O uplink","O MAC"],c:0,e:"É o equivalente à VLAN de acesso de uma porta física."},
+{p:"Porta do switch ligada a um host com VMs em várias VLANs:",o:["Trunk","Acesso","Desligada"],c:0,e:"Uma porta de acesso levaria só uma VLAN."},
+{p:"Modo em que a VM recebe endereço da LAN:",o:["Bridge","NAT","Somente host"],c:0,e:"A placa virtual fica ligada à rede física como num switch."},
+{p:"Rede padrão da bridge docker0 no Lab 8.4:",o:["172.17.0.0/16","10.0.2.0/24","192.168.1.0/24"],c:0,e:"Medido no Lab 8.4: gateway 172.17.0.1 e contêiner em 172.17.0.2."},
+{p:"-p 8080:80 liga:",o:["A 8080 do host à 80 do contêiner","A 80 do host à 8080 do contêiner","As duas no contêiner"],c:0,e:"A ordem é de fora para dentro: host, depois contêiner."},
+{p:"No modo --network host, o -p:",o:["É descartado","É obrigatório","Muda o IP"],c:0,e:"O contêiner já usa as portas do host; o Docker mostra um aviso."},
+{p:"LACP no switch e sem LACP no host:",o:["Portas fora do grupo ou perda de tráfego","Funciona igual","Dobra a banda"],c:0,e:"O switch espera uma negociação que não vem. O resultado muda com o equipamento."}],
+flash:[["Hipervisor","Divide o host entre VMs."],["Tipo 1","Direto no hardware (ESXi, Hyper-V, KVM)."],["Tipo 2","Sobre um sistema (VirtualBox)."],["Contêiner","Processo isolado; núcleo do host."],["Namespaces","Visão própria de rede e processos."],["cgroups","Limites de CPU e memória."],["vNIC","Placa virtual, com MAC."],["vSwitch","Liga vNICs e uplinks."],["Grupo de portas","VLAN da vNIC."],["NAT (VM)","Sai para a Internet; LAN não alcança."],["Bridge (VM)","Endereço da LAN."],["docker0","Bridge padrão do Docker."],["-p 8080:80","Host 8080 → contêiner 80."],["portfast trunk","Host não forma laço."],["vMotion","Migração a quente; VLAN no destino."]],
+pratica:{aba:"Lab 8.4",html:`<div class="card"><h2>Lab 8.4 — Rede de VMs e de contêineres</h2>
+<p class="aviso"><b>Medido:</b> VM Ubuntu 26.04.1 no VMware Workstation 26.0.1, sobre Windows 11 em Wi-Fi, e Docker na VM, em 09/12/2026.</p>
+<p><b>Parte A — hipervisor tipo 2.</b> Em cada modo, anote o endereço e o gateway (<span class="mono">ip addr</span>, <span class="mono">ip route</span>), teste a Internet e tente pingar a VM a partir do host.</p>
+<ol><li>NAT.</li><li>Bridge.</li><li>Somente host.</li></ol>
+<p><b>Parte B — contêineres (opcional).</b></p>
+<ol start="4"><li><span class="mono">docker network ls</span> e <span class="mono">docker network inspect bridge</span>.</li>
+<li><span class="mono">docker run -d --name web -p 8080:80 nginx</span> e acesse http://localhost:8080.</li>
+<li><span class="mono">docker inspect web</span> e, no host, <span class="mono">ip addr show docker0</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Modo</th><th>Endereço</th><th>Gateway</th><th>Internet</th><th>Host pinga a VM?</th></tr>
+<tr><td>Bridge</td><td>192.168.1.2/24</td><td>192.168.1.1</td><td>sim</td><td>sim</td></tr>
+<tr><td>NAT</td><td>192.168.211.132/24</td><td>192.168.211.2</td><td>sim</td><td>não (ver ressalva)</td></tr>
+<tr><td>Somente host</td><td>192.168.239.129/24</td><td>sem rota padrão</td><td>não</td><td>não (ver ressalva)</td></tr></table></div>
+<ul><li>Docker: redes bridge, host e none; bridge em 172.17.0.0/16, gateway 172.17.0.1 (<span class="mono">docker0</span>).</li>
+<li>Contêiner <span class="mono">web</span> em 172.17.0.2; HTTP 200 em localhost:8080 e também a partir do Windows, em 192.168.1.2:8080.</li></ul></details>
+<details><summary>Por que o NAT não deu 10.0.2.15?</summary><p>Esse é o padrão do VirtualBox. No VMware Workstation, a rede NAT é outra (aqui, 192.168.211.0/24, com o gateway no .2).</p></details>
+<details><summary>Ressalva: o host não pingou a VM em NAT e somente host</summary><p>No VMware Workstation, o host fala com essas redes pelos adaptadores VMnet8 (NAT) e VMnet1 (somente host). Neste Windows, os dois estavam só com endereço 169.254 (APIPA), fora da rede da VM. É o item do Troubleshooting: confira se o VMnet8 ou o VMnet1 tem endereço da rede da VM. A correção exige o Virtual Network Editor como administrador e não foi feita.</p></details>
+<h3>Critério de aprovação</h3><p>A tabela "modo → endereço → alcança a Internet? → alcançável pela LAN?" preenchida, e cada modo relacionado ao que ele imita: NAT, switch (bridge) e rede isolada. Na parte B, o endereço do contêiner e o acesso pela porta publicada.</p></div>`}
+});
+</script>
+</body>
+</html>

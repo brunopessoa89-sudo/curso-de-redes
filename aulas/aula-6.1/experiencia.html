@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+.rod{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.rod span{border-radius:6px;padding:2px 8px;font:12px ui-monospace,Consolas,monospace;color:#fff}
+.p1{background:#7c3aed}.p2{background:#0891b2}.p3{background:#d97706}
+.barra{height:16px;border-radius:6px;background:rgba(148,163,184,.25);overflow:hidden;display:flex;margin:4px 0}
+.barra i{display:block;height:16px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+/* FIB do R1 registrada na ficha do Lab 6.1 (Packet Tracer 9.0.1, 04/12/2026; 0.0.0.0/32 confirmada no EVE-NG, 09/12).
+   A FIB real tinha 22 prefixos; aqui estão os que a ficha registra. */
+const FIB=[
+ ["0.0.0.0",0,"via","10.0.12.2","Gi0/1"],["0.0.0.0",8,"drop"],["0.0.0.0",32,"receive"],["127.0.0.0",8,"drop"],["240.0.0.0",4,"drop"],["255.255.255.255",32,"receive"],
+ ["10.0.12.0",30,"attached",null,"Gi0/1"],["10.0.12.0",32,"receive"],["10.0.12.1",32,"receive"],["10.0.12.3",32,"receive"],
+ ["10.0.13.0",30,"attached",null,"Gi0/2"],["10.0.13.0",32,"receive"],["10.0.13.1",32,"receive"],["10.0.13.3",32,"receive"],
+ ["10.1.1.0",24,"attached",null,"Gi0/0"],["10.1.1.0",32,"receive"],["10.1.1.1",32,"receive"],["10.1.1.255",32,"receive"],
+ ["10.3.3.0",24,"via","10.0.13.2","Gi0/2"],["10.3.3.50",32,"via","10.0.12.2","Gi0/1"]];
+/* ARP do R1 depois dos pings (ficha do Lab 6.1, PT). */
+const ARP={"10.0.12.2":"00D0.5892.8A01","10.0.13.2":"00E0.F933.4B02","10.1.1.10":"0009.7CDD.5058"};
+const ip2n=s=>{const m=/^\s*(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\s*$/.exec(s);if(!m)return null;const o=m.slice(1).map(Number);if(o.some(x=>x>255))return null;return((o[0]<<24)>>>0)+(o[1]<<16)+(o[2]<<8)+o[3]};
+const casa=(n,[p,l])=>l===0||((n>>>(32-l))===(ip2n(p)>>>(32-l)));
+function consulta(dst,vazio,ttl,opc){const n=ip2n(dst);if(n===null)return{erro:"Digite um endereço IPv4 válido, como 10.3.3.10 (quatro números de 0 a 255)."};
+ const o1=n>>>24;if(o1>=224&&o1<=239)return{erro:"Endereço multicast: a ficha não registra as entradas de multicast do R1, então ele fica fora deste exercício."};
+ let m=null;for(const e of FIB)if(casa(n,e)&&(!m||e[1]>m[1]))m=e;
+ const ent=`${m[0]}/${m[1]}`;
+ if(m[2]==="drop")return{ent,tipo:"drop",cam:'<span class="ruim">Descartado</span> no próprio plano de dados.',det:"Faixa que nunca deve ser repassada."};
+ if(m[2]==="receive")return{ent,tipo:"receive",cam:'<span class="med">Sobe para o processador</span> (<i>punt</i>): o pacote é para o próprio R1.',det:n===ip2n("10.1.1.1")?"No Lab 6.1, o ping do PC-A a 10.1.1.1 respondeu 20/20 com TTL 255, o valor inicial do roteador: a resposta foi gerada por ele.":"Endereço do próprio roteador, da rede ou de broadcast."};
+ const viz=m[2]==="via"?m[3]:dst.trim(),sai=m[4];
+ const base={ent,tipo:m[2]==="via"?"via "+m[3]:"attached",sai};
+ if(ttl)return{...base,cam:'<span class="med">Sobe para o processador</span>: o TTL zeraria aqui.',det:"O processador descarta o pacote e gera o ICMP \"tempo excedido\" (aula 6.6)."};
+ if(opc)return{...base,cam:'<span class="med">Sobe para o processador</span>: pacote com opções de IP.',det:"O caminho rápido não trata opções."};
+ const mac=vazio?null:ARP[viz];
+ if(!mac){const existe=ARP[viz]!==undefined;return{...base,viz,cam:'<span class="med">Sem adjacência completa</span>: falta o ARP de '+esc(viz)+'.',det:existe?"Logo depois de abrir o arquivo, o ARP do R1 só tinha os endereços dele mesmo. O primeiro pacote dispara o ARP e se perde: no Lab 6.1, os pings aos vizinhos deram 4/5, e o ping do PC-A à LAN-B, 19/20.":"Esse endereço não existe na rede do lab: o ARP nunca é respondido e o pacote não sai."}}
+ return{...base,viz,mac,cam:'<span class="ok">Plano de dados (CEF)</span>: repassado sem passar pelo processador.',det:`Sai pela ${sai} com o MAC de destino ${mac}, o de ${esc(viz)} na tabela ARP.`}}
+/* Atravessando o roteador: rodadas para três pacotes que chegam juntos. */
+function rodadas(sai,tipo){const P=sai.map((s,i)=>({p:i+1,s}));if(tipo!=="cross")return P.map(x=>[x]);
+ const R=[];const rest=[...P];while(rest.length){const usadas=new Set(),r=[];for(let i=0;i<rest.length;)if(!usadas.has(rest[i].s)){usadas.add(rest[i].s);r.push(rest.splice(i,1)[0])}else i++;R.push(r)}return R}
+const PROC={snmp:["SNMP ENGINE","do plano de gerência","Um servidor de gerência consultando o roteador com frequência excessiva (Exemplo 6.1.1). Reduza a frequência ou os objetos consultados."],ssh:["SSH Process","do plano de gerência","Sessões de gerência pesando no processador."],ospf:["OSPF-1 Router","do plano de controle","Roteamento instável: o OSPF recalculando a todo momento."],arp:["ARP Input","do plano de controle","Muitos pedidos de ARP: pode ser uma tempestade de ARP."],ipin:["IP Input","que trata no processador os pacotes desviados do caminho rápido","veja quais pacotes estão subindo (punt): para o próprio roteador, com TTL esgotado, com ARP incompleto ou com opções de IP."]};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const fib=()=>{const r=consulta($("fD").value,$("fArp").checked,$("fT").checked,$("fO").checked),o=$("fOut");
+  if(r.erro){o.innerHTML=`<span class="ruim">${esc(r.erro)}</span>`;return}
+  o.innerHTML=`<table><tr><th>Entrada da FIB</th><td class="mono">${r.ent}</td></tr><tr><th>Tipo</th><td class="mono">${esc(r.tipo)}</td></tr>${r.sai?`<tr><th>Interface</th><td class="mono">${r.sai}</td></tr>`:""}${r.mac?`<tr><th>MAC de destino</th><td class="mono">${r.mac}</td></tr>`:""}</table><p style="margin:6px 0 0">${r.cam} ${r.det}</p>`};
+ ["fD"].forEach(i=>$(i).oninput=fib);["fArp","fT","fO"].forEach(i=>$(i).onchange=fib);
+ document.querySelectorAll("[data-fp]").forEach(b=>b.onclick=()=>{$("fD").value=b.dataset.fp;fib()});fib();
+ const com=()=>{const s=["c1","c2","c3"].map(i=>+$(i).value);const lin=t=>{const R=rodadas(s,t);return`<div><b>${{mem:"Por memória",bar:"Por barramento",cross:"Crossbar"}[t]}:</b> ${R.length} rodada${R.length>1?"s":""}${t==="mem"?" (6 operações na memória: cada pacote é escrito e lido)":""}<div class="rod">${R.map((r,i)=>`<span style="background:#475569">R${i+1}</span>`+r.map(x=>`<span class="p${x.p}">P${x.p}→S${x.s}</span>`).join("")).join('<span style="background:none;color:inherit">·</span>')}</div></div>`};
+  const iguais=s.length-new Set(s).size;
+  $("cOut").innerHTML=lin("mem")+lin("bar")+lin("cross")+`<p style="margin:6px 0 0">${iguais===0?"Saídas diferentes: o crossbar leva os três juntos.":"Há pacotes disputando a <b>mesma</b> saída: até no crossbar um deles espera. Essa espera é a fila de saída (aula 6.2)."}</p>`};
+ ["c1","c2","c3"].forEach(i=>$(i).onchange=com);document.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>{b.dataset.cp.split("").forEach((v,i)=>$("c"+(i+1)).value=v);com()});com();
+ const cpu=()=>{let t=+$("uT").value,i=+$("uI").value,aviso="";if(i>t){i=t;$("uI").value=t;aviso='<p class="med" style="margin:4px 0 0">As interrupções são parte do total: ajustadas para não passar dele.</p>'}
+  $("uTv").textContent=t+"%";$("uIv").textContent=i+"%";const p=PROC[$("uP").value],proc=t-i,pior=$("uD").checked;
+  const onde=i>proc?`<b>A maior parte está nas interrupções</b> (${i}% de ${t}%): é o repasse em software que está pesado. Veja o volume de tráfego e os pacotes por segundo.`:`<b>A maior parte está nos processos</b> (${proc}% de ${t}%; só ${i}% em interrupções): o repasse está leve. O topo é <span class="mono">${p[0]}</span>, ${p[1]}: ${p[2]}`;
+  $("uOut").innerHTML=`<div class="barra" aria-hidden="true"><i style="width:${i}%;background:#dc2626"></i><i style="width:${proc}%;background:#7c3aed"></i></div><p class="muted" style="margin:0">Vermelho: interrupções. Roxo: processos.</p><p style="margin:6px 0 0">Linha do IOS: <span class="mono">CPU utilization for five seconds: ${t}%/${i}%</span></p><p style="margin:6px 0 0">${onde}</p><p style="margin:6px 0 0">${pior?'<span class="ruim">Os usuários sentem:</span> descartes ou latência através do roteador pioraram. Trate como incidente.':'<span class="ok">Os usuários não sentem:</span> descartes e latência através do roteador estão normais. Investigue, mas não é a causa de uma "rede lenta".'}</p>${aviso}`};
+ ["uT","uI"].forEach(x=>$(x).oninput=cpu);["uP","uD"].forEach(x=>$(x).onchange=cpu);cpu()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.1 — Arquitetura do roteador e caminhos de repasse",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · Conteúdo da aula; saídas do Lab 6.1 (Packet Tracer e EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["Dentro do","roteador"],ramos:[["Planos",["dados","controle","gerência"]],["Partes",["porta de entrada","comutação","porta de saída"]],["Comutação",["memória","barramento","crossbar"]],["IOS",["process","fast","CEF"]],["CEF",["FIB","adjacências","receive / drop"]],["Punt",["para o roteador","TTL esgotado","ARP incompleto"]]]},
+anim:{html:`<div class="card"><h2>Consulte a FIB do R1</h2>
+<div class="form"><label for="fD">Destino</label><input id="fD" value="10.3.3.10" autocomplete="off" spellcheck="false">
+<label for="fArp">ARP</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fArp"> logo depois de abrir o arquivo (ARP vazio)</label>
+<label for="fT">TTL</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fT"> o pacote chega com TTL 1</label>
+<label for="fO">Opções</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fO"> com opções de IP</label></div>
+<div class="ops">${["10.3.3.10","10.3.3.50","198.51.100.1","10.1.1.10","10.1.1.1","10.0.12.2","127.0.0.1","10.1.1.255","10.1.1.99"].map(x=>`<button class="btn sec" data-fp="${x}">${x}</button>`).join("")}</div>
+<div class="reco" id="fOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">FIB e ARP registrados na ficha do Lab 6.1 (Packet Tracer 9.0.1; a entrada 0.0.0.0/32 confirmada no EVE-NG). A FIB real tinha 22 prefixos; aqui estão os que a ficha registra.</p></div>
+<div class="card"><h2>Atravessando o roteador</h2><p>Três pacotes chegam juntos, um em cada porta de entrada. Escolha a saída de cada um.</p>
+<div class="form"><label for="c1">P1 → saída</label><select id="c1"><option>1</option><option>2</option><option>3</option></select>
+<label for="c2">P2 → saída</label><select id="c2"><option>1</option><option selected>2</option><option>3</option></select>
+<label for="c3">P3 → saída</label><select id="c3"><option>1</option><option>2</option><option selected>3</option></select></div>
+<div class="ops"><button class="btn sec" data-cp="123">Saídas diferentes</button><button class="btn sec" data-cp="113">Dois para a mesma</button><button class="btn sec" data-cp="222">Todos para a mesma</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo simplificado: uma rodada é o tempo de levar um pacote da entrada à saída.</p></div>
+<div class="card"><h2>Lendo a CPU</h2>
+<div class="form"><label for="uT">Total</label><span><input type="range" id="uT" min="0" max="100" value="78"> <span id="uTv" class="mono"></span></span>
+<label for="uI">Interrupções</label><span><input type="range" id="uI" min="0" max="100" value="2"> <span id="uIv" class="mono"></span></span>
+<label for="uP">Processo no topo</label><select id="uP"><option value="snmp">SNMP ENGINE</option><option value="ssh">SSH Process</option><option value="ospf">OSPF-1 Router</option><option value="arp">ARP Input</option><option value="ipin">IP Input</option></select>
+<label for="uD">Usuários</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uD"> descartes ou latência através do roteador pioraram</label></div>
+<div class="reco" id="uOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">O valor inicial é o do Exemplo 6.1.1 (saída ilustrativa). No Lab 6.1, sem carga, a CPU ficou em 0%/0% no Packet Tracer e no EVE-NG.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Os três planos</h2><table><tr><th>Plano</th><th>Faz</th><th>Exemplos</th></tr><tr><td>Dados</td><td>Repassa</td><td>FIB, fila de saída</td></tr><tr><td>Controle</td><td>Monta as tabelas</td><td>OSPF, BGP, ARP, STP</td></tr><tr><td>Gerência</td><td>Opera o equipamento</td><td>SSH, SNMP, syslog, NTP</td></tr></table></div>
+<div class="card"><h2>Entradas da FIB</h2><table><tr><th>Tipo</th><th>Destino do pacote</th></tr><tr><td>via próximo salto</td><td>Rede remota: repassa</td></tr><tr><td>attached</td><td>Rede conectada: ARP do host</td></tr><tr><td>receive</td><td>O próprio roteador: processador</td></tr><tr><td>drop</td><td>Descarte</td></tr></table></div>
+<div class="card"><h2>Comandos do Lab 6.1</h2><table><tr><th>IOS (EVE-NG)</th><th>Packet Tracer 9.0.1</th></tr><tr><td>show ip cef 10.3.3.0</td><td>show ip cef detail</td></tr><tr><td>show ip cef 0.0.0.0 0.0.0.0</td><td>show ip cef detail</td></tr><tr><td>show adjacency detail</td><td>show ip arp</td></tr><tr><td>show processes cpu sorted</td><td>show processes</td></tr><tr><td>clear counters g0/1</td><td>duas leituras de show interfaces</td></tr></table></div>`,
+sim:{titulo:"Simulação: dentro do roteador",intro:"Escolha a melhor resposta.",fim:"Pelo roteador ou para o roteador: é o que separa o plano de dados do processador.",casos:[
+{p:"🐢 \"O ping ao roteador demora 40 ms, mas o ping através dele, 2 ms.\"",o:["Normal: a resposta do roteador sai do processador, com baixa prioridade","O roteador está sobrecarregado"],c:0,e:"O tráfego dos usuários não passa por esse caminho."},
+{p:"📈 CPU 85%/3%, processo no topo SNMP ENGINE.",o:["Carga de gerência; reduza as consultas","O repasse está saturado; troque o roteador"],c:0,e:"Só 3% em interrupções."},
+{p:"📚 \"Quem repassa é a tabela de roteamento.\"",o:["Ela é a base; quem repassa é a FIB","Correto"],c:0,e:"CEF: FIB + adjacências."},
+{p:"🔍 show ip cef 0.0.0.0 no IOS mostrou 0.0.0.0/32 receive.",o:["Um endereço sozinho é buscado como host; use 0.0.0.0 0.0.0.0","A rota padrão sumiu"],c:0,e:"Lab 6.1 no EVE-NG."},
+{p:"🧩 No Packet Tracer, show adjacency deu % Invalid input.",o:["O PT não tem o comando; use show ip arp","Não há adjacências"],c:0,e:"Limitação do simulador."},
+{p:"⏱️ O primeiro ping a um vizinho se perdeu (4/5).",o:["O ARP ainda não estava resolvido","O cabo está ruim"],c:0,e:"Primeiro pacote sobe e dispara o ARP."},
+{p:"🛡️ Um ataque inunda o roteador com pings a ele mesmo.",o:["CoPP limita o que sobe ao processador","Aumentar a banda resolve"],c:0,e:"Proteção do plano de controle."},
+{p:"📏 Dimensionar um roteador de acesso.",o:["Pacotes por segundo com pacotes pequenos","Só a banda em Mb/s"],c:0,e:"O pior caso são pacotes pequenos."}]},
+quiz:[
+{p:"OSPF fica no plano de:",o:["Controle","Dados","Gerência"],c:0,e:"O OSPF calcula rotas: monta a tabela que o repasse usa."},
+{p:"SNMP fica no plano de:",o:["Gerência","Controle","Dados"],c:0,e:"Ele serve para monitorar o equipamento, não para montar rotas."},
+{p:"FIB significa:",o:["Forwarding Information Base","Fast Interface Buffer","Frame Inspection Block"],c:0,e:"É a cópia da tabela de roteamento usada no repasse."},
+{p:"A tabela de adjacências guarda:",o:["O cabeçalho de enlace pronto para cada próximo salto","As rotas flutuantes","Os vizinhos OSPF"],c:0,e:"MAC de destino, MAC de origem e tipo, prontos para colar no pacote."},
+{p:"Caminho de repasse padrão nos IOS atuais:",o:["CEF","Process switching","Fast switching"],c:0,e:"O CEF deixa a FIB e as adjacências prontas antes do tráfego."},
+{p:"Entrada receive na FIB:",o:["O pacote é para o próprio roteador","O pacote é descartado","Rede conectada"],c:0,e:"O pacote sobe para o processador."},
+{p:"Sobe para o processador:",o:["Pacote com TTL esgotado","Pacote comum para uma rede remota com ARP resolvido","Quadro com FCS correto para um host conectado"],c:0,e:"O roteador precisa gerar o aviso ICMP de tempo excedido."},
+{p:"Em 78%/2%, o 2% é:",o:["A parte em interrupções","A CPU livre","A média de 5 minutos"],c:0,e:"É onde aparece o repasse feito em software."},
+{p:"No crossbar, dois pacotes para a mesma saída:",o:["Um espera","Passam juntos","Os dois são descartados"],c:0,e:"Só há paralelismo quando as saídas são diferentes."},
+{p:"Rotas flutuantes de reserva na FIB:",o:["Só entram se entrarem na tabela de roteamento","Sempre estão","Nunca podem entrar"],c:0,e:"A FIB copia apenas as rotas em uso."}],
+flash:[["Plano de dados","Repassa os pacotes que passam."],["Plano de controle","Monta as tabelas: OSPF, BGP, ARP, STP."],["Plano de gerência","SSH, SNMP, syslog, NTP."],["RIB","Routing Information Base: a tabela de roteamento."],["FIB","Forwarding Information Base: a cópia para repasse."],["Adjacência","Cabeçalho de enlace pronto para o próximo salto."],["CEF","Cisco Express Forwarding: FIB + adjacências."],["Process switching","Processador consulta cada pacote."],["Crossbar","Vários caminhos internos ao mesmo tempo."],["receive","Entrada da FIB para o próprio roteador."],["drop","Entrada da FIB que descarta."],["Punt","Pacote desviado para o processador."],["CoPP","Control Plane Policing: limita o que sobe ao processador."],["ASIC / TCAM","Hardware de repasse e memória que compara todos os prefixos."],["78%/2%","Total / interrupções."]],
+pratica:{aba:"Lab 6.1",html:`<div class="card"><h2>Lab 6.1 — Dentro do roteador: CEF, CPU e contadores</h2>
+<p class="aviso"><b>Situação:</b> executado no Packet Tracer 9.0.1 (04/12/2026), parcial por falta de comandos, e no EVE-NG com IOL 15.5(2)T (09/12/2026), aprovado com ajuste. Ficha em <span class="mono">etapa3/fichas/lab-6.1.md</span>; no Packet Tracer, ver E.15.</p>
+<ol><li>No R1 da rede do Lab 4.2, compare <code>show ip route</code> com <code>show ip cef</code>.</li><li>Consulte a entrada da LAN-B e a da rota padrão.</li><li>Pingue os próximos saltos e relacione as adjacências com <code>show ip arp</code>.</li><li>Leia a CPU.</li><li>Pingue a LAN-B e o próprio R1 a partir do PC-A e compare os tempos.</li><li>Zere os contadores e leia as filas e os descartes da G0/1.</li></ol>
+<h3>O que as execuções mostraram</h3><ul><li><b>FIB:</b> 0.0.0.0/0 via 10.0.12.2 (Gi0/1), 10.3.3.0/24 via 10.0.13.2 (Gi0/2), 10.3.3.50/32 via 10.0.12.2; entradas attached, receive e drop; as flutuantes fora.</li><li><b>Rota padrão no IOS:</b> <code>show ip cef 0.0.0.0</code> mostra <span class="mono">0.0.0.0/32 receive</span>; use <code>show ip cef 0.0.0.0 0.0.0.0</code> ou <code>0.0.0.0/0</code>.</li><li><b>Adjacência (EVE-NG):</b> a reescrita <span class="mono">AABBCC002000AABBCC0010100800</span> bate com o <code>show ip arp</code>.</li><li><b>CPU:</b> 0%/0% nas duas plataformas.</li><li><b>Passo 5:</b> sem diferença (0 ms no PT, 1 ms no IOL); a diferença só aparece em equipamento real.</li><li><b>Contadores:</b> <code>clear counters</code> pede <span class="mono">[confirm]</span>; <span class="mono">Total output drops: 0</span>.</li></ul>
+<h3>Critério de aprovação</h3><p>Uma tabela "destino → entrada FIB → adjacência → MAC do próximo salto" para três destinos.</p></div>`}
+});
+</script>
+</body>
+</html>

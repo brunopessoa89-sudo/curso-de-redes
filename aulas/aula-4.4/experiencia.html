@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input,.ops textarea{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.barra{position:relative;height:34px;border-radius:6px;background:repeating-linear-gradient(45deg,rgba(148,163,184,.25) 0 6px,rgba(148,163,184,.1) 6px 12px);margin:4px 0 2px;overflow:hidden;border:1px solid rgba(148,163,184,.5)}
+.seg{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font:12px ui-monospace,Consolas,monospace;color:#0b1220;border-right:1px solid #fff;overflow:hidden;white-space:nowrap}
+.escala{display:flex;justify-content:space-between;font:11px ui-monospace,Consolas,monospace;opacity:.7}
+.rot{font-size:14px;margin-top:10px}
+.plano{width:100%;border-collapse:collapse;font-size:13px}.plano td,.plano th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.plano input{font:13px ui-monospace,Consolas,monospace;width:8.6em;padding:2px 4px;border-radius:5px}
+.plano select{font:13px inherit;padding:2px;border-radius:5px}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.bits b{background:#bfdbfe;color:#0b1220;border-radius:3px}.bits i{font-style:normal;background:#fde68a;color:#0b1220;border-radius:3px}
+textarea.lista{width:100%;min-height:7.5em;font:13px ui-monospace,Consolas,monospace;box-sizing:border-box}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades de endereço ---------- */
+function parseIP(s){const p=String(s).trim().split(".");if(p.length!==4)return null;const o=p.map(x=>/^\d{1,3}$/.test(x)?+x:NaN);return o.every(x=>x>=0&&x<=255)?o:null}
+function parseCIDR(s){const m=String(s).trim().match(/^([\d.]+)\s*\/\s*(\d{1,2})$/);if(!m)return null;const o=parseIP(m[1]),p=+m[2];return o&&p>=0&&p<=32?{n:n32(o),p}:null}
+const n32=o=>((o[0]*256+o[1])*256+o[2])*256+o[3];
+const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join(".");
+const tam=p=>2**(32-p);
+const fmt=n=>n.toLocaleString("pt-BR");
+/* blocos CIDR que cobrem exatamente [a,b] */
+function cidrs(a,b){const r=[];while(a<=b){let s=1;while(a%(s*2)===0&&a+s*2-1<=b)s*=2;r.push({n:a,p:32-Math.log2(s)});a+=s}return r}
+/* menor prefixo cujo número de hosts atende "precisa" endereços de interface */
+function prefixoPara(precisa){for(let p=30;p>=1;p--)if(tam(p)-2>=precisa)return p;return null}
+const CORES=["#93c5fd","#86efac","#fcd34d","#f9a8d4","#c4b5fd","#fdba74","#5eead4","#fca5a5"];
+
+/* ---------- a ordem importa ---------- */
+const CONJ={a:[["Enlace",30],["Telefones",25],["Visitantes",26]],b:[["Enlace 1",30],["Servidores",27],["Telefones",25],["Enlace 2",30],["Visitantes",26]],c:[["Impressoras",28],["Usuários",25],["Enlace",30],["Wi-Fi",26],["Câmeras",27]]};
+function aloca(lista,modo){/* modo: seq (sequência na ordem dada), volta (primeiro buraco alinhado), ord (maior→menor em sequência) */
+ const L=modo==="ord"?[...lista].sort((x,y)=>x[1]-y[1]):lista,ok=[],falha=[];let cur=0;
+ for(const [nome,p] of L){const s=tam(p);let st=null;
+  if(modo==="volta"){for(let x=0;x+s<=256;x+=s){if(ok.every(o=>x+s<=o.st||x>=o.st+tam(o.p))){st=x;break}}}
+  else{const x=Math.ceil(cur/s)*s;if(x+s<=256)st=x}
+  if(st===null)falha.push(nome+" /"+p);else{ok.push({nome,p,st});if(modo!=="volta")cur=st+s}}
+ return {ok,falha}}
+function barraHTML(r,nomes){const segs=r.ok.map(o=>`<div class="seg" style="left:${o.st/2.56}%;width:${tam(o.p)/2.56}%;background:${CORES[nomes.indexOf(o.nome)%CORES.length]}" title="${o.nome}: .${o.st}/${o.p}">${tam(o.p)>=16?"."+o.st+"/"+o.p:""}</div>`).join("");
+ const usados=r.ok.map(o=>[o.st,o.st+tam(o.p)-1]).sort((a,b)=>a[0]-b[0]);const livres=[];let c=0;for(const [a,b] of usados){if(a>c)livres.push([c,a-1]);c=b+1}if(c<=255)livres.push([c,255]);
+ return {html:`<div class="barra">${segs}</div><div class="escala"><span>.0</span><span>.64</span><span>.128</span><span>.192</span><span>.255</span></div>`,livres}}
+function descLivres(l){if(!l.length)return "nenhum espaço livre";return l.map(([a,b])=>`.${a}–.${b} (${b-a+1})`).join(" e ")+(l.length>1?" — em pedaços":"")}
+
+/* ---------- cenários do planejador ---------- */
+const CEN={
+lab:{bloco:"10.60.0.0/22",txt:"VLAN 10 usuários: 250\nVLAN 20 telefones: 100\nVLAN 30 visitantes: 60\nVLAN 40 servidores: 25\nEnlace 1: enlace\nEnlace 2: enlace"},
+ex:{bloco:"10.32.4.0/22",txt:"Usuários: 300\nTelefones: 100\nVisitantes Wi-Fi: 50\nEnlace: enlace"},
+gw:{bloco:"192.168.20.0/24",txt:"Produção: 62\nEscritório: 29\nCâmeras: 14\nEnlace: enlace"}};
+function lerNecessidades(txt){const out=[],erros=[];txt.split(/\n/).map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{const m=l.match(/^(.+?)\s*:\s*(\d+|enlace)\s*$/i);
+ if(!m){erros.push(`linha ${i+1} ("${l}")`);return}const enl=/enlace/i.test(m[2]),h=enl?2:+m[2];
+ if(!enl&&h<1){erros.push(`linha ${i+1} (zero hosts)`);return}
+ out.push({nome:m[1],enl,hosts:h,precisa:enl?2:h+1,pmin:enl?30:prefixoPara(h+1)})});return {out,erros}}
+function metodo(base,pb,necs){const ord=necs.map((x,i)=>({...x,i})).sort((a,b)=>a.pmin-b.pmin||a.i-b.i);let cur=base;const fim=base+tam(pb);const plano=[];
+ for(const x of ord){const s=tam(x.pmin),st=Math.ceil((cur-base)/s)*s+base;if(st+s>fim)return {erro:`${x.nome} (/${x.pmin}) não cabe no bloco.`};plano[x.i]={st,p:x.pmin};cur=st+s}return {plano,fim:cur}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- ordem --- */
+ let chegada=[...CONJ.a];
+ const desenha=()=>{const ordem=CONJ[$("oSet").value].map(x=>x[0]);$("oChe").innerHTML=chegada.map(([n,p])=>`<span style="background:${CORES[ordem.indexOf(n)%CORES.length]};color:#0b1220;border-radius:4px;padding:0 4px">${n} /${p}</span>`).join(" → ");
+  const blocos=[["seq","Na ordem de chegada, em sequência"],["volta","Na ordem de chegada, voltando aos buracos"],["ord","Do maior para o menor, em sequência"]];
+  $("oBar").innerHTML=blocos.map(([m,t])=>{const r=aloca(chegada,m),b=barraHTML(r,ordem);return `<p class="rot"><b>${t}</b></p>${b.html}<p style="font-size:13px;margin:2px 0 0">${r.falha.length?`<span class="ruim">Não coube: ${r.falha.join(", ")}.</span> `:`<span class="ok">Tudo coube.</span> `}Livre: ${descLivres(b.livres)}.</p>`}).join("")};
+ $("oSet").onchange=()=>{chegada=[...CONJ[$("oSet").value]];desenha()};
+ $("oMix").onclick=()=>{for(let i=chegada.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[chegada[i],chegada[j]]=[chegada[j],chegada[i]]}desenha()};
+ desenha();
+ /* --- planejador --- */
+ let NEC=[],BASE=0,PB=24;
+ const carrega=()=>{const c=CEN[$("pCen").value];if(c){$("pBloco").value=c.bloco;$("pTxt").value=c.txt}monta()};
+ const monta=()=>{const b=parseCIDR($("pBloco").value),r=lerNecessidades($("pTxt").value);
+  if(!b){$("pTab").innerHTML="";$("pOut").innerHTML=`<span class="ruim">Bloco inválido.</span> Use rede/prefixo, como 10.60.0.0/22.`;return}
+  if(b.p>30){$("pTab").innerHTML="";$("pOut").innerHTML=`<span class="ruim">O bloco /${b.p} é pequeno demais para um plano.</span>`;return}
+  if(r.erros.length){$("pTab").innerHTML="";$("pOut").innerHTML=`<span class="ruim">Não entendi: ${r.erros.join("; ")}.</span> Use "nome: hosts" ou "nome: enlace", uma por linha.`;return}
+  if(!r.out.length){$("pTab").innerHTML="";$("pOut").innerHTML=`Escreva ao menos uma necessidade.`;return}
+  const semP=r.out.find(x=>!x.pmin);if(semP){$("pTab").innerHTML="";$("pOut").innerHTML=`<span class="ruim">${semP.nome}: ${fmt(semP.hosts)} hosts não cabem em nenhum prefixo IPv4.</span>`;return}
+  const grande=r.out.find(x=>x.pmin<b.p);if(grande){$("pTab").innerHTML="";$("pOut").innerHTML=`<span class="ruim">${grande.nome} precisa de um /${grande.pmin}, maior que o bloco /${b.p} inteiro.</span>`;return}
+  NEC=r.out;PB=b.p;BASE=Math.floor(b.n/tam(b.p))*tam(b.p);
+  const opc=x=>{let s="";for(let p=Math.max(PB,8);p<=31;p++)if(p<31||x.enl)s+=`<option value="${p}">/${p} (${p===31?"2, ponto a ponto":fmt(tam(p)-2)})</option>`;return s};
+  $("pTab").innerHTML=`<tr><th>Necessidade</th><th>Endereços</th><th>Prefixo</th><th>Início</th><th></th></tr>`+NEC.map((x,i)=>`<tr><td>${x.nome}</td><td>${x.enl?"2 (enlace)":`${x.hosts} + gw = ${x.precisa}`}</td><td><select id="pP${i}" aria-label="Prefixo de ${x.nome}">${opc(x)}</select></td><td><input id="pS${i}" aria-label="Início de ${x.nome}" placeholder="${ip(BASE)}" autocomplete="off"></td><td id="pM${i}"></td></tr>`).join("");
+  NEC.forEach((x,i)=>{$("pP"+i).value=String(x.pmin);$("pP"+i).onchange=confere;$("pS"+i).oninput=confere});
+  $("pOut").innerHTML=(BASE!==b.n?`<span class="med">${ip(b.n)} não é endereço de rede de um /${b.p}; usei ${ip(BASE)}/${b.p}.</span><br>`:"")+`Escolha o prefixo e escreva o início de cada sub-rede. O prefixo já vem no menor que atende; mude se quiser folga.`};
+ const confere=()=>{const fim=BASE+tam(PB),itens=NEC.map((x,i)=>{const p=+$("pP"+i).value,o=$("pS"+i).value.trim()?parseIP($("pS"+i).value):null;return {x,i,p,o,st:o?n32(o):null,vazio:!$("pS"+i).value.trim()}});
+  const msgs=[];let todos=true;
+  for(const it of itens){const s=tam(it.p),m=[];
+   if(it.vazio){$("pM"+it.i).innerHTML="";todos=false;continue}
+   if(!it.o){m.push("início inválido")}else{
+    const cap=it.p===31?2:s-2;if(cap<it.x.precisa)m.push(`/${it.p} tem ${cap} e precisa de ${it.x.precisa}`);
+    if(it.st%s)m.push(`/${it.p} começa em múltiplos de ${fmt(s)}: ${ip(Math.floor(it.st/s)*s)} ou ${ip(Math.ceil(it.st/s)*s)}`);
+    if(it.st<BASE||it.st+s>fim)m.push("sai do bloco");
+    for(const ot of itens)if(ot!==it&&ot.st!==null&&ot.o&&ot.st%tam(ot.p)===0&&it.st<ot.st+tam(ot.p)&&ot.st<it.st+s&&it.st%s===0)m.push(`sobrepõe ${ot.x.nome}`)}
+   $("pM"+it.i).innerHTML=m.length?`<span class="ruim">✗</span>`:`<span class="ok">✓</span>`;if(m.length){todos=false;msgs.push(`<b>${it.x.nome}:</b> ${m.join("; ")}.`)}}
+  if(msgs.length){$("pOut").innerHTML=msgs.join("<br>");return}
+  if(!todos){$("pOut").innerHTML=`Até aqui, sem erros. Faltam ${itens.filter(t=>t.vazio).length} início(s).`;return}
+  const us=itens.map(t=>[t.st,t.st+tam(t.p)-1]).sort((a,b)=>a[0]-b[0]);const liv=[];let c=BASE;for(const [a,b] of us){if(a>c)liv.push([c,a-1]);c=b+1}if(c<fim)liv.push([c,fim-1]);
+  const resv=liv.map(([a,b])=>`${ip(a)} – ${ip(b)}`).join("; "),pedacos=liv.length;
+  $("pOut").innerHTML=`<span class="ok">Plano válido:</span> nenhuma sobreposição, todos alinhados e dentro de ${ip(BASE)}/${PB}. Reserva: ${resv||"nenhuma"}${pedacos>1?` <span class="med">(${pedacos} pedaços: veja se a ordem do maior para o menor deixaria a reserva inteira)</span>`:""}.`};
+ $("pCen").onchange=carrega;$("pBloco").oninput=monta;$("pTxt").oninput=monta;
+ $("pMet").onclick=()=>{if(!NEC.length)return;const r=metodo(BASE,PB,NEC);if(r.erro){$("pOut").innerHTML=`<span class="ruim">${r.erro}</span> As necessidades somadas, alinhadas, passam do tamanho do bloco.`;return}
+  NEC.forEach((x,i)=>{$("pP"+i).value=String(r.plano[i].p);$("pS"+i).value=ip(r.plano[i].st)});confere();
+  $("pOut").innerHTML+=`<br>Este é o plano do método: ordenado do maior para o menor, em sequência a partir de ${ip(BASE)}.`};
+ carrega();
+ /* --- agregação --- */
+ const agrega=()=>{const linhas=$("gTxt").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean),pf=[],ruins=[],avis=[];
+  for(const l of linhas){const c=parseCIDR(l);if(!c){ruins.push(l);continue}const r=Math.floor(c.n/tam(c.p))*tam(c.p);if(r!==c.n)avis.push(`${l} → ${ip(r)}/${c.p}`);pf.push({n:r,p:c.p})}
+  if(ruins.length){$("gOut").innerHTML=`<span class="ruim">Formato inválido:</span> ${ruins.join(", ")}. Use rede/prefixo, um por linha.`;return}
+  if(pf.length<2){$("gOut").innerHTML=`Escreva pelo menos dois prefixos.`;return}
+  const ini=Math.min(...pf.map(x=>x.n)),fim=Math.max(...pf.map(x=>x.n+tam(x.p)-1));
+  let p=32;while(p>0&&!(Math.floor(ini/tam(p))*tam(p)+tam(p)-1>=fim))p--;const ag=Math.floor(ini/tam(p))*tam(p),agf=ag+tam(p)-1;
+  const iv=pf.map(x=>[x.n,x.n+tam(x.p)-1]).sort((a,b)=>a[0]-b[0]),un=[];for(const v of iv){if(un.length&&v[0]<=un[un.length-1][1]+1)un[un.length-1][1]=Math.max(un[un.length-1][1],v[1]);else un.push([...v])}
+  const fora=[];let c=ag;for(const [a,b] of un){if(a>c)fora.push(...cidrs(c,a-1));c=b+1}if(c<=agf)fora.push(...cidrs(c,agf));
+  const sob=iv.some((v,i)=>i&&v[0]<=iv[i-1][1]);
+  const bin=n=>{const s=[0,1,2,3].map(i=>(Math.floor(n/2**(24-8*i))%256).toString(2).padStart(8,"0")).join("");let o="";for(let i=0;i<32;i++){const ch=s[i];o+=(i<p?`<b>${ch}</b>`:`<i>${ch}</i>`)+(i%8===7&&i<31?".":"")}return o};
+  let x=(avis.length?`<span class="med">Não eram endereços de rede, corrigi: ${avis.join("; ")}.</span><br>`:"")+(sob?`<span class="med">Há prefixos que se sobrepõem na lista.</span><br>`:"");
+  x+=`Menor agregado que cobre todos: <b>${ip(ag)}/${p}</b> (${ip(ag)} a ${ip(agf)}).<div class="bits mono" style="font-size:12px;margin:6px 0">primeiro: ${bin(ini)}<br>último:&nbsp; ${bin(fim)}</div>Os ${p} bits azuis são iguais em todos.<br>`;
+  x+=fora.length?`<span class="med">O agregado cobre demais:</span> inclui ${fmt(fora.reduce((s,f)=>s+tam(f.p),0))} endereços que não estão na lista: ${fora.slice(0,6).map(f=>ip(f.n)+"/"+f.p).join(", ")}${fora.length>6?` e mais ${fora.length-6}`:""}. Tráfego para eles chega ao roteador que anuncia o agregado.`:`<span class="ok">Agregado exato:</span> os prefixos são contíguos e alinhados.`;
+  $("gOut").innerHTML=x};
+ document.querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>{$("gTxt").value=b.dataset.ag.replace(/ /g,"\n");agrega()});
+ $("gTxt").oninput=agrega;agrega()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.4 — VLSM e agregação",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula; complemento citado (Tanenbaum)",
+deck:window.DECK,
+mapa:{centro:["VLSM e agregação","dividir sob medida e juntar"],ramos:[["Tamanho",["hosts + gateway","menor prefixo","enlace /30"]],["Alocação",["maior → menor","múltiplo do tamanho","reserva no fim"]],["Conferência",["sem sobreposição","overlaps (IOS)","plano documentado"]],["Agregação",["contíguos","alinhados","bits comuns"]],["Exceção",["prefixo mais longo","específico vence","cobre demais"]],["Provedor",["bloco dividido","renumerar","BGP (Mód. 8)"]]]},
+anim:{html:`<div class="card"><h2>A ordem importa</h2><p>Um /24 (256 endereços) e as mesmas sub-redes, alocadas de três jeitos.</p>
+<div class="ops"><label>Conjunto <select id="oSet"><option value="a">Enlace, telefones, visitantes</option><option value="b">Cinco segmentos de uma filial</option><option value="c">Cinco segmentos, outra chegada</option></select></label><button class="btn sec" id="oMix">Embaralhar a chegada</button></div>
+<p style="font-size:14px">Chegada: <span id="oChe" class="mono"></span></p><div id="oBar"></div></div>
+<div class="card"><h2>Planeje à mão</h2>
+<div class="ops"><label>Cenário <select id="pCen"><option value="lab">Lab 4.1 (10.60.0.0/22)</option><option value="ex">Exemplo 4.4.1 (10.32.4.0/22)</option><option value="gw">Fábrica com 62 hosts (o gateway engana)</option><option value="livre">Personalizado (edite abaixo)</option></select></label><label>Bloco <input id="pBloco" size="16" aria-label="Bloco"></label></div>
+<details style="margin-top:6px"><summary>Necessidades (uma por linha: "nome: hosts" ou "nome: enlace")</summary><textarea id="pTxt" class="lista" aria-label="Necessidades"></textarea></details>
+<table class="plano" id="pTab"></table>
+<div class="ops"><button class="btn sec" id="pMet">Mostrar o plano do método</button></div>
+<p class="reco" id="pOut" aria-live="polite"></p></div>
+<div class="card"><h2>Agregue</h2>
+<div class="ops"><button class="btn sec" data-ag="10.1.4.0/24 10.1.5.0/24 10.1.6.0/24 10.1.7.0/24">10.1.4–7</button><button class="btn sec" data-ag="10.1.5.0/24 10.1.6.0/24 10.1.7.0/24 10.1.8.0/24">10.1.5–8</button><button class="btn sec" data-ag="10.32.0.0/22 10.32.4.0/22 10.32.8.0/22 10.32.12.0/22">Ex. 4.4.2</button><button class="btn sec" data-ag="194.24.0.0/21 194.24.8.0/22 194.24.16.0/20">Tanenbaum</button><button class="btn sec" data-ag="10.1.4.0/24 10.1.5.0/24">Só dois /24</button></div>
+<textarea id="gTxt" class="lista" aria-label="Prefixos a agregar">10.1.4.0/24
+10.1.5.0/24
+10.1.6.0/24
+10.1.7.0/24</textarea>
+<div class="reco" id="gOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Do número de hosts ao prefixo</h2><table><tr><th>Hosts + gateway</th><th>Prefixo</th><th>Endereços</th></tr><tr><td>2 (enlace)</td><td>/30 (ou /31)</td><td>4 (2)</td></tr><tr><td>até 6</td><td>/29</td><td>8</td></tr><tr><td>até 14</td><td>/28</td><td>16</td></tr><tr><td>até 30</td><td>/27</td><td>32</td></tr><tr><td>até 62</td><td>/26</td><td>64</td></tr><tr><td>até 126</td><td>/25</td><td>128</td></tr><tr><td>até 254</td><td>/24</td><td>256</td></tr><tr><td>até 510</td><td>/23</td><td>512</td></tr><tr><td>até 1.022</td><td>/22</td><td>1.024</td></tr></table></div>
+<div class="card"><h2>Onde cada bloco pode começar (num /24)</h2><table><tr><th>Prefixo</th><th>Inícios possíveis no último octeto</th></tr><tr><td>/25</td><td>0, 128</td></tr><tr><td>/26</td><td>0, 64, 128, 192</td></tr><tr><td>/27</td><td>múltiplos de 32: 0, 32 … 224</td></tr><tr><td>/28</td><td>múltiplos de 16</td></tr><tr><td>/29</td><td>múltiplos de 8</td></tr><tr><td>/30</td><td>múltiplos de 4</td></tr></table></div>
+<div class="card"><h2>Plano do Lab 4.1</h2><table><tr><th>Necessidade</th><th>Sub-rede</th><th>Gateway</th></tr><tr><td>VLAN 10 — 250</td><td>10.60.0.0/24</td><td>10.60.0.1</td></tr><tr><td>VLAN 20 — 100</td><td>10.60.1.0/25</td><td>10.60.1.1</td></tr><tr><td>VLAN 30 — 60</td><td>10.60.1.128/26</td><td>10.60.1.129</td></tr><tr><td>VLAN 40 — 25</td><td>10.60.1.192/27</td><td>10.60.1.193</td></tr><tr><td>Enlaces</td><td>10.60.1.224/30 e .228/30</td><td>.225 e .229 (R1)</td></tr><tr><td>Reserva</td><td colspan="2">10.60.1.232 – 10.60.3.255</td></tr></table></div>`,
+sim:{titulo:"Simulação: plano e operação",intro:"Escolha a melhor resposta.",fim:"Tamanho com o gateway, ordem do maior para o menor, alinhamento e conferência.",casos:[
+{p:"📋 Uma sub-rede precisa de 62 hosts mais o gateway.",o:["/25","/26"],c:0,e:"63 endereços não cabem nos 62 do /26."},
+{p:"🧱 O plano põe um /25 começando em 10.0.0.64.",o:["Erro: /25 começa em .0 ou .128","Correto, se não houver sobreposição"],c:0,e:"Múltiplo do próprio tamanho."},
+{p:"⚠️ O roteador responde: % 10.60.1.128 overlaps with GigabitEthernet0/0.20.",o:["Conferir o prefixo da Gi0/0.20","Trocar o cabo"],c:0,e:"A VLAN 20 ficou com /24 em vez de /25."},
+{p:"🗺️ Anunciar 10.1.5.0/24 a 10.1.8.0/24 como um /22.",o:["Não: não estão alinhados","Sim: são quatro /24 seguidos"],c:0,e:"O menor agregado é o /20."},
+{p:"🏢 A filial 3 (10.32.8.0/22) muda de enlace; as outras seguem no /20.",o:["Anunciar o /22 pelo novo enlace","Retirar o /20"],c:0,e:"O mais específico vence."},
+{p:"🕳️ Anuncia-se 10.1.4.0/22, mas só 10.1.4.0/24 e 10.1.5.0/24 existem.",o:["Tráfego para 10.1.6.x chega e é descartado (ou faz laço)","Nada acontece"],c:0,e:"O agregado cobre demais."},
+{p:"🔄 Um cliente com /23 do provedor A passa para o provedor B.",o:["O caminho mais comum é renumerar","Basta B anunciar o /23 sempre"],c:0,e:"Depende de A e dos filtros dos outros provedores."},
+{p:"📈 Onde deixar a reserva?",o:["Inteira, no fim do bloco","Espalhada entre as sub-redes"],c:0,e:"Cabe o crescimento sem renumerar."}]},
+quiz:[
+{p:"VLSM significa:",o:["Máscara de sub-rede de tamanho variável","Rede local virtual com máscara","Sub-rede de tamanho fixo"],c:0,e:"Vem de Variable Length Subnet Mask. VLAN é outro assunto: rede local virtual."},
+{p:"300 usuários (com o gateway) pedem:",o:["/23","/24","/22"],c:0,e:"O /24 tem 254 lugares, e o /23 tem 510. O /22 sobraria."},
+{p:"Por que alocar do maior para o menor?",o:["Os grandes precisam de limites grandes","Os pequenos são mais importantes","Para usar menos máscaras"],c:0,e:"Cada sub-rede começa num múltiplo do próprio tamanho. Com as pequenas antes, sobram buracos."},
+{p:"Um /26 pode começar em:",o:[".192",".96",".32"],c:0,e:"192 é múltiplo de 64; 96 e 32 não são."},
+{p:"10.1.4.0/24 a 10.1.7.0/24 agregam em:",o:["10.1.4.0/22","10.1.0.0/22","10.1.4.0/23"],c:0,e:"São quatro redes, e 4 é múltiplo de 4. O /23 cobriria só duas."},
+{p:"Quatro /22 de 10.32.0.0 a 10.32.12.0 agregam em:",o:["10.32.0.0/20","10.32.0.0/22","10.32.0.0/18"],c:0,e:"Quatro blocos iguais tiram 2 bits do prefixo: 22 − 2 = 20."},
+{p:"Um agregado e um específico na tabela: o tráfego para o específico segue:",o:["A rota do específico","A do agregado","As duas, alternando"],c:0,e:"Prefixo mais longo."},
+{p:"10.48.0.0/20 em oito /23: quantos hosts por cliente?",o:["510","512","254"],c:0,e:"Sobram 9 bits de host: 2^9 − 2."},
+{p:"No Tanenbaum, Oxford (4.096) não pode começar em 194.24.8.0 porque:",o:["8.0 não é múltiplo de 4.096","O bloco já acabou","Cambridge pediu mais"],c:0,e:"4.096 endereços são 16 valores do 3º octeto, e 8 não é múltiplo de 16."},
+{p:"O plano do Lab 4.1 deixa de reserva:",o:["10.60.1.232 – 10.60.3.255","10.60.2.0 – 10.60.3.255","Nada"],c:0,e:"A última sub-rede, o Enlace 2, termina em 10.60.1.231."}],
+flash:[["VLSM","Cada sub-rede com o prefixo do seu tamanho."],["Tamanho","Hosts + gateway ≤ 2^h − 2."],["Enlace","/30 (ou /31 ponto a ponto)."],["Ordem","Do maior para o menor."],["Início","Múltiplo do próprio tamanho."],["Reserva","Inteira, no fim do bloco."],["Sobreposição","O IOS recusa: overlaps with …"],["Agregar","Contíguos e alinhados."],["Bits comuns","Contam o prefixo do agregado."],["10.1.4–7.0/24","= 10.1.4.0/22."],["Exceção","O específico vence o agregado."],["Cobre demais","Descarte ou laço com rota padrão."],["Bloco de provedor","Bits comuns = anúncio; bits seguintes = cliente."],["Trocar de provedor","Em geral, renumerar."],["Ordem de chegada","Deixa buracos, preenchidos depois."]],
+pratica:{aba:"Lab 4.1",html:`<div class="card"><h2>Lab 4.1 — Plano VLSM e implantação</h2>
+<p class="aviso"><b>Situação:</b> laboratório do curso, testado e aprovado no Packet Tracer 9.0.1 em 03/12/2026 (2911, 2960 e 4 PCs, mais um 2911 vizinho para os enlaces). Use o roteiro completo do texto do Módulo 4.</p>
+<p><b>Cenário:</b> a filial recebeu o bloco 10.60.0.0/22, para 250 usuários (VLAN 10), 100 telefones (VLAN 20), 60 visitantes (VLAN 30), 25 servidores e impressoras (VLAN 40) e 2 enlaces ponto a ponto.</p>
+<ol><li>Faça o plano no papel, do maior para o menor, e confira no "Planeje à mão" desta página.</li><li>Configure as VLANs e o trunk no SW1 (aula 3.5).</li><li>Configure as subinterfaces do R1 com o primeiro endereço de cada sub-rede.</li><li>Configure cada PC com o segundo endereço.</li><li>Configure os enlaces com o primeiro endereço de cada /30 e, se puder, ligue um segundo roteador com o outro.</li><li>Rode <code>show ip interface brief</code> e <code>show ip route connected</code> e teste o ping entre as VLANs.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Pings entre os 4 PCs com sucesso.</li><li>A tabela do plano, com o agregado da filial (10.60.0.0/22) e a reserva.</li><li>A justificativa escrita da ordem de alocação e a decisão sobre a folga de 1 endereço na VLAN 30.</li></ul>
+<h3>Se der errado</h3><ul><li><code>% … overlaps with …</code>: um prefixo mais curto que o do plano numa subinterface.</li><li>PC sem gateway: máscara de outra sub-rede, ou VLAN errada.</li><li>Enlaces <code>down</code>: falta o roteador do outro lado. Uma loopback com outro endereço do mesmo /30 é recusada.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

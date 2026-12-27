@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:260px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:70px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.saida{white-space:pre-wrap;word-break:break-all;font-size:12px;margin:6px 0 0}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const int=(v,a,b)=>{v=String(v).trim().replace(/\./g,"");return/^\d+$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const linhas=t=>t.split(/\r?\n/).map((l,i)=>[i+1,l.trim()]).filter(x=>x[1]);
+const dur=s=>s<1?fmt(s*1000,1)+" ms":s<120?fmt(s)+" s":s<7200?fmt(s,0)+" s ("+fmt(s/60,1)+" min)":fmt(s/3600,1)+" h";
+
+/* ---------- 1. cadeia de NTP ---------- */
+function cadeia(fTxt,cTxt,dTxt){
+ const E=[],F=new Map(),C=new Map(),nome=new Map(),k=s=>{const x=s.toLowerCase();if(!nome.has(x))nome.set(x,s);return x};
+ for(const[n,l]of linhas(fTxt)){const m=/^(\S+)\s+(\d+)$/.exec(l);if(m&&+m[2]>=1&&+m[2]<=15)F.set(k(m[1]),+m[2]);else E.push(`Fontes, linha ${n}: "nome estrato", com estrato de 1 a 15, como ISP 3.`)}
+ for(const[n,l]of linhas(cTxt)){const p=l.split(/[\s,]+/).filter(Boolean);if(p.length<2){E.push(`Quem segue quem, linha ${n}: "equipamento fonte", como R1 R2.`);continue}
+  const a=k(p[0]),s=p.slice(1).map(k);if(s.includes(a)){E.push(`Quem segue quem, linha ${n}: ${esc(p[0])} não pode seguir a si mesmo.`);continue}
+  C.set(a,[...new Set([...(C.get(a)||[]),...s])])}
+ const D=new Set();for(const x of dTxt.split(/[\s,]+/).filter(Boolean)){const y=x.toLowerCase();if(F.has(y)||C.has(y))D.add(y);else E.push(`Fora do ar: ${esc(x)} não está nas listas.`)}
+ for(const[a,s]of C)for(const x of s)if(!F.has(x)&&!C.has(x))E.push(`${esc(nome.get(x))} é seguido por ${esc(nome.get(a))}, mas não está nas fontes nem segue ninguém.`);
+ if(!F.size&&!E.length)E.push("Escreva pelo menos uma fonte.");
+ if(E.length)return{erro:[...new Set(E)]};
+ const calc=off=>{const S=new Map(),por=new Map();for(const[f,n]of F)if(!off.has(f)){S.set(f,n);por.set(f,null)}
+  for(let v=0;v<=C.size+1;v++)for(const[a,s]of C){if(off.has(a))continue;for(const x of s)if(S.has(x)&&S.get(x)+1<=15&&(!S.has(a)||S.get(x)+1<S.get(a))){S.set(a,S.get(x)+1);por.set(a,x)}}
+  return{S,por}};
+ const antes=calc(new Set()),agora=calc(D);
+ return{D,nome,antes,agora,C,todos:[...new Set([...F.keys(),...C.keys()])]}}
+const NTP=[
+["Lab 10.3","ISP 3","R2 ISP\nR1 R2\nR3 R2",""],
+["Exemplo 10.6.1","a.ntp.br 2\nb.ntp.br 2","R2 a.ntp.br b.ntp.br\nR1 R2\nR3 R2\nSW1 R1",""],
+["Cai uma fonte","a.ntp.br 2\nb.ntp.br 2","R2 a.ntp.br b.ntp.br\nR1 R2\nR3 R2\nSW1 R1","a.ntp.br"],
+["Cai a Internet","a.ntp.br 2\nb.ntp.br 2","R2 a.ntp.br b.ntp.br\nR1 R2\nR3 R2\nSW1 R1","a.ntp.br b.ntp.br"],
+["Com relógio reserva","a.ntp.br 2\nb.ntp.br 2\nR2 8","R2 a.ntp.br b.ntp.br\nR1 R2\nR3 R2\nSW1 R1","a.ntp.br b.ntp.br"],
+["Laço sem fonte","ISP 3","R2 ISP\nR1 R3\nR3 R1",""]];
+
+/* ---------- 2. logs ---------- */
+function lerHora(s){const m=/^(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?$/.exec(s);if(!m||+m[1]>23||+m[2]>59||+m[3]>59)return null;return((+m[1]*60+ +m[2])*60+ +m[3])*1000+ +((m[4]||"0").padEnd(3,"0"))}
+const DIA=86400000;
+function horaTxt(ms){const d=Math.floor(ms/DIA),r=ms-d*DIA,p=(n,c)=>String(n).padStart(c,"0");return p(Math.floor(r/3600000),2)+":"+p(Math.floor(r/60000)%60,2)+":"+p(Math.floor(r/1000)%60,2)+"."+p(r%1000,3)+(d<0?" (dia anterior)":d>0?" (dia seguinte)":"")}
+function ordena(rTxt,lTxt){const E=[],O=new Map(),L=[];
+ for(const[n,l]of linhas(rTxt)){const m=/^(\S+)\s+([+\-−]?)(\d+(?:[.,]\d+)?)$/.exec(l);if(m&&+m[3].replace(",",".")<=86400)O.set(m[1].toLowerCase(),Math.round((m[2]&&m[2]!=="+"?-1:1)*m[3].replace(",",".")*1000));else E.push(`Erro do relógio, linha ${n}: "equipamento segundos", como R3 -90 (até 86.400 s).`)}
+ for(const[n,l]of linhas(lTxt)){const m=/^(\S+)\s+(\S+)\s+(.+)$/.exec(l),h=m&&lerHora(m[2]);if(m&&h!==null)L.push({n,eq:m[1],h,t:m[3],semO:!O.has(m[1].toLowerCase()),c:h-(O.get(m[1].toLowerCase())||0)});else E.push(`Evento, linha ${n}: "equipamento hh:mm:ss.mmm texto", como R1 00:41:06.837 G0/2 desligada.`)}
+ if(!L.length&&!E.length)E.push("Escreva pelo menos um evento.");
+ if(E.length)return{erro:E};
+ const a=[...L].sort((x,y)=>x.h-y.h||x.n-y.n),b=[...L].sort((x,y)=>x.c-y.c||x.n-y.n);
+ return{a,b,muda:a.some((x,i)=>x!==b[i]),sem:[...new Set(L.filter(x=>x.semO).map(x=>x.eq))]}}
+const LOGS=[
+["Lab 10.3, como medido","R1 0\nR3 0","R1 00:41:06.837 G0/2 desligada\nR3 00:41:06.838 G0/1 caiu (vizinho desligou)\nR3 00:41:17.891 G0/1 de volta"],
+["R3 atrasado 90 s","R1 0\nR3 -90","R1 00:41:06.837 G0/2 desligada\nR3 00:39:36.838 G0/1 caiu (vizinho desligou)\nR3 00:39:47.891 G0/1 de volta"],
+["R3 no fuso BRT, R1 em UTC","R1 0\nR3 -10800","R1 14:41:06.837 G0/2 desligada\nR3 11:41:06.838 G0/1 caiu (vizinho desligou)\nR3 11:41:17.891 G0/1 de volta"]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const o=$("kOut"),r=cadeia($("kF").value,$("kC").value,$("kD").value);if(r.erro){o.innerHTML=erro(r.erro);return}
+  const sem=[],lin=r.todos.map(x=>{const nm=esc(r.nome.get(x)),s=r.agora.S.get(x),p=r.agora.por.get(x),a=r.antes.S.get(x);let c,t;
+   if(r.D.has(x)){c="ruim";t="fora do ar"}
+   else if(s!==undefined){c="ok";t=p===null?"fonte: usa a própria referência":`segue ${esc(r.nome.get(p))} (${r.agora.S.get(p)} + 1)`;if(a!==undefined&&a!==s)t+=`; antes era ${a}`}
+   else if(a!==undefined){c="med";t="perdeu a referência: segue com o próprio relógio";sem.push(nm)}
+   else{c="ruim";t=(r.C.get(x)||[]).some(f=>r.agora.S.get(f)===15)?"a fonte já está no estrato 15: o limite":"nunca teve caminho até uma fonte: não sincroniza"}
+   return`<tr><td class="mono">${nm}</td><td class="${c}">${s!==undefined?s:r.D.has(x)?"—":a!==undefined?"sem fonte":"16"}</td><td>${t}</td></tr>`}).join("");
+  o.innerHTML=`<div class="tw"><table><tr><th>Equipamento</th><th>Estrato</th><th>Situação</th></tr>${lin}</table></div>${sem.length?`<p style="margin:8px 0 0"><b>${sem.join(", ")}:</b> a hora não fica errada de repente. Pela RFC 5905, a incerteza cresce 15 µs por segundo, e a fonte fica inapta quando passa de 1 s: no máximo cerca de <b>18,5 horas</b> depois da última resposta.</p>`:""}`};
+ ["kF","kC","kD"].forEach(i=>$(i).oninput=R1);
+ document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const p=NTP[+b.dataset.n];$("kF").value=p[1];$("kC").value=p[2];$("kD").value=p[3];R1()});
+ document.querySelector("[data-n]").click();
+ /* 2 reach */
+ const R2=()=>{const o=$("hOut"),s=$("hI").value.trim();if(!/^[0-7]{1,3}$/.test(s)||parseInt(s,8)>255){o.innerHTML=erro(["Digite um valor octal de 0 a 377 (só algarismos de 0 a 7)."]);return}
+  const b=parseInt(s,8).toString(2).padStart(8,"0"),n=[...b].filter(x=>x==="1").length;
+  const tres=b.slice(5)==="000";
+  o.innerHTML=`<p style="margin:0"><span class="mono">${esc(s)}</span> em octal = <span class="mono">${b}</span> em binário</p>
+<div class="ops">${[...b].map((x,i)=>`<span class="${x==="1"?"ok":"ruim"}">${x==="1"?"✓":"✗"}${i===0?" mais antiga":i===7?" última":""}</span>`).join("")}</div>
+<p style="margin:6px 0 0">${n===0?`<span class="ruim">Inalcançável:</span> nenhuma das 8 últimas consultas teve resposta válida.`:`<span class="${n===8?"ok":"med"}">Alcançável:</span> ${n} de 8 consultas com resposta.${tres?" As três últimas falharam: confira a fonte e o caminho.":/^0+1+$/.test(b)?" Só as mais recentes têm resposta: a associação começou há pouco ou voltou a responder.":""}`}</p>
+${n?`<p style="margin:6px 0 0">Alcançável não é o mesmo que sincronizado: confirme no <span class="mono">show ntp status</span>.</p>`:""}`};
+ $("hI").oninput=R2;document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{$("hI").value=b.dataset.r;R2()});document.querySelector("[data-r]").click();
+ /* 3 TFTP */
+ const R3=()=>{const o=$("tOut"),E=[],T=int($("tT").value,1,1e11),B=int($("tB").value,8,65464),r=num($("tR").value,0,10000),W=num($("tW").value,0.001,1e6);
+  if(T===null)E.push("Tamanho: bytes, inteiro de 1 a 100.000.000.000.");if(B===null)E.push("Bloco: inteiro de 8 a 65.464 bytes (RFC 2348).");if(r===null)E.push("RTT: de 0 a 10.000 ms.");if(W===null)E.push("Banda: de 0,001 a 1.000.000 Mbit/s.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const n=Math.floor(T/B)+1,ult=T%B,te=n*r/1000,tx=(T+n*32)*8/(W*1e6),tt=te+tx;
+  o.innerHTML=`<p style="margin:0">${fmt(T,0)} ${T===1?"byte":"bytes"} em blocos de ${fmt(B,0)}: <b>${fmt(n,0)} ${n===1?"bloco":"blocos"}</b>, o último com ${fmt(ult,0)} ${ult===1?"byte":"bytes"}${ult===0?" (vazio: é ele que avisa o fim)":""}.</p>
+<div class="tw"><table><tr><td>Espera (blocos × RTT)</td><td>${dur(te)}</td><td>${fmt(te/tt*100,1)}%</td></tr><tr><td>Transmissão dos bits</td><td>${dur(tx)}</td><td>${fmt(tx/tt*100,1)}%</td></tr><tr><th>Total</th><th>${dur(tt)}</th><th>${fmt(T*8/tt/1e6,tt>0&&T*8/tt/1e6<1?3:1)} Mbit/s</th></tr></table></div>
+<p style="margin:6px 0 0">${te>tx?`<span class="med">O RTT domina:</span> aumentar a banda quase não ajuda. Ajudam um bloco maior, um servidor mais perto ou SCP/HTTPS.`:`<span class="ok">A banda domina:</span> com RTT tão baixo, o "pare e espere" pesa pouco.`}</p>
+${B>1468?`<p style="margin:6px 0 0"><span class="med">Atenção:</span> com MTU de 1500, cada bloco acima de 1468 bytes é fragmentado (bloco + 4 do TFTP + 8 do UDP + 20 do IPv4).</p>`:""}${n>65535?`<p style="margin:6px 0 0"><span class="med">Atenção:</span> o número do bloco tem 16 bits (até 65.535). Este arquivo precisa de ${fmt(n,0)} blocos: só funciona se os dois lados aceitarem que a contagem recomece. Com bloco maior, o número cai.</p>`:""}`};
+ ["tT","tB","tR","tW"].forEach(i=>$(i).oninput=R3);
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const u=b.dataset.t.split("|");["tT","tB","tR","tW"].forEach((i,k)=>$(i).value=u[k]);R3()});document.querySelector("[data-t]").click();
+ /* 4 logs */
+ const R4=()=>{const o=$("lOut"),r=ordena($("lR").value,$("lL").value);if(r.erro){o.innerHTML=erro(r.erro);return}
+  o.innerHTML=`<p style="margin:0">${r.muda?`<span class="ruim">A ordem dos logs engana.</span> Com os relógios corrigidos, a sequência é outra.`:`<span class="ok">A ordem dos logs está certa.</span>`}</p>
+<div class="tw"><table><tr><th>Ordem real</th><th>Equip.</th><th>Hora no log</th><th>Hora corrigida</th><th>Evento</th></tr>${r.b.map((x,i)=>{const j=r.a.indexOf(x);return`<tr><td>${i+1}${j!==i?` <span class="med">(no log: ${j+1})</span>`:""}</td><td class="mono">${esc(x.eq)}</td><td class="mono">${horaTxt(x.h)}</td><td class="mono">${horaTxt(x.c)}</td><td>${esc(x.t)}</td></tr>`}).join("")}</table></div>
+${r.sem.length?`<p style="margin:6px 0 0"><span class="med">Sem erro informado:</span> ${r.sem.map(esc).join(", ")} (tratado como relógio certo).</p>`:""}`};
+ ["lR","lL"].forEach(i=>$(i).oninput=R4);
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{const p=LOGS[+b.dataset.l];$("lR").value=p[1];$("lL").value=p[2];R4()});document.querySelector("[data-l]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.6 — NTP, DHCP, FTP e TFTP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCST 1.5; retomada do CCNA v2.0 1.7 · Conteúdo da aula, o Lab 10.3 medido no Packet Tracer 9.0.1 e testes no Windows 11",
+deck:window.DECK,
+mapa:{centro:["Infraestrutura"],ramos:[["NTP",["UDP 123","estrato","reach","associations/status"]],["Relógio",["logs","certificados","evidência","fuso ou UTC"]],["DHCP",["67 e 68","DORA","opção 42","opção 150"]],["FTP",["controle 21","ativo","passivo","senha em claro"]],["TFTP",["UDP 69","512 bytes","ACK por bloco","blksize"]],["Alternativas",["SCP","SFTP","HTTPS"]]]},
+anim:{html:`<div class="card"><h2>Cadeia de NTP</h2>
+<label class="rot" for="kF">Fontes com referência própria (nome e estrato)</label><textarea id="kF" class="cola" style="min-height:56px" spellcheck="false"></textarea>
+<label class="rot" for="kC">Quem segue quem (equipamento e uma ou mais fontes)</label><textarea id="kC" class="cola" style="min-height:84px" spellcheck="false"></textarea>
+<div class="form"><label for="kD">Fora do ar</label><input id="kD" spellcheck="false"></div>
+<div class="ops">${NTP.map((p,i)=>`<button class="btn sec" data-n="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="kOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo didático: entre várias fontes, cada equipamento usa a de menor estrato. Em 18/12/2026, o a.ntp.br e o b.ntp.br responderam com estrato 2. O NTP real também compara atraso, variação e concordância entre as fontes. "Com relógio reserva" representa <span class="mono">ntp master 8</span> no R2.</p></div>
+<div class="card"><h2>Ler o reach</h2>
+<div class="form"><label for="hI">Coluna reach (octal)</label><input id="hI" inputmode="numeric" spellcheck="false"></div>
+<div class="ops"><button class="btn sec" data-r="377">377</button><button class="btn sec" data-r="177">177 (IOL do Lab 10.3)</button><button class="btn sec" data-r="1">1</button><button class="btn sec" data-r="370">370</button><button class="btn sec" data-r="0">0</button></div>
+<div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Tempo de um TFTP</h2>
+<div class="form"><label for="tT">Arquivo (bytes)</label><input id="tT" inputmode="numeric"><label for="tB">Bloco (bytes)</label><input id="tB" inputmode="numeric">
+<label for="tR">RTT (ms)</label><input id="tR" inputmode="decimal"><label for="tW">Banda (Mbit/s)</label><input id="tW" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-t="20000000|512|50|100">Exemplo 10.6.2</button><button class="btn sec" data-t="20000000|1432|50|100">Bloco de 1432</button><button class="btn sec" data-t="20000000|512|50|1000">10× a banda</button><button class="btn sec" data-t="20000000|512|0,5|100">LAN, RTT de 0,5 ms</button><button class="btn sec" data-t="100000000|512|50|100">Arquivo de 100 MB</button><button class="btn sec" data-t="1024|512|10|100">1024 bytes</button></div>
+<div class="reco" id="tOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">A conta soma um RTT por bloco e o tempo de transmitir os dados com 32 bytes de cabeçalhos (TFTP, UDP e IPv4). As bandas e o RTT de LAN dos atalhos são valores de exemplo.</p></div>
+<div class="card"><h2>Relógios e logs</h2>
+<label class="rot" for="lR">Erro do relógio, em segundos (+ adiantado, − atrasado)</label><textarea id="lR" class="cola" style="min-height:56px" spellcheck="false"></textarea>
+<label class="rot" for="lL">Eventos (equipamento, hora do log e texto)</label><textarea id="lL" class="cola" spellcheck="false"></textarea>
+<div class="ops">${LOGS.map((p,i)=>`<button class="btn sec" data-l="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="lOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">O primeiro atalho usa os horários do Lab 10.3. Nos outros dois, o erro do R3 é um exercício aplicado aos mesmos eventos (no do fuso, com a hora mudada para a tarde). A ferramenta considera que todas as horas são do mesmo dia.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Portas</h2><table><tr><td>NTP</td><td class="mono">UDP 123</td></tr><tr><td>DHCP</td><td class="mono">UDP 67 (servidor), 68 (cliente)</td></tr><tr><td>FTP</td><td class="mono">TCP 21 + conexão de dados</td></tr><tr><td>TFTP</td><td class="mono">UDP 69 + porta da transferência</td></tr></table></div>
+<div class="card"><h2>Comandos do IOS</h2><table><tr><td class="mono">ntp server IP</td><td>seguir uma fonte</td></tr><tr><td class="mono">ntp master N</td><td>ser a fonte (laboratório)</td></tr><tr><td class="mono">clock timezone BRT -3</td><td>fuso</td></tr><tr><td class="mono">show ntp associations</td><td>* = escolhida; reach</td></tr><tr><td class="mono">show ntp status</td><td>sincronizado? estrato?</td></tr><tr><td class="mono">show clock detail</td><td>hora e fonte da hora</td></tr></table></div>
+<div class="card"><h2>Códigos do TFTP</h2><table><tr><td>1 RRQ · 2 WRQ</td><td>ler · gravar</td></tr><tr><td>3 DATA · 4 ACK</td><td>bloco · confirmação</td></tr><tr><td>5 ERROR · 6 OACK</td><td>erro · aceite de opções</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de infraestrutura",intro:"Escolha a melhor resposta.",fim:"Confira o relógio antes de confiar nos logs.",casos:[
+{p:"🕒 O roteador mostra a hora certa. Está sincronizado?",o:["Conferir show ntp status","Sim, a hora está certa"],c:0,e:"Pode ser manual."},
+{p:"⏳ NTP configurado há 2 minutos e ainda em estrato 16; o ping responde.",o:["Esperar e conferir o reach","Trocar o roteador"],c:0,e:"No lab, até 8 min."},
+{p:"📡 reach 0 há meia hora.",o:["Conferir rota e UDP 123 até a fonte","Só esperar mais"],c:0,e:"Sem resposta."},
+{p:"🐢 Imagem de 20 MB por TFTP na WAN levou mais de 30 minutos.",o:["Usar SCP ou HTTPS","Dobrar a banda"],c:0,e:"O RTT domina."},
+{p:"☎️ Os telefones IP não se registram depois de mexer no DHCP.",o:["Conferir a opção 150","Conferir a opção 42"],c:0,e:"Servidor TFTP."},
+{p:"🔥 O login no FTP funciona, mas a listagem trava atrás do NAT.",o:["Usar o modo passivo","Trocar a senha"],c:0,e:"Conexão de dados."},
+{p:"🧾 Os logs de dois roteadores diferem exatamente 3 horas.",o:["Um está em UTC e o outro em BRT","O NTP falhou nos dois"],c:0,e:"Fuso."},
+{p:"🔐 Pedido: backup de configuração por FTP pela Internet.",o:["Recusar; usar SCP ou SFTP","Aceitar com senha forte"],c:0,e:"Senha em claro."}]},
+quiz:[
+{p:"Porta do NTP:",o:["UDP 123","TCP 123","UDP 69"],c:0,e:"A 69 é do TFTP; a 161, do SNMP."},
+{p:"Estrato 16 significa:",o:["Não sincronizado","Relógio atômico","Fonte de reserva"],c:0,e:"Os estratos válidos vão até 15."},
+{p:"Servidor em estrato 3; o cliente dele fica em:",o:["4","3","2"],c:0,e:"Cada nível soma 1."},
+{p:"O * no show ntp associations marca:",o:["A fonte escolhida","A fonte com erro","A fonte manual"],c:0,e:"Sem o asterisco, ainda não há fonte escolhida."},
+{p:"reach 377 quer dizer:",o:["As 8 últimas consultas tiveram resposta","377 respostas recebidas","377 ms de atraso"],c:0,e:"377 em octal são oito bits 1: oito respostas."},
+{p:"Opção do DHCP para servidores NTP:",o:["42","150","67"],c:0,e:"A 150 indica o TFTP dos telefones Cisco."},
+{p:"O TFTP sabe que o arquivo acabou quando:",o:["Chega um bloco menor que o tamanho combinado","O servidor fecha a conexão TCP","Chega o código 5"],c:0,e:"O tamanho do bloco é o próprio aviso de fim."},
+{p:"Arquivo de 1024 bytes em blocos de 512:",o:["3 blocos","2 blocos","1 bloco"],c:0,e:"Dois blocos cheios e um vazio, para avisar o fim."},
+{p:"No FTP passivo, quem abre a conexão de dados?",o:["O cliente","O servidor","O roteador"],c:0,e:"Por isso o passivo passa por NAT e firewall do lado do cliente."},
+{p:"Autenticação do TFTP:",o:["Nenhuma","Usuário e senha","Certificado"],c:0,e:"Use só em rede de gerência isolada."}],
+flash:[["NTP","Sincroniza relógios; UDP 123."],["Estrato","Distância até a referência."],["Estrato 1","Servidor ligado à referência."],["Estrato 16","Não sincronizado."],["reach","8 últimas consultas, em octal."],["ntp master","O roteador vira a fonte; só laboratório."],["show clock detail","Mostra a fonte da hora."],["DORA","Discover, Offer, Request, ACK."],["Opção 42","Servidores NTP."],["Opção 150","Servidor TFTP (Cisco)."],["FTP ativo","O servidor abre a conexão de dados."],["FTP passivo","O cliente abre as duas."],["TFTP","UDP 69, sem autenticação."],["blksize","8 a 65.464 bytes (RFC 2348)."],["Pare e espere","Um bloco por RTT."]],
+pratica:{aba:"Relógio, TFTP e Lab 10.3",html:`<div class="card"><h2>1. O relógio do Windows</h2>
+<p class="aviso">Só comandos de consulta: nada muda no PC. No PowerShell comum, sem administrador.</p>
+<ol class="passos"><li><span class="mono">w32tm /query /status</span>: anote a Camada (estrato), a Fonte e a Última Sincronização.</li>
+<li><span class="mono">w32tm /stripchart /computer:a.ntp.br /samples:4 /dataonly</span>: veja a diferença entre o seu relógio e o NTP.br.</li>
+<li>Pela camada do PC, calcule o estrato da fonte dele.</li></ol>
+<details><summary>Resultado medido (17/12/2026)</summary><p>Camada 5, fonte <span class="mono">time.windows.com</span>; logo, a fonte estava no estrato 4. Diferença para o <span class="mono">a.ntp.br</span>: de +0,065 s a +0,075 s em 4 amostras. O comando <span class="mono">w32tm /query /source</span> deu "Acesso negado" sem administrador; o <span class="mono">/status</span> já mostra a fonte.</p></details></div>
+<div class="card"><h2>2. TFTP no próprio PC</h2>
+<p class="aviso">Usa o <span class="mono">tftp_teste.py</span> desta pasta. Servidor e cliente rodam em 127.0.0.1; nada sai do PC nem é gravado em disco.</p>
+<ol class="passos"><li>Abra o PowerShell na pasta desta aula.</li>
+<li><span class="mono">python tftp_teste.py</span> (200.000 bytes, RTT imitado de 10 ms).</li>
+<li><span class="mono">python tftp_teste.py --blksize 1432</span></li>
+<li><span class="mono">python tftp_teste.py --rtt 0</span></li>
+<li>Antes de cada um, preveja o número de blocos na ferramenta "Tempo de um TFTP".</li></ol>
+<details><summary>Resultado medido (17/12/2026)</summary><div class="tw"><table><tr><th>Teste</th><th>Blocos</th><th>Tempo</th><th>Blocos × RTT</th></tr><tr><td>512 bytes, 10 ms</td><td>391</td><td>4,17 s</td><td>3,91 s</td></tr><tr><td>1432 bytes, 10 ms</td><td>140</td><td>1,49 s</td><td>1,40 s</td></tr><tr><td>512 bytes, sem RTT</td><td>391</td><td>0,02 s</td><td>0 s</td></tr></table></div></details></div>
+<div class="card"><h2>3. NTP no Packet Tracer (Lab 10.3, passo 1)</h2>
+<p class="aviso"><b>Medido:</b> Packet Tracer 9.0.1, em 04/12/2026, na rede do Lab 10.2.</p>
+<ol class="passos"><li>No ISP: <span class="mono">ntp master 3</span> (só laboratório).</li>
+<li>No R2: <span class="mono">ntp server 203.0.113.1</span>. No R1: <span class="mono">ntp server 10.0.12.2</span>. No R3: <span class="mono">ntp server 10.0.23.1</span>.</li>
+<li>Em todos: <span class="mono">clock timezone BRT -3</span>.</li>
+<li>Espere e confira com <span class="mono">show ntp associations</span>, <span class="mono">show ntp status</span> e <span class="mono">show clock detail</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Roteador</th><th>Estrato</th><th>Tempo até sincronizar</th></tr><tr><td>R2</td><td>4</td><td>menos de 1 min</td></tr><tr><td>R1</td><td>5</td><td>cerca de 2 min</td></tr><tr><td>R3</td><td>5</td><td>cerca de 8 min</td></tr></table></div>
+<p style="margin:6px 0 0">O próprio ISP mostra <span class="mono">stratum 1</span> no Packet Tracer, mas os clientes o veem como 3. O <span class="mono">show clock detail</span> mostrou <span class="mono">Time source is NTP</span> nos quatro.</p>
+<p style="margin:6px 0 0"><b>Limitação:</b> no IOL do EVE-NG, o NTP não sincronizou em 15 minutos. Use IOSv, CSR ou equipamento real.</p></details>
+<p>Os demais passos do Lab 10.3 (logs e SNMP) ficam para a aula 10.7.</p>
+<h3>Critério de aprovação</h3><p>O estrato de cada roteador explicado pela cadeia, a fonte da hora confirmada no <span class="mono">show clock detail</span> e a resposta: se o ISP cair, até quando os horários ainda servem como evidência?</p></div>`}
+});
+</script>
+</body>
+</html>

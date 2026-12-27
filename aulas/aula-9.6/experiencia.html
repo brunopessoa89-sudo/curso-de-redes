@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:220px}
+.chk{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+tr.perd td{background:rgba(220,38,38,.10)}tr.dup td{background:rgba(217,119,6,.10)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const lista=(s,a,b,max)=>{s=s.trim();if(!s)return[];const p=s.split(/[\s;]+/);if(p.length>max)return null;const r=[];for(const x of p){const v=num(x,a,b);if(v===null)return null;r.push(v)}return r};
+const ms=v=>v>=1000?fmt(v/1000,3)+" s":fmt(v,2)+" ms";
+
+/* ---------- 1. Temporizador (RFC 6298) ---------- */
+function rtoSerie(s0,v0,amostras,errada){let s=s0,v=v0;const L=[];
+ for(const R of amostras){if(s===null){s=R;v=R/2}else if(errada){s=0.875*s+0.125*R;v=0.75*v+0.25*Math.abs(s-R)}else{v=0.75*v+0.25*Math.abs(s-R);s=0.875*s+0.125*R}L.push({R,s,v,rto:s+4*v})}
+ return L}
+
+/* ---------- 2. Perdas e ACKs duplicados ---------- */
+function perdas(N,seq0,T,perd,sack){const rec=new Set(),R=[];let esp=seq0,dup=0,ultAck=null;
+ for(let i=1;i<=N;i++){const sq=seq0+(i-1)*T;
+  if(perd.has(i)){R.push({i,sq,perdido:true});continue}
+  rec.add(i);while(rec.has((esp-seq0)/T+1))esp+=T;
+  if(esp===ultAck)dup++;else dup=0;ultAck=esp;
+  let bl=[];if(sack){let k=N;const blocos=[];let fim=null;for(let j=N;j>=1;j--){const dentro=rec.has(j)&&seq0+(j-1)*T>=esp;if(dentro&&fim===null)fim=j;if((!dentro||j===1)&&fim!==null){const ini=dentro?j:j+1;blocos.push([ini,fim]);fim=null}}
+   const atual=blocos.find(b=>i>=b[0]&&i<=b[1]);bl=[atual,...blocos.filter(b=>b!==atual)].filter(Boolean).slice(0,3).map(b=>`${seq0+(b[0]-1)*T}–${seq0+b[1]*T}`)}
+  R.push({i,sq,ack:esp,dup,bl})}
+ const buracos=[...perd].sort((a,b)=>a-b),acima=h=>[...rec].filter(j=>j>h).length;
+ let rodadas=[],timeout=false;
+ if(sack){const det=buracos.filter(h=>acima(h)>=3),nd=buracos.filter(h=>acima(h)<3);
+  if(det.length)rodadas.push({tipo:"rápida",segs:det});if(nd.length){timeout=true;rodadas.push({tipo:"temporizador",segs:nd})}}
+ else{buracos.forEach((h,k)=>{if(k===0){if(acima(h)>=3)rodadas.push({tipo:"rápida",segs:[h]});else{timeout=true;rodadas.push({tipo:"temporizador",segs:[h]})}}else rodadas.push({tipo:"ACK parcial",segs:[h]})})}
+ return{R,rodadas,timeout,final:seq0+N*T}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const A=()=>{const o=$("rOut"),E=[],si=$("rS").value.trim(),vi=$("rV").value.trim();
+  const s0=si===""?null:num(si,0.01,600000),v0=vi===""?null:num(vi,0,600000),am=lista($("rA").value,0.01,600000,30),mn=+$("rM").value,ex=int($("rX").value,0,16);
+  if(si!==""&&s0===null)E.push("SRTT inicial: de 0,01 a 600.000 ms, ou vazio para começar pela primeira amostra.");
+  if(vi!==""&&v0===null)E.push("RTTVAR inicial: de 0 a 600.000 ms, ou vazio.");
+  if((si==="")!==(vi===""))E.push("Informe SRTT e RTTVAR juntos, ou deixe os dois vazios.");
+  if(am===null)E.push("Amostras: até 30 números de 0,01 a 600.000 ms, separados por espaço ou ponto e vírgula.");
+  else if(!am.length&&s0===null)E.push("Sem SRTT inicial, informe pelo menos uma amostra.");
+  if(ex===null)E.push("Expirações: de 0 a 16.");
+  if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}
+  const err=$("rE").checked,L=rtoSerie(s0,v0,am,false),W=err?rtoSerie(s0,v0,am,true):null,teto=mn===200?120000:Infinity,ap=r=>Math.min(Math.max(r,mn),teto);
+  let rto=L.length?L[L.length-1].rto:s0+4*v0;
+  let h=`<div class="tw"><table><tr><th>#</th><th>Amostra</th><th>RTTVAR</th><th>SRTT</th><th>RTO calculado</th><th>RTO usado</th>${err?"<th>RTO na ordem errada</th>":""}</tr>`;
+  if(s0!==null)h+=`<tr><td>início</td><td>—</td><td>${ms(v0)}</td><td>${ms(s0)}</td><td>${ms(s0+4*v0)}</td><td>${ms(ap(s0+4*v0))}</td>${err?"<td>—</td>":""}</tr>`;
+  L.forEach((l,k)=>h+=`<tr><td>${k+1}</td><td>${ms(l.R)}</td><td>${ms(l.v)}</td><td>${ms(l.s)}</td><td>${ms(l.rto)}</td><td><b>${ms(ap(l.rto))}</b></td>${err?`<td class="${Math.abs(W[k].rto-l.rto)>1e-9?"ruim":""}">${ms(W[k].rto)}</td>`:""}</tr>`);
+  h+="</table></div>";
+  if(ex>0){const seq=[];let r=ap(rto),t=0;for(let k=0;k<=ex;k++){seq.push(r);t+=r;r=Math.min(r*2,teto)}
+   h+=`<p style="margin:6px 0 0"><b>Expirações seguidas:</b> ${seq.map(ms).join(" → ")}. Tempo acumulado até a ${ex+1}ª retransmissão sair e expirar: ${ms(t)}.${teto<Infinity&&seq.some(x=>x>=teto)?' <span class="med">O Linux para de dobrar em 120 s.</span>':""}</p>`}
+  h+=`<p style="margin:6px 0 0">${mn===1000?"Mínimo da RFC 6298 (1 s): numa rede rápida, o RTO usado fica bem acima do calculado.":mn===200?"Mínimo do Linux (200 ms) e teto de 120 s. A conta aqui é simplificada.":"Sem mínimo: o RTO usado é o calculado, como no Exemplo 9.6.2."}${err?" Na coluna da ordem errada, o SRTT foi atualizado antes do RTTVAR.":""}</p>`;
+  o.innerHTML=h};
+ ["rS","rV","rA","rX"].forEach(i=>$(i).oninput=A);["rM","rE"].forEach(i=>$(i).onchange=A);
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const u=b.dataset.r.split("|");$("rS").value=u[0];$("rV").value=u[1];$("rA").value=u[2];$("rM").value=u[3];$("rX").value=u[4];$("rE").checked=u[5]==="1";A()});
+ document.querySelector("[data-r]").click();
+ /* 2 */
+ const P=()=>{const o=$("pOut"),E=[],N=int($("pN").value,1,40),s0=int($("pS").value,0,4e9),T=int($("pT").value,1,65535),ls=$("pL").value.trim();
+  if(N===null)E.push("Segmentos: de 1 a 40.");if(s0===null)E.push("Seq inicial: inteiro de 0 a 4.000.000.000.");if(T===null)E.push("Tamanho: de 1 a 65.535 bytes.");
+  let perd=new Set();if(ls){for(const x of ls.split(/[\s;,]+/)){const v=int(x,1,N||40);if(v===null){E.push(`Perdidos: números de segmento de 1 a ${N||40}, separados por espaço.`);break}perd.add(v)}}
+  if(!E.length&&perd.size===0)E.push("Informe pelo menos um segmento perdido.");
+  if(!E.length&&perd.size===N)E.push("Todos perdidos: não chega nenhum ACK, e só o temporizador age. Deixe ao menos um segmento chegar.");
+  if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}
+  const sk=$("pK").checked,r=perdas(N,s0,T,perd,sk);
+  let h=`<div class="tw"><table><tr><th>#</th><th>seq</th><th>Chega?</th><th>ACK</th>${sk?"<th>Blocos SACK</th>":""}</tr>${r.R.map(x=>x.perdido?`<tr class="perd"><td>${x.i}</td><td>${fmt(x.sq,0)}</td><td>perdido</td><td>—</td>${sk?"<td>—</td>":""}</tr>`:`<tr class="${x.dup?"dup":""}"><td>${x.i}</td><td>${fmt(x.sq,0)}</td><td>sim</td><td>${fmt(x.ack,0)}${x.dup?` (duplicado ${x.dup})`:""}</td>${sk?`<td class="mono">${x.bl.join(" · ")||"—"}</td>`:""}</tr>`).join("")}</table></div>`;
+  const seg=s=>s.map(i=>fmt(s0+(i-1)*T,0)).join(", ");
+  h+=`<ol class="passos">${r.rodadas.map(d=>`<li>${d.tipo==="rápida"?`<span class="ok">Retransmissão rápida</span> de ${seg(d.segs)}: 3 ou mais ${sk?"segmentos confirmados por SACK acima do buraco":"ACKs duplicados"}. Custa cerca de 1 RTT.`:d.tipo==="temporizador"?`<span class="ruim">Temporizador</span> para ${seg(d.segs)}: depois ${d.segs.length>1?"deles":"dele"} chegaram menos de 3 segmentos, então não há ${sk?"blocos SACK suficientes":"3 ACKs duplicados"}. Espera o RTO inteiro.`:`<span class="med">ACK parcial</span>: só depois da retransmissão anterior o ACK aponta para ${seg(d.segs)}, que é retransmitido no RTT seguinte.`}</li>`).join("")}</ol>
+<p style="margin:6px 0 0">Recuperação: <b>${r.rodadas.length} ${r.rodadas.length>1?"rodadas":"rodada"}</b> de retransmissão${r.timeout?(r.rodadas.length>1?", uma delas pelo temporizador":", pelo temporizador"):""}. No fim, o ACK chega a ${fmt(r.final,0)}.${!sk&&perd.size>1?" Com SACK, os buracos detectados iriam juntos na mesma rodada.":""}</p>`;
+  o.innerHTML=h};
+ ["pN","pS","pT","pL"].forEach(i=>$(i).oninput=P);$("pK").onchange=P;
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const u=b.dataset.p.split("|");["pN","pS","pT","pL"].forEach((i,k)=>$(i).value=u[k]);$("pK").checked=u[4]==="1";P()});
+ document.querySelector("[data-p]").click();
+ /* 3 */
+ const V=()=>{const o=$("vOut"),E=[],B=num($("vB").value,0.001,1e6),R=num($("vR").value,0.01,1e4),J=num($("vJ").value,1,1073725440),as=$("vA").value.trim(),Ap=as===""?Infinity:num(as,0.001,1e6);
+  if(B===null)E.push("Banda: de 0,001 a 1.000.000 Mb/s.");if(R===null)E.push("RTT: de 0,01 a 10.000 ms.");if(J===null)E.push("Janela: de 1 a 1.073.725.440 bytes (65.535 × 2¹⁴).");if(Ap===null)E.push("Leitura da aplicação: de 0,001 a 1.000.000 Mb/s, ou vazio.");
+  if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}
+  const tj=J*8/(R/1000)/1e6,v=Math.min(B,tj,Ap),bdp=B*1e6*(R/1000)/8,esc=bdp<=65535?0:Math.ceil(Math.log2(bdp/65535)),quem=v===Ap&&Ap<Math.min(B,tj)?"app":v===tj&&tj<B?"janela":"banda";
+  o.innerHTML=`<div class="tw"><table><tr><th>Limite</th><th>Valor</th></tr>
+<tr><td>Banda do caminho</td><td>${fmt(B)} Mb/s</td></tr>
+<tr><td>Janela ÷ RTT</td><td>${fmt(J,0)} × 8 ÷ ${fmt(R/1000,5)} s = ${fmt(tj)} Mb/s</td></tr>
+${Ap<Infinity?`<tr><td>Leitura da aplicação</td><td>${fmt(Ap)} Mb/s</td></tr>`:""}
+<tr><td><b>Vazão máxima</b></td><td><b>${fmt(v)} Mb/s</b> (${100*v/B<0.01?"menos de 0,01":fmt(100*v/B,100*v/B<1?2:1)}% da banda)</td></tr>
+<tr><td>BDP (banda × RTT)</td><td>${fmt(bdp,0)} bytes</td></tr>
+<tr><td>Escala necessária para o BDP</td><td>${esc>14?'<span class="ruim">acima de 14: impossível com uma conexão</span>':esc===0?"nenhuma (cabe em 65.535)":`${esc} (65.535 × 2<sup>${esc}</sup> = ${fmt(65535*2**esc,0)})`}</td></tr></table></div>
+<p style="margin:6px 0 0">${quem==="janela"?`<span class="ruim">A janela é o gargalo.</span> Seria preciso uma janela de ${fmt(bdp,0)} bytes${J<=65535&&bdp>65535?", o que exige a escala de janela":""}.`:quem==="app"?`<span class="med">A aplicação do receptor é o gargalo.</span> O buffer enche, e a janela anunciada cai até o ritmo de leitura; se a aplicação parar, chega a zero.`:`<span class="ok">A banda é o limite.</span> A janela já cobre o BDP.`}${J>65535?' <span class="muted">Uma janela acima de 65.535 bytes só existe com a escala combinada no SYN.</span>':""}</p>`};
+ ["vB","vR","vJ","vA"].forEach(i=>$(i).oninput=V);
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const u=b.dataset.v.split("|");["vB","vR","vJ","vA"].forEach((i,k)=>$(i).value=u[k]);V()});
+ document.querySelector("[data-v]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.6 — TCP: confiabilidade, temporizador e controle de fluxo",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · Além do CCNA · Conteúdo da aula, os Labs 9.3 e 9.4 medidos num Ubuntu e o controle de fluxo observado no Windows",
+deck:window.DECK,
+mapa:{centro:["Confiabilidade e fluxo"],ramos:[["Detectar perda",["3 ACKs duplicados","temporizador","perda no fim → RTO"]],["SACK",["todos os buracos no mesmo RTT","sem ele: 1 por RTT"]],["RTO",["SRTT α = 0,125","RTTVAR β = 0,25","Karn","backoff ×2"]],["Limites",["mínimo 1 s (RFC)","Linux 200 ms a 120 s"]],["Controle de fluxo",["rwnd","janela zero","sondas"]],["Vazão",["janela ÷ RTT","BDP","escala","autotuning"]]]},
+anim:{html:`<div class="card"><h2>Temporizador passo a passo</h2>
+<div class="form"><label for="rS">SRTT inicial (ms)</label><input id="rS" inputmode="decimal" placeholder="vazio = primeira amostra">
+<label for="rV">RTTVAR inicial (ms)</label><input id="rV" inputmode="decimal" placeholder="vazio = primeira amostra">
+<label for="rA">Amostras de RTT (ms)</label><input id="rA" placeholder="ex.: 140 120 160">
+<label for="rM">Mínimo do RTO</label><select id="rM"><option value="0">sem mínimo (contas da aula)</option><option value="1000">1 s (RFC 6298)</option><option value="200">200 ms, teto 120 s (Linux)</option></select>
+<label for="rX">Expirações seguidas no fim</label><input id="rX" inputmode="numeric"></div>
+<div class="chk"><label><input type="checkbox" id="rE"> Comparar com a ordem errada (SRTT antes do RTTVAR)</label></div>
+<div class="ops"><button class="btn sec" data-r="100|10|140|0|0|0">Exemplo 9.6.2</button><button class="btn sec" data-r="100|10|140|0|0|1">Ordem errada</button><button class="btn sec" data-r="100|10|140|0|3|0">9.6.2 com 3 expirações</button><button class="btn sec" data-r="||50 52 48 51|0|0|0">Primeira amostra</button><button class="btn sec" data-r="||100 300 100 300 100|0|0|0">RTT oscilando</button><button class="btn sec" data-r="||1 1 1 1 1|200|0|0">LAN de 1 ms no Linux</button><button class="btn sec" data-r="||1 1 1 1 1|1000|0|0">LAN com mínimo da RFC</button><button class="btn sec" data-r="||50|200|12|0">12 expirações no Linux</button></div>
+<div class="reco" id="rOut" aria-live="polite"></div></div>
+<div class="card"><h2>Perdas e ACKs duplicados</h2>
+<div class="form"><label for="pN">Segmentos enviados</label><input id="pN" inputmode="numeric">
+<label for="pS">seq do primeiro</label><input id="pS" inputmode="numeric">
+<label for="pT">Bytes por segmento</label><input id="pT" inputmode="numeric">
+<label for="pL">Segmentos perdidos (nº)</label><input id="pL" placeholder="ex.: 2 5"></div>
+<div class="chk"><label><input type="checkbox" id="pK"> SACK nos dois lados</label></div>
+<div class="ops"><button class="btn sec" data-p="5|5001|1000|2|1">Exemplo 9.6.1</button><button class="btn sec" data-p="5|5001|1000|2|0">9.6.1 sem SACK</button><button class="btn sec" data-p="10|1|1448|2 5|0">Duas perdas sem SACK</button><button class="btn sec" data-p="10|1|1448|2 5|1">Duas perdas com SACK</button><button class="btn sec" data-p="5|5001|1000|5|1">Perda do último</button><button class="btn sec" data-p="5|5001|1000|4|1">Perda do penúltimo</button><button class="btn sec" data-p="20|1|1448|3 8 12|0">Três perdas, sem SACK</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo: todos os segmentos saem na mesma janela e o receptor guarda os que chegam fora de ordem. Sem SACK, cada buraco seguinte só aparece no ACK parcial da retransmissão anterior (uma perda por RTT, RFC 2018). Com SACK, um buraco é dado como perdido quando há pelo menos 3 segmentos confirmados acima dele; mostram-se até 3 blocos, o mais recente primeiro.</p></div>
+<div class="card"><h2>O que limita a vazão</h2>
+<div class="form"><label for="vB">Banda do caminho (Mb/s)</label><input id="vB" inputmode="decimal">
+<label for="vR">RTT (ms)</label><input id="vR" inputmode="decimal">
+<label for="vJ">Janela (bytes)</label><input id="vJ" inputmode="numeric">
+<label for="vA">Leitura da aplicação (Mb/s)</label><input id="vA" inputmode="decimal" placeholder="vazio = sem limite"></div>
+<div class="ops"><button class="btn sec" data-v="1000|50|65535|">Exemplo 9.6.3</button><button class="btn sec" data-v="1000|50|6250000|">1 Gb/s com o BDP</button><button class="btn sec" data-v="35233|50,5|65536|">Lab 9.3, cenário 3</button><button class="btn sec" data-v="1000|100|65535|">Lab 9.4, Chamado A</button><button class="btn sec" data-v="1000|1|65535|">LAN de 1 ms</button><button class="btn sec" data-v="1000|50|6250000|80">Aplicação lenta</button><button class="btn sec" data-v="10000|300|1073725440|">10 Gb/s via satélite</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Teto teórico de uma conexão: não considera perdas nem o controle de congestionamento (aula 9.7). No atalho do Lab 9.3, a "banda" é a do cenário 1 (35.233 Mb/s, limite da CPU no ambiente virtual) e o RTT é o medido com o <span class="mono">ping</span>.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>RTO (RFC 6298)</h2><table><tr><td>RTTVAR</td><td class="mono">0,75·RTTVAR + 0,25·|SRTT − R|</td></tr><tr><td>SRTT</td><td class="mono">0,875·SRTT + 0,125·R</td></tr><tr><td>RTO</td><td class="mono">SRTT + 4·RTTVAR</td></tr><tr><td>1ª amostra</td><td>SRTT = R; RTTVAR = R/2</td></tr><tr><td>Sem amostra</td><td>1 s</td></tr><tr><td>Expirou</td><td>RTO × 2</td></tr></table></div>
+<div class="card"><h2>Limites</h2><table><tr><td>RFC 6298</td><td>mínimo 1 s; teto opcional ≥ 60 s</td></tr><tr><td>Linux</td><td>mínimo 200 ms; teto 120 s</td></tr><tr><td>ACK atrasado</td><td>a cada 2 segmentos; &lt; 0,5 s (Linux: até 200 ms)</td></tr></table></div>
+<div class="card"><h2>Sinais de perda</h2><table><tr><td>3 ACKs duplicados</td><td>retransmissão rápida (RFC 5681)</td></tr><tr><td>Temporizador</td><td>retransmite e dobra o RTO</td></tr><tr><td>Sem SACK</td><td>uma perda por RTT (RFC 2018)</td></tr></table></div>
+<div class="card"><h2>Janela</h2><table><tr><td>Vazão máxima</td><td class="mono">janela × 8 ÷ RTT</td></tr><tr><td>BDP</td><td class="mono">banda × RTT</td></tr><tr><td>65.535 B, 50 ms</td><td>≈ 10,5 Mb/s</td></tr><tr><td>65.535 B, 100 ms</td><td>≈ 5,2 Mb/s</td></tr><tr><td>1 Gb/s, 50 ms</td><td>BDP 6,25 MB → escala 7</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de lentidão",intro:"Escolha a melhor resposta.",fim:"Primeiro a conta (janela ÷ RTT), depois a captura, depois os contadores.",casos:[
+{p:"🐢 Enlace de 1 Gb/s, RTT 100 ms, backup estável em 5 Mb/s, sem retransmissões.",o:["Janela de 65.535 B: falta a escala","Enlace com erro"],c:0,e:"65.535 × 8 ÷ 0,1 ≈ 5,2 Mb/s."},
+{p:"🪟 O filtro tcp.analysis.zero_window mostra segmentos vindos do servidor.",o:["A aplicação ou o disco do servidor não acompanha","Congestionamento na WAN"],c:0,e:"A rede está bem."},
+{p:"🔁 Muitas retransmissões; os contadores de CRC das interfaces estão zerados.",o:["Descarte em fila no gargalo","Cabo com defeito"],c:0,e:"Sem erro físico, a suspeita é a fila."},
+{p:"⏱️ Respostas curtas às vezes demoram 200 ms a mais numa LAN de 1 ms.",o:["Perda do último segmento, recuperada pelo temporizador","DNS lento"],c:0,e:"Sem segmentos depois, não há ACKs duplicados. No TCP clássico, sobra o temporizador; a RFC 8985 acrescenta uma sonda para encurtar a espera."},
+{p:"🧮 SRTT 100, RTTVAR 10, amostra 140 ms. O RTO?",o:["175 ms","140 ms"],c:0,e:"105 + 4 × 17,5."},
+{p:"🧩 Duas perdas na mesma janela, sem SACK.",o:["Recupera uma por RTT","Recupera as duas juntas"],c:0,e:"RFC 2018."},
+{p:"⌨️ Terminal remoto engasga ao digitar.",o:["Nagle com ACK atrasado: TCP_NODELAY","Aumentar o MSS"],c:0,e:"Um espera o outro."},
+{p:"📏 1 Gb/s com RTT de 50 ms. Que janela é necessária?",o:["6,25 MB (escala 7)","65.535 B"],c:0,e:"BDP = 10⁹ × 0,05 ÷ 8."}]},
+quiz:[
+{p:"Quantos ACKs duplicados disparam a retransmissão rápida?",o:["3","1","10"],c:0,e:"RFC 5681. Um ou dois podem ser só pacotes fora de ordem."},
+{p:"Ao expirar o temporizador, o RTO:",o:["Dobra","Volta a 1 s","Não muda"],c:0,e:"É o backoff: 175, 350, 700 ms…"},
+{p:"No cálculo do RTO, vem primeiro:",o:["O RTTVAR, com o SRTT anterior","O SRTT","O RTO"],c:0,e:"Inverter a ordem muda o resultado."},
+{p:"RTO com SRTT 105 e RTTVAR 17,5 ms:",o:["175 ms","122,5 ms","105 ms"],c:0,e:"105 + 4 × 17,5."},
+{p:"Algoritmo de Karn:",o:["Não mede RTT em retransmissões","Dobra o RTO","Junta segmentos pequenos"],c:0,e:"O ACK pode ser de qualquer um dos envios; com timestamps, a dúvida some."},
+{p:"RTO mínimo recomendado pela RFC 6298:",o:["1 s","200 ms","60 s"],c:0,e:"O Linux usa 200 ms."},
+{p:"Janela zero indica:",o:["O receptor não está lendo","Perda na rede","Fim da conexão"],c:0,e:"O buffer dele encheu; o remetente para e envia sondas."},
+{p:"Vazão máxima com 65.535 B e RTT 50 ms:",o:["≈ 10,5 Mb/s","≈ 1 Gb/s","≈ 65 Mb/s"],c:0,e:"65.535 × 8 ÷ 0,05 s."},
+{p:"BDP de 1 Gb/s com RTT 50 ms:",o:["6,25 MB","50 MB","65.535 B"],c:0,e:"10⁹ × 0,05 = 50 Mbit; ÷ 8 = 6,25 MB."},
+{p:"TCP_NODELAY desliga:",o:["O algoritmo de Nagle","O ACK atrasado","O SACK"],c:0,e:"Assim, os pedaços pequenos saem na hora."}],
+flash:[["Retransmissão rápida","3 ACKs duplicados (RFC 5681)."],["Temporizador","Retransmite e dobra o RTO."],["Perda do último segmento","No TCP clássico, só o temporizador recupera. A RFC 8985 acrescenta uma sonda."],["Sem SACK","Uma perda por RTT."],["RTTVAR","0,75·RTTVAR + 0,25·|SRTT − R|."],["SRTT","0,875·SRTT + 0,125·R."],["RTO","SRTT + 4·RTTVAR."],["Karn","Não medir RTT em retransmissões."],["RTO mínimo","1 s (RFC) · 200 ms (Linux)."],["rwnd","Buffer − (recebido − lido)."],["Janela zero","Receptor não lê; sondas."],["Vazão máxima","Janela × 8 ÷ RTT."],["BDP","Banda × RTT."],["ACK atrasado","A cada 2 segmentos; < 0,5 s."],["TCP_NODELAY","Desliga o Nagle."]],
+pratica:{aba:"Labs 9.3 e 9.4 e fluxo",html:`<div class="card"><h2>Atraso e janela (Lab 9.3, cenários 1 a 3)</h2>
+<p class="aviso"><b>Medido:</b> Ubuntu 26.04.1 (núcleo 7.0), H1 10.1.1.10 e H2 10.1.1.20 em <i>network namespaces</i>, em 09/12/2026. O enlace virtual não tem taxa física: o cenário 1 mede a CPU.</p>
+<ol class="passos"><li>No H2: <span class="mono">iperf3 -s</span>. Nos dois hosts: <span class="mono">sudo ethtool -K eth0 tso off gso off gro off</span> (volte a ligar no fim).</li>
+<li>Cenário 1, no H1: <span class="mono">iperf3 -c 10.1.1.20 -t 20</span>.</li>
+<li>Cenário 2: <span class="mono">sudo tc qdisc add dev eth0 root netem delay 50ms</span> e repita. Durante o teste, em outro terminal: <span class="mono">ss -ti dst 10.1.1.20</span>.</li>
+<li>Cenário 3: <span class="mono">iperf3 -c 10.1.1.20 -t 20 -w 64K</span>. Compare com a conta janela ÷ RTT.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Cenário</th><th>Previsão</th><th>Medido</th></tr>
+<tr><td>1. Sem atraso</td><td>limite do ambiente</td><td>35.233 Mb/s; <span class="mono">ping</span> 0,05 ms</td></tr>
+<tr><td>2. +50 ms</td><td>perto do 1, se a janela crescer</td><td>504 Mb/s com <i>offload</i>; 313 Mb/s sem; <span class="mono">ping</span> 50,5 ms; <span class="mono">ss -ti</span>: <span class="mono">cwnd</span> 6291, <span class="mono">rtt</span> 50,2 ms</td></tr>
+<tr><td>3. +50 ms, <span class="mono">-w 64K</span></td><td>≈ 10,5 Mb/s</td><td><b>10,7 Mb/s</b> sem <i>offload</i> (13,8 com)</td></tr></table></div>
+<p style="margin:6px 0 0">No cenário 2, o <i>autotuning</i> abriu a janela muito além de 64 KB, e a vazão ficou dezenas de vezes acima do cenário 3. Confira o cenário 3 no atalho "Lab 9.3, cenário 3" da ferramenta "O que limita a vazão".</p></details>
+<h3>Backup lento (Lab 9.4, Chamado A)</h3>
+<ol class="passos"><li>No H1: <span class="mono">sudo tc qdisc add dev eth0 root netem delay 100ms</span>. No H2: <span class="mono">sudo sysctl -w net.ipv4.tcp_window_scaling=0</span>.</li>
+<li>Capture no H1 e rode <span class="mono">iperf3 -c 10.1.1.20 -t 20</span>. Anote a vazão e as opções do SYN+ACK do H2.</li>
+<li>Calcule o teto da janela, o BDP para 1 Gb/s e 100 ms e a escala necessária.</li>
+<li>Restaure (<span class="mono">tcp_window_scaling=1</span>), repita e apague o <span class="mono">netem</span> (<span class="mono">sudo tc qdisc del dev eth0 root</span>).</li></ol>
+<details><summary>Resultado medido</summary><p style="margin:6px 0">SYN do H1 com escala 9; SYN+ACK do H2 <b>sem</b> a opção, janela 65.160. Vazão de <b>5,1 a 5,2 Mb/s</b>, sem retransmissões (previsto: 65.535 × 8 ÷ 0,1 ≈ 5,2). Conta: BDP = 12,5 MB → escala 8. Depois de restaurar: <b>308,9 Mb/s</b>.</p>
+<p style="margin:0">A mudança no <span class="mono">sysctl</span> valeu sem reiniciar o <span class="mono">iperf3 -s</span>: cada teste abre conexões novas.</p></details></div>
+<div class="card"><h2>Controle de fluxo no seu PC</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7, cliente e servidor no mesmo PC (127.0.0.1), em 17/12/2026.</p>
+<p>Um script abre uma conexão, e o receptor <b>não lê</b> nada. O remetente, em modo não bloqueante, envia blocos de 1000 bytes até o sistema recusar. Depois, a aplicação do receptor lê 32.000 bytes, e o remetente tenta de novo.</p>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Buffers pedidos</th><th>Receptor parado</th><th>Depois de ler 32.000 B</th><th>Entregue no fim</th></tr>
+<tr><td>64 KiB</td><td>parou em 197.000 B (2 rodadas iguais)</td><td>+65.000 B</td><td>262.000 de 262.000</td></tr>
+<tr><td>16 KiB</td><td>parou em 42.000 B</td><td>+32.000 B</td><td>74.000 de 74.000</td></tr></table></div>
+<p style="margin:6px 0 0">O remetente <b>para</b> quando o receptor não lê, volta a enviar quando ele lê, e nada se perde. O valor exato em que ele para depende dos buffers internos do Windows, que guardaram mais do que o pedido; o teste não mostra a janela em si.</p></details>
+<details><summary>Desafio</summary><p>Rode o mesmo teste no Linux do Lab 9.1 com uma captura e o filtro <span class="mono">tcp.analysis.zero_window || tcp.analysis.zero_window_probe</span>. Quantas sondas aparecem enquanto o receptor está parado, e com que intervalo?</p></details>
+<h3>Critério de aprovação</h3><p>A tabela do Lab 9.3 com a previsão ao lado de cada medida; a resposta ao Chamado A com evidências (vazão, SYN+ACK), conta, causa e duas soluções; e a explicação de por que o remetente parou no teste de controle de fluxo.</p></div>`}
+});
+</script>
+</body>
+</html>

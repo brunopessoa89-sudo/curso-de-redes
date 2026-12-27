@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input[type=number],.form input[type=text]{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:260px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+
+function initAnim(){const $=id=>document.getElementById(id);let S=null;
+ const ler=()=>{const E=[],c={p1:int($("hP1").value,0,255),p2:int($("hP2").value,0,255),pre1:$("hR1").checked,pre2:$("hR2").checked,trk:$("hT").checked,dec:int($("hD").value,1,255),pt:$("hPl").value==="pt",pf:$("hF").checked,dly:int($("hY").value,0,3600)};
+  if(c.p1===null)E.push("Prioridade do GW1: inteiro de 0 a 255.");if(c.p2===null)E.push("Prioridade do GW2: inteiro de 0 a 255.");
+  if(c.trk&&!c.pt&&c.dec===null)E.push("Decremento: inteiro de 1 a 255.");if(c.dly===null)E.push("Atraso da preempção: inteiro de 0 a 3600 s.");
+  if(c.pt){c.dec=10}return{c,E}};
+ const ef=()=>S.c.p1-(S.c.trk&&!S.g.upl?S.c.dec:0);
+ const est1=()=>!S.g.on?"desligado":!S.g.lan?"Init (shutdown na LAN)":`${ef()} ${S.at==="GW1"?"Active":"Standby"}`;
+ const est2=()=>`${S.c.p2} ${S.at==="GW2"?"Active":"Standby"}${S.at==="GW2"&&(!S.g.on||!S.g.lan)?" (vizinho unknown)":""}`;
+ const lin=(ev,h)=>S.L.push([ev,est1(),est2(),h]);
+ const mostra=()=>{$("hOut").innerHTML=`<div class="tw"><table><tr><th>Evento</th><th>GW1 (.2)</th><th>GW2 (.3)</th><th>Hosts</th></tr>${S.L.map(r=>`<tr><td>${r[0]}</td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td></tr>`).join("")}</table></div>`;
+  $("eUd").disabled=!(S.g.on&&S.g.lan&&S.g.upl);$("eUu").disabled=!(S.g.on&&S.g.lan&&!S.g.upl);$("eLd").disabled=!(S.g.on&&S.g.lan);$("eOf").disabled=!S.g.on;$("eVo").disabled=S.g.on&&S.g.lan};
+ const zera=()=>{const r=ler();if(r.E.length){S=null;$("hOut").innerHTML=r.E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");["eUd","eUu","eLd","eOf","eVo"].forEach(i=>$(i).disabled=true);return}
+  S={c:r.c,g:{on:true,lan:true,upl:true},at:r.c.p1>r.c.p2?"GW1":"GW2",L:[]};
+  const notas=[];if(r.c.p1===r.c.p2)notas.push("Empate de prioridade: vence o IP maior, o GW2.");
+  if(r.c.pt&&r.c.trk)notas.push("Packet Tracer: <span class=\"mono\">standby 10 track GigabitEthernet0/1</span>, decremento fixo de 10.");
+  if(r.c.pt&&r.c.dly)notas.push('<span class="med">Atraso de preempção não conferido no Packet Tracer</span> (o Lab 7.4 o conferiu só no IOS 15.5).');
+  if(r.c.trk&&r.c.p1>r.c.p2&&r.c.p1-r.c.dec>=r.c.p2)notas.push(`<span class="ruim">Conta:</span> ${r.c.p1} − ${r.c.dec} = ${r.c.p1-r.c.dec}, que não fica abaixo de ${r.c.p2}. O rastreamento não vai trocar o ativo.`);
+  lin("Início",`Gateway 10.10.10.1 no ${S.at}. ${notas.join(" ")}`);mostra()};
+ ["hP1","hP2","hD","hY"].forEach(i=>$(i).oninput=zera);["hR1","hR2","hT","hF","hPl"].forEach(i=>$(i).onchange=()=>{$("hD").disabled=$("hPl").value==="pt";zera()});
+ $("eRs").onclick=zera;
+ $("eUd").onclick=()=>{S.g.upl=false;const e=ef(),p2=S.c.p2;let h;
+  if(S.at==="GW2")h="Nada muda: o GW2 já é o ativo.";
+  else if(!S.c.trk)h='<span class="ruim">Sem saída:</span> o GW1 continua ativo, recebe o tráfego e não tem para onde mandá-lo. Falta o rastreamento.';
+  else if(p2>e&&S.c.pre2){S.at="GW2";h=`<span class="ok">Troca rápida.</span> ${S.c.pt?"No PT, com 105: 1 ping perdido em 80.":"No EVE-NG: 2 pings perdidos."}`}
+  else if(p2>e)h=`<span class="ruim">O GW2 tem prioridade maior (${p2} > ${e}), mas sem preempção não assume.</span> Hosts sem saída.`;
+  else if(p2===e)h=`<span class="ruim">Empate (${e} = ${p2}):</span> preempção exige prioridade maior, e o GW1 continua ativo sem saída.${S.c.pt&&S.c.p1===110?" Medido no PT: 35 de 80 pings perdidos (44%).":""}`;
+  else h=`<span class="ruim">Decremento insuficiente:</span> ${e} ainda é maior que ${p2}. Hosts sem saída.`;
+  lin("Uplink do GW1 cai",h);mostra()};
+ $("eUu").onclick=()=>{S.g.upl=true;const e=ef(),p2=S.c.p2;let h;
+  if(S.at==="GW2"&&S.c.pre1&&e>p2){S.at="GW1";h=S.c.dly?`<span class="ok">O GW1 espera ${S.c.dly} s</span> e só então retoma; enquanto isso, o GW2 encaminha. O valor tem de passar da convergência do OSPF.`:'<span class="med">O GW1 retoma na hora</span>, antes de o OSPF dele reaprender as rotas. No EVE-NG, com o HSRP: cerca de 17 s de <span class="mono">Destination host unreachable</span>. Use <span class="mono">preempt delay minimum</span>.'}
+  else if(S.at==="GW2")h=e>p2?"Sem preempção no GW1, o GW2 continua ativo. Os hosts não sentem nada.":"O GW2 continua ativo.";
+  else h="As rotas do GW1 voltam; ele já era o ativo.";
+  lin("Uplink do GW1 volta",h);mostra()};
+ $("eLd").onclick=()=>{S.g.lan=false;let h;if(S.at==="GW1"){S.at="GW2";h=`<span class="ok">Resign:</span> o GW1 avisa que sai, e o GW2 assume na hora. PT: 2 pings perdidos em 80; EVE-NG: troca 1 ms depois do Resign.`}else h="Nada muda: o GW2 já é o ativo.";
+  lin("<span class=\"mono\">shutdown</span> na LAN do GW1",h);mostra()};
+ $("eOf").onclick=()=>{const era=S.at==="GW1"&&S.g.lan;S.g.on=false;let h;if(era){S.at="GW2";h='<span class="med">Sem Resign:</span> o GW2 espera 10 s sem hellos e assume. Até ~10 s sem gateway (valor do texto; no Lab 7.4 essa queda foi medida só no VRRP, aula 7.7).'}else h="Nada muda: o GW2 já é o ativo.";
+  lin("GW1 desligado",h);mostra()};
+ $("eVo").onclick=()=>{const desl=!S.g.on;S.g.on=true;S.g.lan=true;const e=ef(),p2=S.c.p2;let h;
+  if(!S.c.pf){if(e>p2){S.at="GW1";h=S.c.pre1?'<span class="med">~30 s em Speak</span> enquanto a porta do switch passa pelo STP; depois, Active (preempção). Medido no PT.':'<span class="ruim">Sem portfast:</span> por ~30 s o GW1 não ouve o GW2 e, mesmo <b>sem preempção</b>, volta como ativo. Medido no PT 9.0.1.'}
+   else h="~30 s esperando o STP; depois, Standby (o GW2 tem prioridade maior ou igual)."}
+  else if(S.c.pre1&&e>p2){S.at="GW1";h=desl?'<span class="med">Retoma antes de o OSPF convergir</span> (no EVE-NG, com o VRRP, cerca de 4 s antes do FULL). Use atraso de preempção.':"Retoma (preempção). O uplink e o OSPF estavam de pé: no EVE-NG, com o VRRP, 0 perdas."}
+  else h=e>p2?"Volta como Standby: sem preempção, não toma o papel. Medido no PT com portfast.":"Volta como Standby.";
+  lin(desl?"GW1 religado":"<span class=\"mono\">no shutdown</span> na LAN do GW1",h);mostra()};
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const v=b.dataset.p.split(",");$("hP1").value=v[0];$("hR1").checked=v[1]==="1";$("hT").checked=v[2]==="1";$("hD").value=v[3];$("hP2").value=v[4];$("hR2").checked=v[5]==="1";$("hPl").value=v[6];$("hF").checked=v[7]==="1";$("hY").value=v[8];$("hD").disabled=v[6]==="pt";zera()});
+ document.querySelector("[data-p]").click();
+ const M=()=>{const o=$("mOut"),g=String($("mG").value).trim(),v=$("mV").value,t=$("mM").value.trim();let a="";
+  const max=v==="1"?255:4095,n=int(g,0,max);
+  if(g==="")a='<span class="med">Digite o número do grupo.</span>';else if(n===null)a=`<span class="ruim">Grupo de 0 a ${max} na versão ${v}.</span>`;
+  else{const h=n.toString(16);a=`Grupo ${n} = 0x${h} → MAC virtual <b class="mono">${v==="1"?"0000.0c07.ac"+h.padStart(2,"0"):"0000.0c9f.f"+h.padStart(3,"0")}</b> (HSRP versão ${v}).`}
+  let b="";if(t){const x=t.toLowerCase().replace(/[.:-]/g,"");
+   if(!/^[0-9a-f]{12}$/.test(x))b='<span class="ruim">MAC com 12 dígitos hexadecimais, em qualquer formato (0000.0c9f.f00a, 00:00:0c:9f:f0:0a).</span>';
+   else if(x.startsWith("00000c07ac"))b=`HSRP versão 1, grupo <b>${parseInt(x.slice(10),16)}</b>.`;
+   else if(x.startsWith("00000c9ff"))b=`HSRP versão 2, grupo <b>${parseInt(x.slice(9),16)}</b>.`;
+   else if(x.startsWith("00005e0001"))b=`VRRP (IPv4), grupo <b>${parseInt(x.slice(10),16)}</b>: aula 7.7.`;
+   else b="Não é um MAC virtual do HSRP nem do VRRP: provavelmente o MAC real de uma interface."}
+  o.innerHTML=a+(b?`<br>${b}`:"")};
+ ["mG","mM"].forEach(i=>$(i).oninput=M);$("mV").onchange=M;
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const[g,v,m]=b.dataset.m.split("|");$("mG").value=g;$("mV").value=v;$("mM").value=m||"";M()});
+ document.querySelector("[data-m]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.6 — Redundância de gateway: HSRP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.4 · Conteúdo da aula; medições do Lab 7.4 (Packet Tracer e EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["HSRP","gateway virtual"],ramos:[["Problema",["um gateway por host","roteador cai","VLAN isolada"]],["Grupo",["IP virtual","MAC virtual","ativo e standby"]],["Eleição",["prioridade 100","empate: IP maior","preempção desligada"]],["Tempos",["hello 3 s","espera 10 s","Resign no shutdown"]],["Rastreamento",["uplink","decremento","conta < outro"]],["Na prática",["preempt delay","raiz do STP junto","portfast"]]]},
+anim:{html:`<div class="card"><h2>O grupo HSRP, falha por falha</h2>
+<div class="form"><label for="hP1">GW1: prioridade</label><input id="hP1" type="number" min="0" max="255">
+<label for="hR1">GW1: preempção</label><input id="hR1" type="checkbox">
+<label for="hT">GW1: rastreia o uplink</label><input id="hT" type="checkbox">
+<label for="hD">Decremento</label><input id="hD" type="number" min="1" max="255">
+<label for="hY">Atraso da preempção (s)</label><input id="hY" type="number" min="0" max="3600">
+<label for="hP2">GW2: prioridade</label><input id="hP2" type="number" min="0" max="255">
+<label for="hR2">GW2: preempção</label><input id="hR2" type="checkbox">
+<label for="hPl">Plataforma</label><select id="hPl"><option value="ios">IOS (decremento livre)</option><option value="pt">Packet Tracer (decremento fixo 10)</option></select>
+<label for="hF">Portfast no switch</label><input id="hF" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-p="110,1,1,20,100,1,ios,1,0">Aula</button><button class="btn sec" data-p="110,1,1,10,100,1,pt,1,0">PT com 110</button><button class="btn sec" data-p="105,1,1,10,100,1,pt,1,0">PT com 105</button><button class="btn sec" data-p="110,1,0,20,100,1,ios,1,0">Sem rastreamento</button><button class="btn sec" data-p="110,1,1,5,100,1,ios,1,0">Decremento 5</button><button class="btn sec" data-p="105,0,1,10,100,1,pt,0,0">Sem preempção nem portfast</button><button class="btn sec" data-p="110,1,1,20,100,1,ios,1,60">Com atraso</button></div>
+<div class="ops"><button class="btn" id="eUd">Uplink do GW1 cai</button><button class="btn" id="eUu">Uplink volta</button><button class="btn" id="eLd">shutdown na LAN do GW1</button><button class="btn" id="eOf">Desligar o GW1</button><button class="btn" id="eVo">GW1 volta</button><button class="btn sec" id="eRs">Recomeçar</button></div>
+<div class="reco" id="hOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo: dois roteadores, um grupo, uplink do GW1 rastreado. Os números de perdas são os medidos no Lab 7.4; onde não houve medição, a página diz. O "Com atraso" usa 60 s só como exemplo de valor.</p></div>
+<div class="card"><h2>MAC virtual</h2>
+<div class="form"><label for="mG">Grupo</label><input id="mG" type="number" min="0" max="4095">
+<label for="mV">Versão</label><select id="mV"><option value="1">HSRP versão 1</option><option value="2">HSRP versão 2</option></select>
+<label for="mM">MAC visto</label><input id="mM" type="text" spellcheck="false"></div>
+<div class="ops"><button class="btn sec" data-m="10|2|00:00:0c:9f:f0:0a">Lab 7.4 (EVE-NG)</button><button class="btn sec" data-m="10|1|0000.0c07.ac0a">Grupo 10, v1</button><button class="btn sec" data-m="300|1|">Grupo 300 na v1</button><button class="btn sec" data-m="10|2|0000.5e00.010a">MAC do VRRP</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Números do HSRP</h2><table><tr><th>Item</th><th>Valor</th></tr><tr><td>Prioridade</td><td>0 a 255, padrão 100</td></tr><tr><td>Empate</td><td>maior IP</td></tr><tr><td>Preempção</td><td>desligada por padrão</td></tr><tr><td>Hello / espera</td><td>3 s / 10 s</td></tr><tr><td>Hellos</td><td>UDP 1985; 224.0.0.2 (v1), 224.0.0.102 (v2)</td></tr><tr><td>MAC</td><td class="mono">0000.0c07.acXX · 0000.0c9f.fXXX</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td class="mono">standby version 2</td><td>Mesma versão nos dois</td></tr><tr><td class="mono">standby 10 ip 10.10.10.1</td><td>IP virtual livre</td></tr><tr><td class="mono">standby 10 priority 110</td><td>Quem deve ser ativo</td></tr><tr><td class="mono">standby 10 preempt delay minimum 60</td><td>Retoma, com espera</td></tr><tr><td class="mono">track 1 interface g0/1 line-protocol</td><td>Objeto rastreado</td></tr><tr><td class="mono">standby 10 track 1 decrement 20</td><td>Baixa a prioridade</td></tr><tr><td class="mono">show standby brief</td><td>Papéis e virtual</td></tr></table></div>
+<div class="card"><h2>show standby brief</h2><table><tr><th>Coluna</th><th>Lê-se</th></tr><tr><td>Pri</td><td>prioridade atual (já com decremento)</td></tr><tr><td>P</td><td>preempção configurada</td></tr><tr><td>State</td><td>Active, Standby, Speak, Listen…</td></tr><tr><td>Active / Standby</td><td>"local" = este roteador; "unknown" = não ouvido</td></tr></table></div>`,
+sim:{titulo:"Simulação: o gateway que não caiu",intro:"Escolha a melhor resposta.",fim:"Prioridade, preempção e a conta do decremento.",casos:[
+{p:"🔌 O uplink do GW1 (110) caiu, sem rastreamento.",o:["Hosts sem saída: o GW1 continua ativo","O GW2 assume sozinho"],c:0,e:"O HSRP só vigia a LAN."},
+{p:"➖ Rastreamento com decremento 5, GW2 em 100.",o:["Nada muda: 105 > 100","O GW2 assume"],c:0,e:"Faça a conta."},
+{p:"🟰 Packet Tracer: GW1 105 cai para 95.",o:["O GW2 assume","Empate"],c:0,e:"Decremento fixo de 10."},
+{p:"🔁 GW1 voltou com 110 e o GW2 continua ativo.",o:["Falta preempção no GW1","Falta preempção no GW2"],c:0,e:"Quem retoma precisa do preempt."},
+{p:"⚡ shutdown na LAN do ativo: troca quase instantânea.",o:["Resign","Os 10 s de espera"],c:0,e:"Ele avisa que sai."},
+{p:"⏳ Uplink volta e há 15 s sem saída.",o:["Preempção antes do OSPF: use preempt delay","Hello lento"],c:0,e:"Medido no EVE-NG."},
+{p:"🧱 Sem portfast, GW1 sem preempção volta como ativo.",o:["Não ouviu o GW2 durante o STP","Bug do HSRP"],c:0,e:"Medido no Packet Tracer."},
+{p:"🆔 MAC 0000.0c9f.f014 no arp -a.",o:["HSRP v2, grupo 20","HSRP v1, grupo 14"],c:0,e:"0x014 = 20."}]},
+quiz:[
+{p:"Prioridade padrão do HSRP:",o:["100","110","255"],c:0,e:"Ela vai de 0 a 255; maior vence."},
+{p:"Empate de prioridade na eleição:",o:["Maior IP","Menor IP","Maior MAC"],c:0,e:"Vale o IP real da interface, e não o virtual."},
+{p:"Preempção no HSRP, por padrão:",o:["Desligada","Ligada","Só na v2"],c:0,e:"No VRRP é o contrário: ela já vem ligada."},
+{p:"Tempo de espera padrão:",o:["10 s","3 s","1 s"],c:0,e:"3 s é o intervalo entre hellos."},
+{p:"MAC virtual do grupo 10 na v2:",o:["0000.0c9f.f00a","0000.0c07.ac10","0000.5e00.010a"],c:0,e:"10 em hexadecimal é 00a. O formato 0000.0c07.ac é da versão 1."},
+{p:"Porta dos hellos:",o:["UDP 1985","TCP 1985","UDP 112"],c:0,e:"O transporte é UDP."},
+{p:"110 com decremento 20, outro em 100 com preempção:",o:["O outro assume","Nada muda","Os dois ficam ativos"],c:0,e:"110 − 20 = 90, menor que 100."},
+{p:"Mensagem do ativo ao sair por shutdown:",o:["Resign","Coup","Hello"],c:0,e:"Com ela, o standby não espera os 10 s."},
+{p:"Retomar só depois de 60 s:",o:["standby 10 preempt delay minimum 60","standby 10 timers 60","standby delay reload 60"],c:0,e:"O atraso dá tempo para as rotas voltarem."},
+{p:"No Packet Tracer, o rastreamento:",o:["Tira 10, sem track nem decrement","Igual ao IOS","Não existe"],c:0,e:"Por isso o GW1 precisa de prioridade entre 101 e 109."}],
+flash:[["FHRP","Gateway virtual."],["HSRP","Cisco, RFC 2281."],["Ativo","Responde pelo virtual."],["Standby","Reserva, ouvindo."],["Prioridade","100; maior vence."],["Empate","IP maior."],["Preempt","Desligado no HSRP."],["Preempção","Exige prioridade maior."],["Hello / espera","3 s / 10 s."],["Resign","Aviso de saída."],["v1","0000.0c07.acXX."],["v2","0000.0c9f.fXXX."],["Track","Uplink baixa a prioridade."],["preempt delay","Espera o OSPF."],["Portfast","Evita 30 s cego."]],
+pratica:{aba:"Lab 7.4",html:`<div class="card"><h2>Lab 7.4 — Parte A: HSRP com rastreamento</h2>
+<p class="aviso"><b>Situação:</b> Packet Tracer 9.0.1 (03–04/12/2026): parcial, com duas adaptações. EVE-NG, IOL 15.5(2)T (09 e 10/12/2026): aprovado. Ficha: <span class="mono">etapa3/fichas/lab-7.4.md</span>. O VRRP (Parte B) fica para a aula 7.7.</p>
+<ol><li>GW1 e GW2 na VLAN 10 com o HSRP desta aula; R-UP acima dos dois, com OSPF.</li>
+<li>No PC, confira o MAC do gateway com <span class="mono">arp -a</span>.</li>
+<li>Derrube e religue o uplink do GW1, com <span class="mono">ping -n 80</span> rodando.</li>
+<li>Faça <span class="mono">shutdown</span> e <span class="mono">no shutdown</span> na LAN do GW1.</li>
+<li>Tire a preempção do GW1 e repita o passo 4.</li></ol>
+<div class="tw"><table><tr><th>Teste</th><th>Packet Tracer</th><th>EVE-NG</th></tr>
+<tr><td>MAC do gateway</td><td class="mono">0000.0c9f.f00a</td><td class="mono">00:00:0c:9f:f0:0a</td></tr>
+<tr><td>Uplink cai</td><td>110: empate, 35 de 80 perdidos; 105: 1 de 80</td><td>110 → 90, 2 perdidos</td></tr>
+<tr><td>Uplink volta</td><td>GW1 retoma</td><td>~17 s de "unreachable" (antes do OSPF)</td></tr>
+<tr><td>shutdown na LAN</td><td>2 de 80 perdidos</td><td>Resign capturado; troca em 1 ms</td></tr>
+<tr><td>Volta sem preempção</td><td>Sem portfast: Active; com portfast: Standby</td><td>—</td></tr></table></div>
+<h3>Critério de aprovação</h3><p>Explicar cada linha da tabela: por que o empate não troca, por que o shutdown troca rápido e por que a volta do uplink deixa os hosts sem saída.</p></div>`}
+});
+</script>
+</body>
+</html>

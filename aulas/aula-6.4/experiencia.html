@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+pre.cfg{font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:6px 0;padding:8px;border-radius:8px;background:rgba(148,163,184,.15)}
+.bits{display:flex;gap:3px;margin:6px 0;flex-wrap:wrap}
+.bits span{width:22px;text-align:center;border-radius:4px;font:12px ui-monospace,Consolas,monospace;padding:2px 0;color:#fff}
+.bd{background:#7c3aed}.be{background:#64748b}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const fmt=(x,d=1)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+/* Valores e usos da tabela da aula (RFC 4594). */
+const USO={46:["Voz","5","Fila prioritária"],34:["Videoconferência","4","Banda garantida"],24:["Sinalização de chamadas","3","Banda garantida pequena"],26:["Dados críticos","3","Banda garantida"],48:["Controle da rede","6","Protocolos de roteamento"],0:["Melhor esforço","0","Padrão"],8:["Abaixo do melhor esforço","1","Backups, atualizações"]};
+function nomes(v){const n=[];if(v===46)n.push("EF");if(v===0)n.push("CS0 (padrão)");else if(v%8===0)n.push("CS"+v/8);for(let x=1;x<=4;x++)for(let y=1;y<=3;y++)if(8*x+2*y===v)n.push("AF"+x+y);return n}
+function lerDscp(s){s=s.trim().toUpperCase().replace(/\s+/g,"");if(!s)return{erro:"Digite um nome, um valor de 0 a 63 ou um byte em hexadecimal."};
+ let m;if(s==="EF")return{v:46,de:"nome"};
+ if(s==="BE"||s==="DEFAULT")return{v:0,de:"nome"};
+ if(m=s.match(/^AF(\d)(\d)$/)){const x=+m[1],y=+m[2];if(x<1||x>4)return{erro:`AF${x}${y}: a classe vai de 1 a 4.`};if(y<1||y>3)return{erro:`AF${x}${y}: a probabilidade de descarte vai de 1 a 3.`};return{v:8*x+2*y,de:"nome"}}
+ if(m=s.match(/^CS(\d+)$/)){const n=+m[1];if(n>7)return{erro:`CS${n}: os seletores de classe vão de CS0 a CS7.`};return{v:8*n,de:"nome"}}
+ if(m=s.match(/^0X([0-9A-F]{1,2})$/)){const b=parseInt(m[1],16);return{v:b>>2,ecn:b&3,byte:b,de:"byte"}}
+ if(/^\d+$/.test(s)){const v=+s;if(v>63)return{erro:`${v} não cabe em 6 bits (0 a 63). Se é o byte inteiro (como o tos do IP SLA), escreva em hexadecimal, por exemplo 0x${v.toString(16).toUpperCase()}.`};return{v,de:"valor"}}
+ return{erro:"Não reconheci. Exemplos: EF, AF41, CS3, 46 ou 0xB8."}}
+/* Balde de fichas por intervalos: o policiador manda até Bc por intervalo e descarta o resto; o shaper guarda o resto na fila. Be não é considerado. */
+function balde(cir,tc,oferta,dur){const bc=cir*1000*tc/1000,n=Math.ceil(dur/tc),pts=[];let fila=0,pE=0,pD=0,sE=0,filaMax=0,t=0,i=0,tot=0;
+ while((i<n||fila>1e-9)&&i<5000){const a=i<n?oferta*1000*Math.min(tc,dur-i*tc)/1000:0;tot+=a;const ps=Math.min(a,bc);pE+=ps;pD+=a-ps;fila+=a;const ss=Math.min(fila,bc);fila-=ss;sE+=ss;filaMax=Math.max(filaMax,fila);pts.push([i*tc,a/tc,ps/tc,ss/tc]);i++}
+ return{bc,pts,tot,pE,pD,sE,filaMax,fim:i*tc,trunc:i>=5000}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const X=()=>{const r=lerDscp($("xIn").value),o=$("xOut");if(r.erro){o.innerHTML=`<span class="ruim">${r.erro}</span>`;return}
+  const v=r.v,b=v.toString(2).padStart(6,"0"),byte=r.byte!==undefined?r.byte:v*4,u=USO[v],nm=nomes(v);
+  o.innerHTML=`<div class="bits" aria-label="Byte do campo">${b.split("").map(c=>`<span class="bd">${c}</span>`).join("")}${(byte&3).toString(2).padStart(2,"0").split("").map(c=>`<span class="be">${c}</span>`).join("")}</div>
+  <table><tr><th>DSCP</th><td class="mono">${v} (${b})</td></tr><tr><th>Nome</th><td class="mono">${nm.length?nm.join(" = "):"sem nome entre os valores desta aula"}</td></tr><tr><th>Byte do campo (ToS)</th><td class="mono">${byte} = 0x${byte.toString(16).toUpperCase().padStart(2,"0")}</td></tr>${u?`<tr><th>Uso típico</th><td>${u[0]} · PCP ${u[1]} · ${u[2]}</td></tr>`:""}</table>
+  <p style="margin:6px 0 0">Roxo: os 6 bits do DSCP. Cinza: os 2 bits do ECN${r.de==="byte"&&r.ecn?` (aqui ${r.ecn.toString(2).padStart(2,"0")}: o byte tem ECN marcado, e o DSCP é o mesmo)`:""}.${r.de==="nome"&&nm.length?` O byte inteiro é o DSCP × 4: ${v} × 4 = ${v*4}.`:""}${!u?' <span class="med">Este valor não está na tabela de classes da aula.</span>':""}</p>`};
+ $("xIn").oninput=X;document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{$("xIn").value=b.dataset.x;X()});X();
+ const B=()=>{const cir=+$("bC").value,tc=+$("bT").value,of=+$("bO").value,du=+$("bD").value,o=$("bOut");
+  if([cir,tc,of,du].some(x=>!isFinite(x))||[$("bC"),$("bT"),$("bO"),$("bD")].some(e=>e.value==="")){o.innerHTML='<span class="ruim">Preencha os quatro campos com números.</span>';return}
+  if(!(cir>0&&tc>0&&of>0&&du>0)){o.innerHTML='<span class="ruim">Todos os valores precisam ser maiores que zero.</span>';return}
+  if(du/tc>2000){o.innerHTML='<span class="ruim">Rajada longa demais para este Tc: use no máximo 2000 intervalos.</span>';return}
+  const r=balde(cir,tc,of,du);if(r.trunc){o.innerHTML='<span class="ruim">A fila do shaper não esvazia em 5000 intervalos. Reduza a rajada ou aumente o CIR.</span>';return}
+  const W=560,H=150,mx=Math.max(of,cir)*1.1,tx=t=>30+t/r.fim*(W-40),ty=y=>H-15-y/mx*(H-30);
+  const lin=(k,cor,da,w)=>`<polyline fill="none" stroke="${cor}" stroke-width="${w||2}" ${da?'stroke-dasharray="5 3"':""} points="${r.pts.map(p=>`${tx(p[0]).toFixed(1)},${ty(p[k]).toFixed(1)} ${tx(p[0]+tc).toFixed(1)},${ty(p[k]).toFixed(1)}`).join(" ")}"/>`;
+  const esp=r.filaMax/(cir*1000)*1000;
+  o.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Taxa no tempo"><line x1="30" y1="${ty(cir)}" x2="${W-10}" y2="${ty(cir)}" stroke="#94a3b8" stroke-dasharray="2 3"/><text x="32" y="${ty(cir)-3}" font-size="10" fill="currentColor">CIR</text>${lin(1,"#64748b",true)}${lin(3,"#0891b2",false,5)}${lin(2,"#dc2626")}<text x="30" y="${H-2}" font-size="10" fill="currentColor">0</text><text x="${W-10}" y="${H-2}" font-size="10" text-anchor="end" fill="currentColor">${fmt(r.fim,1)} ms</text></svg>
+  <p class="muted" style="margin:0">Cinza tracejado: oferecido. Vermelho: sai do policiador. Azul: sai do <i>shaper</i>.</p>
+  <table><tr><th></th><th>Policiador</th><th>Shaper</th></tr><tr><th>Bc por intervalo</th><td class="mono" colspan="2">${fmt(r.bc,0)} bits (${fmt(r.bc/8,0)} B)</td></tr><tr><th>Passou</th><td class="mono">${fmt(r.pE/r.tot*100)}%</td><td class="mono">100%</td></tr><tr><th>Descartado</th><td class="mono">${fmt(r.pD/r.tot*100)}%</td><td class="mono">0</td></tr><tr><th>Maior fila</th><td class="mono">—</td><td class="mono">${fmt(r.filaMax/8/1000,1)} KB</td></tr><tr><th>Maior espera</th><td class="mono">0</td><td class="mono">${fmt(esp,1)} ms</td></tr><tr><th>Termina em</th><td class="mono">${fmt(Math.ceil(du/tc)*tc,1)} ms</td><td class="mono">${fmt(r.fim,1)} ms</td></tr></table>
+  <p style="margin:6px 0 0">${r.pD<1e-9?'<span class="ok">A rajada coube no CIR:</span> nenhum dos dois precisou agir.':`<span class="ruim">O policiador descartou ${fmt(r.pD/r.tot*100)}%</span> sem atrasar nada; <span class="med">o shaper entregou tudo</span>, mas com até ${fmt(esp,1)} ms de espera.`} Modelo simplificado por intervalos, sem o Be e sem limite de fila; um <i>shaper</i> real descarta quando a fila enche (no Lab 6.2, <code>queue limit 64 packets</code>).</p>`};
+ ["bC","bT","bO","bD"].forEach(i=>$(i).oninput=B);
+ document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const v=b.dataset.b.split(",");["bC","bT","bO","bD"].forEach((i,k)=>$(i).value=v[k]);B()});B();
+ const M=()=>{const ct=+$("mC").value,pt=+$("mP").value,sh=$("mS").checked,vz=$("mV").value,vd=$("mVd").value,cr=$("mCr").value,itf=$("mI").value.trim(),o=$("mOut");
+  const pc=[vz,vd,cr];
+  if(!(ct>0)||!(pt>0)){o.innerHTML='<span class="ruim">O contrato e a velocidade da porta precisam ser maiores que zero.</span>';return}
+  if(pc.some(x=>x===""||!/^\d+$/.test(x)||+x>100)){o.innerHTML='<span class="ruim">As porcentagens são números inteiros de 0 a 100.</span>';return}
+  if(!/^[A-Za-z][A-Za-z\-]*\d+(\/\d+)*(\.\d+)?$/.test(itf)){o.innerHTML='<span class="ruim">Nome de interface inválido. Exemplo: GigabitEthernet0/1.</span>';return}
+  const [V,Vd,C]=pc.map(Number),soma=V+Vd+C,base=sh?ct:pt,kb=p=>fmt(base*1000*p/100,0);
+  const cls=[["VOZ","ef",V,"priority"],["VIDEO","af41",Vd,"bandwidth"],["CRITICOS","af31",C,"bandwidth"]].filter(c=>c[2]>0);
+  let cfg=cls.map(c=>`class-map match-any ${c[0]}\n match dscp ${c[1]}`).join("\n")+(cls.length?"\n!\n":"")+`policy-map WAN-FILAS\n`+cls.map(c=>` class ${c[0]}\n  ${c[3]} percent ${c[2]}`).join("\n")+(cls.length?"\n":"")+` class class-default\n  fair-queue\n  random-detect dscp-based\n!\n`;
+  cfg+=sh?`policy-map WAN-SHAPE\n class class-default\n  shape average ${Math.round(ct*1e6)}\n  service-policy WAN-FILAS\n!\ninterface ${itf}\n service-policy output WAN-SHAPE`:`interface ${itf}\n service-policy output WAN-FILAS`;
+  const av=[];
+  if(!sh&&pt>ct)av.push(`<span class="ruim">Sem moldagem numa porta de ${fmt(pt)} Mb/s para ${fmt(ct)} Mb/s contratados:</span> a fila nunca enche no roteador, e a política não tem efeito. Ligue a moldagem.`);
+  if(sh&&ct>pt)av.push(`<span class="med">A moldagem (${fmt(ct)} Mb/s) passa da velocidade da porta (${fmt(pt)} Mb/s):</span> ela nunca age, e a porta é o limite.`);
+  if(soma>100)av.push(`<span class="ruim">As garantias somam ${soma}%:</span> passam da banda. Reduza as classes.`);
+  if(V>33)av.push(`<span class="med">A voz tem ${V}%:</span> acima de cerca de um terço, a recomendação dos guias de projeto da Cisco.`);
+  if(!cls.length)av.push('<span class="med">Nenhuma classe além da class-default:</span> a política só divide os fluxos entre si.');
+  if(!av.length)av.push('<span class="ok">Projeto coerente.</span> Confira depois com <code>show policy-map interface</code>.');
+  o.innerHTML=`<pre class="cfg">${cfg}</pre><table><tr><th>Classe</th><th>Garantia</th></tr>${cls.map(c=>`<tr><td>${c[0]} (${c[3]})</td><td class="mono">${c[2]}% = ${kb(c[2])} kb/s</td></tr>`).join("")}<tr><td>class-default</td><td class="mono">o resto, dividido por fluxo</td></tr></table><p style="margin:6px 0 0">As porcentagens valem sobre ${sh?"a banda moldada":"a velocidade da porta"} (${fmt(base)} Mb/s).</p><ul style="margin:6px 0 0">${av.map(a=>`<li>${a}</li>`).join("")}</ul>`};
+ ["mC","mP","mV","mVd","mCr","mI"].forEach(i=>$(i).oninput=M);$("mS").onchange=M;
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const v=b.dataset.m.split(",");["mC","mP","mS","mV","mVd","mCr"].forEach((i,k)=>{if(i==="mS")$(i).checked=v[k]==="1";else $(i).value=v[k]});M()});M()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.4 — QoS na prática: classificar, marcar, enfileirar, limitar",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · Além do CCNA · Conteúdo da aula; medições do Lab 6.2 e do Exemplo 6.4.3",
+deck:window.DECK,
+mapa:{centro:["QoS na","prática"],ramos:[["Reconhecer",["classificação","marcação DSCP / PCP","fronteira de confiança"]],["Valores",["EF 46","AFxy = 8x + 2y","CSn = 8n"]],["Fila",["LLQ e CBWFQ (6.3)","WRED (6.2)"]],["Limitar",["policiar: descarta","moldar: atrasa","Bc = CIR × Tc"]],["MQC",["class-map","policy-map","service-policy"]],["Verificar",["show policy-map interface","metas de voz","provedor e contrato"]]]},
+anim:{html:`<div class="card"><h2>Tradutor de DSCP</h2>
+<div class="form"><label for="xIn">Nome, valor ou byte</label><input id="xIn" value="EF" autocomplete="off"></div>
+<div class="ops"><button class="btn sec" data-x="EF">EF</button><button class="btn sec" data-x="AF41">AF41</button><button class="btn sec" data-x="CS1">CS1</button><button class="btn sec" data-x="0xB8">0xB8</button><button class="btn sec" data-x="26">26</button><button class="btn sec" data-x="0xBA">0xBA</button></div>
+<div class="reco" id="xOut" aria-live="polite"></div></div>
+<div class="card"><h2>Balde de fichas: policiar × moldar</h2>
+<div class="form"><label for="bC">CIR (kb/s)</label><input type="number" id="bC" value="50000" min="0" step="any">
+<label for="bT">Tc (ms)</label><input type="number" id="bT" value="10" min="0" step="any">
+<label for="bO">Rajada oferecida (kb/s)</label><input type="number" id="bO" value="100000" min="0" step="any">
+<label for="bD">Duração da rajada (ms)</label><input type="number" id="bD" value="50" min="0" step="any"></div>
+<div class="ops"><button class="btn sec" data-b="50000,10,100000,50">Exemplo 6.4.2</button><button class="btn sec" data-b="10000,4,48000,20">Shaper do Lab 6.2</button><button class="btn sec" data-b="128,4,1000,100">Host a 128 kb/s</button><button class="btn sec" data-b="50000,10,40000,50">Dentro do CIR</button></div>
+<div class="reco" id="bOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os CIR e Tc dos presets são os da aula e os que o IOS mostrou no EVE-NG; as rajadas são de exemplo.</p></div>
+<div class="card"><h2>Monte a política</h2>
+<div class="form"><label for="mC">Contrato (Mb/s)</label><input type="number" id="mC" value="10" min="0" step="any">
+<label for="mP">Porta (Mb/s)</label><input type="number" id="mP" value="1000" min="0" step="any">
+<label for="mS">Moldagem</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mS" checked> política pai com shape</label>
+<label for="mV">Voz: priority (%)</label><input type="number" id="mV" value="10" min="0" max="100" step="1">
+<label for="mVd">Vídeo: bandwidth (%)</label><input type="number" id="mVd" value="25" min="0" max="100" step="1">
+<label for="mCr">Críticos: bandwidth (%)</label><input type="number" id="mCr" value="30" min="0" max="100" step="1">
+<label for="mI">Interface</label><input id="mI" value="GigabitEthernet0/1" autocomplete="off"></div>
+<div class="ops"><button class="btn sec" data-m="10,1000,1,10,25,30">Política da aula</button><button class="btn sec" data-m="10,1000,0,10,25,30">Sem moldagem</button><button class="btn sec" data-m="10,1000,1,50,25,30">Voz demais</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Sintaxe da política da aula, aceita no IOS 15.5 do Lab 6.2. A página só confere a coerência do projeto; quem valida a sintaxe é o equipamento.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>DSCP</h2><table><tr><th>Classe</th><th>DSCP</th><th>PCP</th></tr><tr><td>Voz</td><td>EF 46</td><td>5</td></tr><tr><td>Videoconferência</td><td>AF41 34</td><td>4</td></tr><tr><td>Sinalização</td><td>CS3 24</td><td>3</td></tr><tr><td>Dados críticos</td><td>AF31 26</td><td>3</td></tr><tr><td>Controle da rede</td><td>CS6 48</td><td>6</td></tr><tr><td>Melhor esforço</td><td>0</td><td>0</td></tr><tr><td>Abaixo do melhor esforço</td><td>CS1 8</td><td>1</td></tr></table></div>
+<div class="card"><h2>MQC</h2><table><tr><th>Peça</th><th>Exemplo</th></tr><tr><td>class-map</td><td>match dscp ef</td></tr><tr><td>policy-map</td><td>priority · bandwidth · police · shape · set dscp</td></tr><tr><td>service-policy</td><td>input / output, uma de cada por interface</td></tr></table></div>
+<div class="card"><h2>Verificar</h2><table><tr><th>Comando</th><th>Mostra</th></tr><tr><td>show policy-map interface</td><td>Contadores, taxa e descartes por classe</td></tr><tr><td>show class-map</td><td>Os critérios de cada classe</td></tr><tr><td>show policy-map</td><td>A política configurada</td></tr></table></div>`,
+sim:{titulo:"Simulação: QoS no dia a dia",intro:"Escolha a melhor resposta.",fim:"Marque na fronteira, trate em cada congestionamento, molde na WAN.",casos:[
+{p:"💻 O computador de um usuário marca todo o tráfego como EF.",o:["O switch de acesso reclassifica: não é fronteira de confiança","Confiar, já que está marcado"],c:0,e:"Computadores não são confiáveis."},
+{p:"🌐 A voz chega à filial com DSCP 0.",o:["O provedor zerou a marcação; confira o contrato","A voz não foi marcada na origem, com certeza"],c:0,e:"Muitos provedores zeram o DSCP."},
+{p:"📉 Política de saída numa porta de 1 Gb/s para uma WAN de 10 Mb/s, sem efeito.",o:["Falta a moldagem: a fila se forma no provedor","Falta um bandwidth maior"],c:0,e:"Sem shape, a fila não enche no roteador."},
+{p:"🏷️ O PCP 5 da voz sumiu depois do roteador.",o:["É normal: o PCP fica no quadro; atravessa o DSCP","O roteador está com defeito"],c:0,e:"O roteador monta um quadro novo."},
+{p:"🚦 O provedor quer limitar o cliente a 50 Mb/s sem fila.",o:["Policiamento","Moldagem"],c:0,e:"Policiar descarta sem atrasar."},
+{p:"🧮 bandwidth percent 25 sob shape de 10 Mb/s.",o:["2500 kb/s","25% da porta de 1 Gb/s"],c:0,e:"Vale sobre a banda moldada."},
+{p:"🔍 police mostra bc 4000; shape mostra bc 512.",o:["Bytes no police, bits no shape","O shape é mais rígido"],c:0,e:"Leia a unidade."},
+{p:"⬆️ Política de saída na LAN e o upload do host continua livre.",o:["Precisa de outra na entrada da LAN","Precisa de mais banda"],c:0,e:"Cada política age num sentido."}]},
+quiz:[
+{p:"A QoS:",o:["Decide quem sofre quando falta banda","Cria banda","Só funciona em switches"],c:0,e:"A capacidade do enlace continua a mesma."},
+{p:"EF vale:",o:["46","34","48"],c:0,e:"É a marca da voz: 101110 em binário."},
+{p:"AF31 vale:",o:["26","24","34"],c:0,e:"8 × 3 + 2 × 1 = 26."},
+{p:"CS1 vale:",o:["8","1","10"],c:0,e:"CSn vale 8n."},
+{p:"O PCP:",o:["Some ao atravessar um roteador","Vai de ponta a ponta","Tem 6 bits"],c:0,e:"Ele fica na etiqueta do quadro, e o roteador refaz o quadro."},
+{p:"Policiamento:",o:["Descarta ou remarca o excesso","Atrasa o excesso","Prioriza o excesso"],c:0,e:"Quem atrasa é a moldagem."},
+{p:"CIR de 50 Mb/s e Tc de 10 ms dão Bc de:",o:["500 000 bits","5 000 bits","50 000 bits"],c:0,e:"50 000 000 × 0,010 = 500 000 bits."},
+{p:"No MQC, a service-policy:",o:["Aplica a política numa interface e sentido","Define as classes","Marca o DSCP"],c:0,e:"O class-map reconhece, e o policy-map diz o que fazer."},
+{p:"Porta de 1 Gb/s e WAN de 10 Mb/s precisam de:",o:["Moldagem na política pai","Só LLQ","Só marcação"],c:0,e:"Sem ela, a fila se forma no provedor, fora do seu controle."},
+{p:"Meta comum de atraso de voz, num sentido:",o:["Até 150 ms","Até 15 ms","Até 1 s"],c:0,e:"Referência da ITU-T G.114 para a maioria das aplicações."}],
+flash:[["Classificação","Reconhecer o tipo de tráfego."],["Marcação","Gravar a classe: DSCP ou PCP."],["DSCP","6 bits no IP; ponta a ponta."],["PCP / CoS","3 bits no 802.1Q; some no roteador."],["EF","46: voz, fila prioritária."],["AFxy","8x + 2y."],["CSn","8n."],["Byte ToS","DSCP × 4: EF = 0xB8."],["Fronteira de confiança","Onde a rede passa a acreditar na marcação."],["Policiamento","Descarta ou remarca o excesso."],["Moldagem","Atrasa o excesso numa fila."],["CIR","Committed Information Rate: taxa contratada."],["Bc","CIR × Tc: rajada por intervalo."],["MQC","class-map, policy-map, service-policy."],["Hierárquica","shape no pai, filas na filha."]],
+pratica:{aba:"EVE-NG (QoS)",html:`<div class="card"><h2>Classificar, marcar e limitar</h2>
+<p class="aviso"><b>Situação:</b> o Lab 6.2 (EVE-NG com IOL 15.5(2)T, 09/12/2026) foi aprovado com ajuste, com roteadores no papel dos hosts. O Exemplo 6.4.3 foi conferido no mesmo EVE-NG e aprovado. Fichas em <span class="mono">etapa3/fichas/lab-6.2.md</span> e <span class="mono">exemplos-onda3.md</span>. O Packet Tracer tem suporte limitado a QoS; o Exemplo 6.4.3 não foi conferido nele.</p>
+<h3>Parte A — a classificação funciona?</h3>
+<ol><li>Gere a "voz" com <code>tos 184</code> (IP SLA) ou <code>-S 0xb8</code> (iperf3).</li><li>Leia <code>show policy-map interface</code> e ache <code>Match: dscp ef (46)</code> na classe VOZ.</li><li>Leia <code>show class-map</code> e <code>show policy-map</code>.</li></ol>
+<p><b>Medido:</b> 3326 pacotes com <span class="mono">tos 184</span> contados em <span class="mono">Match: dscp ef (46)</span>; <span class="mono">show class-map</span> mostrou <span class="mono">dscp ef (46)</span>, <span class="mono">af41 (34)</span> e <span class="mono">af31 (26)</span>. Numa reprodução de 10/12, tráfego sem marcação caiu só na class-default, e o marcado, na VOZ.</p>
+<h3>Parte B — limitar um host (Exemplo 6.4.3)</h3>
+<ol><li>Configure LIMITA-UP (entrada) e LIMITA-DOWN (saída) na interface da LAN, com <code>police cir 128000</code>.</li><li>Do host, mande uma rajada de pings de 1500 B (<code>repeat 300 timeout 0</code>).</li><li>Leia <code>show policy-map interface</code> nos dois sentidos.</li><li>Troque o <code>police</code> da LIMITA-DOWN por <code>shape average 128000</code> e leia de novo.</li></ol>
+<table><tr><th>Leitura</th><th>Medido</th></tr><tr><td>Entrada (police)</td><td class="mono">cir 128000 bps, bc 4000 bytes · conformed 36 · exceeded 284</td></tr><tr><td>Saída (police)</td><td class="mono">conformed 36: só as respostas do que passou</td></tr><tr><td>Saída (shape)</td><td class="mono">cir 128000, bc 512, be 512 · queue limit 64 packets</td></tr></table>
+<h3>Critério de aprovação</h3><p>Os contadores das duas partes e uma frase explicando por que a saída quase não teve excesso, e por que o <code>bc</code> do police e o do shape têm unidades diferentes.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.calc label{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0}
+.calc select{font:inherit;padding:4px 6px;border-radius:8px}
+.lados{display:flex;gap:12px;flex-wrap:wrap}.lados>div{flex:1;min-width:230px;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:10px}
+.term{font:13px/1.55 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.meio{color:#d97706;font-weight:700}
+.cont{width:100%;font:13px ui-monospace,Consolas,monospace}.cont td{padding:2px 6px}.cont td:nth-child(n+2){text-align:right}
+.cont tr.sobe td{color:#dc2626;font-weight:700}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* Resultado do enlace pelas regras da aula: lado = {modo:"auto"|"fixo", vel:10|100, dup:"half"|"full"} */
+function negocia(a,b){
+ if(a.modo==="auto"&&b.modo==="auto")return{va:"a-1000",da:"a-full",vb:"a-1000",db:"a-full",ok:"ok",txt:"As duas pontas negociam: escolhem a maior velocidade comum e o full-duplex. Aqui as duas placas suportam 1000 Mb/s."};
+ if(a.modo==="fixo"&&b.modo==="fixo"){
+  if(a.vel!==b.vel)return{va:String(a.vel),da:a.dup,vb:String(b.vel),db:b.dup,ok:"ruim",st:"?",txt:"Velocidades fixadas diferentes: fora do que a aula descreve (o estado do enlace aparece como “?”). A regra prática pede automático nas duas pontas, ou fixo e igual nas duas."};
+  if(a.dup!==b.dup)return{va:String(a.vel),da:a.dup,vb:String(b.vel),db:b.dup,ok:"ruim",txt:"Fixas com duplex diferente: <b>duplex incompatível</b>."};
+  return{va:String(a.vel),da:a.dup,vb:String(b.vel),db:b.dup,ok:a.dup==="full"?"ok":"meio",txt:"Fixas e iguais nas duas pontas: segue a regra prática."+(a.dup==="half"?" Funciona, mas em half-duplex, sem o ganho do full.":"")}}
+ const f=a.modo==="fixo"?a:b,ladoAuto=a.modo==="auto"?"A":"B";
+ const r={va:a.modo==="fixo"?String(a.vel):"a-"+f.vel,da:a.modo==="fixo"?a.dup:"a-half",vb:b.modo==="fixo"?String(b.vel):"a-"+f.vel,db:b.modo==="fixo"?b.dup:"a-half"};
+ if(f.dup==="full")return Object.assign(r,{ok:"ruim",txt:`O lado ${ladoAuto}, em automático, <b>detecta a velocidade</b> (${f.vel} Mb/s) pelo sinal, mas <b>não consegue saber o duplex</b> e, pela norma, assume <b>half</b>. O outro está fixo em full: <b>duplex incompatível</b>.`});
+ return Object.assign(r,{ok:"meio",txt:`O lado ${ladoAuto} detecta ${f.vel} Mb/s e assume half; o outro está fixo em half. As duas pontas ficam iguais, mas sem full-duplex (como a Fa0/2 do Exemplo 2.6.1).`})}
+const CEN={
+ mis:{nome:"Duplex incompatível",a:"SW1 Fa0/24 (full)",b:"SW2 Fa0/24 (half)",cresce:{a:{"CRC":[5,15],"runts":[3,9],"input errors":[8,24]},b:{"collisions":[4,12],"late collision":[1,4]}},base:{a:{"CRC":1532,"runts":845,"input errors":2377},b:{"collisions":1250,"late collision":312}},diag:"CRC e runts no lado full; colisões tardias no lado half: a assinatura da incompatibilidade de duplex. Correção: automático nas duas pontas (ou fixo e igual), clear counters nas duas e observar com carga."},
+ cabo:{nome:"Cabo ou conector ruim",a:"SW1 Fa0/7",b:"PC (sem CLI)",cresce:{a:{"CRC":[2,8],"input errors":[2,8]}},base:{a:{"CRC":4980,"input errors":5012}},diag:"Só CRC (e a soma em input errors) crescendo, sem colisões: aponta para cabo, conector, transceptor ou interferência."},
+ cong:{nome:"Porta congestionada",a:"SW1 Gi0/1",b:"—",cresce:{a:{"output drops":[20,60]}},base:{a:{"output drops":18200}},diag:"Só output drops crescendo: descartes por fila cheia. É um problema de capacidade (Módulo 6), não um erro do cabo."},
+ velho:{nome:"Problema antigo, já resolvido",a:"SW1 Fa0/3",b:"—",cresce:{a:{}},base:{a:{"CRC":5000,"input errors":5000}},diag:"5.000 erros acumulados, mas nada cresce depois de limpar: o problema não está ativo. O valor absoluto, sozinho, não diz a gravidade."}};
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ---------- 1. autonegociação ---------- */
+ const le=p=>({modo:$(p+"M").value,vel:+$(p+"V").value,dup:$(p+"D").value});
+ const neg=()=>{const a=le("a"),b=le("b");["a","b"].forEach(p=>{const fx=$(p+"M").value==="fixo";$(p+"V").disabled=!fx;$(p+"D").disabled=!fx});
+  const r=negocia(a,b),cls={ok:"ok",meio:"meio",ruim:"ruim"}[r.ok],sel={ok:"Enlace correto",meio:"Funciona, sem full-duplex",ruim:"Problema"}[r.ok];
+  $("nOut").innerHTML=`<span class="${cls}">${sel}.</span> ${r.txt}<div class="term" style="margin-top:8px">Port   Status     Duplex  Speed\nA      ${(r.st||"connected").padEnd(9)}  ${r.da.padStart(6)}  ${r.va.padStart(6)}\nB      ${(r.st||"connected").padEnd(9)}  ${r.db.padStart(6)}  ${r.vb.padStart(6)}</div><span class="muted">Leitura como no show interfaces status: “a-” é valor negociado; sem ele, valor fixado.</span>`+(r.ok==="ruim"&&r.txt.includes("incompatível")?"<br>Sintoma: o enlace <b>funciona</b>, mas lento, e piora com carga. Veja os contadores no cenário “Duplex incompatível” abaixo.":"")};
+ ["aM","aV","aD","bM","bV","bD"].forEach(i=>$(i).onchange=neg);
+ document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const v=b.dataset.n.split(",");["aM","aV","aD","bM","bV","bD"].forEach((i,k)=>$(i).value=v[k]);neg()});neg();
+ /* ---------- 2. limpar e observar ---------- */
+ let cen="mis",val={},minutos=0,limpo=false,reg=null;
+ const rnd=([lo,hi])=>lo+Math.floor(Math.random()*(hi-lo+1));
+ const desenha=()=>{const C=CEN[cen];const lado=k=>{const nomes=Object.keys(C.base[k]||{});if(!nomes.length)return"";return`<b>${C[k]}</b><table class="cont">`+nomes.map(n=>{const sobe=limpo&&minutos>0&&val[k][n]>0;return`<tr class="${sobe?"sobe":""}"><td>${n}</td><td>${val[k][n].toLocaleString("pt-BR")}</td></tr>`}).join("")+"</table>"};
+  $("cTab").innerHTML=`<div class="lados"><div>${lado("a")}</div>${C.base.b?`<div>${lado("b")}</div>`:""}</div><p class="muted">${limpo?`Observando há ${minutos} min com carga desde o clear counters.`:"Valores acumulados desde o último reinício."}</p>`;
+  $("bObs").disabled=!limpo;$("bClr").disabled=limpo};
+ const reinicia=()=>{const C=CEN[cen];val={};minutos=0;limpo=false;reg=null;for(const k in C.base)val[k]=Object.assign({},C.base[k]);$("cOut").innerHTML="1. Registre os valores. 2. Clique em clear counters. 3. Observe alguns minutos com carga. 4. Compare.";desenha()};
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{cen=b.dataset.c;document.querySelectorAll("[data-c]").forEach(x=>x.classList.toggle("sec",x!==b));reinicia()});
+ $("bClr").onclick=()=>{reg=JSON.parse(JSON.stringify(val));for(const k in val)for(const n in val[k])val[k][n]=0;limpo=true;minutos=0;$("cOut").innerHTML="Valores registrados e contadores zerados (<code>clear counters</code>). Agora observe com carga.";desenha()};
+ $("bObs").onclick=()=>{const C=CEN[cen];minutos+=1;for(const k in val)for(const n in val[k]){const g=(C.cresce[k]||{})[n];if(n==="input errors")val[k][n]=(val[k].CRC||0)+(val[k].runts||0);else if(g)val[k][n]+=rnd(g)}desenha();
+  if(minutos>=3){const cresceu=Object.keys(val).some(k=>Object.values(val[k]).some(x=>x>0));$("cOut").innerHTML=`<b>Depois de ${minutos} min:</b> ${cresceu?"há contadores crescendo (em vermelho): o problema está <b>ativo</b>.":"nenhum contador cresceu."} ${C.diag}`}
+  else $("cOut").innerHTML=`Minuto ${minutos}: continue observando.`};
+ $("bRe").onclick=reinicia;reinicia();
+ /* ---------- 3. show interfaces status (Exemplo 2.6.1) ---------- */
+ const CAP=[["SW1# show interfaces status","Uma linha por porta: estado, VLAN, duplex e velocidade."],["Port      Name             Status        Vlan  Duplex  Speed  Type","Cabeçalho. Name é a description configurada na porta."],["Fa0/1     PC-RECEPCAO      connected     1     a-full  a-100  10/100BaseTX","Negociou 100 Mb/s em full-duplex (prefixo a-). Normal."],["Fa0/2     IMPRESSORA       connected     1       half    100  10/100BaseTX","Fixada em 100/half (sem a-). Se a impressora estiver em automático, ela detecta 100 e assume half: iguais, mas sem full. Se estiver fixada em full, há incompatibilidade. Verifique o outro lado."],["Fa0/3                      notconnect    1       auto   auto  10/100BaseTX","Sem enlace: cabo desligado, equipamento remoto desligado ou cabo com defeito."],["Fa0/4     SALA-REUNIAO     err-disabled  1       auto   auto  10/100BaseTX","Desligada pelo próprio switch por uma violação. show interfaces status err-disabled e o log mostram o motivo (Módulos 3 e 12)."],["Gi0/1     UPLINK-DIST      connected     trunk a-full a-1000  10/100/1000BaseTX","Uplink em trunk (Módulo 3), negociado em 1 Gb/s full."]];
+ $("cap").innerHTML=CAP.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").innerHTML=CAP[d.dataset.i][1]});
+}
+const ladoHTML=p=>`<div><b>Ponta ${p.toUpperCase()}</b><br><label>Modo <select id="${p}M" aria-label="Modo da ponta ${p.toUpperCase()}"><option value="auto">automático</option><option value="fixo">fixo</option></select></label><br><label>speed <select id="${p}V" aria-label="Velocidade fixa da ponta ${p.toUpperCase()}"><option>100</option><option>10</option></select></label><label>duplex <select id="${p}D" aria-label="Duplex fixo da ponta ${p.toUpperCase()}"><option>full</option><option>half</option></select></label></div>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.6 — Interfaces de switch: velocidade, duplex e contadores",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Interfaces","de switch"],ramos:[["Autonegociação",["maior velocidade comum","full-duplex","obrigatória no 1000BASE-T"]],["Um lado fixo",["auto detecta a velocidade","não detecta o duplex: half","duplex incompatível"]],["Configuração",["description","speed / duplex","auto nas duas ou fixo igual"]],["Verificação",["show interfaces status","a- = negociado","show interfaces counters errors"]],["Estados",["connected · notconnect","disabled: shutdown","err-disabled: violação"]],["Contadores",["CRC · runts · giants","collisions · late collision","output drops · resets"]],["Assinatura do duplex",["half: colisões tardias","full: CRC e runts","funciona, mas lento"]],["Método",["registrar e limpar","observar com carga","taxa, não valor absoluto"]]]},
+anim:{html:`<div class="card calc"><h2>Autonegociação: monte as duas pontas</h2><div class="lados">${ladoHTML("a")}${ladoHTML("b")}</div>
+<div class="ops"><button class="btn sec" data-n="auto,100,full,auto,100,full">auto + auto</button><button class="btn sec" data-n="fixo,100,full,auto,100,full">100/full + auto</button><button class="btn sec" data-n="fixo,100,half,auto,100,full">100/half + auto</button><button class="btn sec" data-n="fixo,100,full,fixo,100,full">fixo igual</button><button class="btn sec" data-n="fixo,100,full,fixo,100,half">fixo diferente</button></div>
+<div class="reco" id="nOut" aria-live="polite"></div><p class="muted">A velocidade fixa vai até 100 Mb/s: no 1000BASE-T e acima, a autonegociação é obrigatória.</p></div>
+<div class="card"><h2>Limpar e observar</h2><p class="muted">Contadores simulados: os aumentos por minuto são sorteados para ilustrar o método, não são medições.</p>
+<div class="ops"><button class="btn" data-c="mis">Duplex incompatível</button><button class="btn sec" data-c="cabo">Cabo ruim</button><button class="btn sec" data-c="cong">Porta congestionada</button><button class="btn sec" data-c="velho">Problema antigo</button></div>
+<div id="cTab" style="margin-top:10px"></div><div class="row" style="margin-top:8px"><button class="btn" id="bClr">clear counters</button><button class="btn sec" id="bObs">Observar +1 min com carga</button><button class="btn sec" id="bRe">↺ Recomeçar</button></div><p class="reco" id="cOut" aria-live="polite"></p></div>
+<div class="card"><h2>Lendo <code>show interfaces status</code> (Exemplo 2.6.1)</h2><p class="muted">Saída ilustrativa. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">Clique numa linha.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Os contadores de erro</h2><table><tr><th>Contador</th><th>O que conta</th><th>Causa mais comum</th></tr><tr><td>CRC</td><td>Quadros com FCS errado</td><td>Cabo, conector, transceptor, interferência, duplex incompatível (lado full)</td></tr><tr><td>Runts</td><td>Quadros menores que 64 B</td><td>Colisões, duplex incompatível</td></tr><tr><td>Giants</td><td>Quadros maiores que o máximo</td><td>MTU ou jumbo frames diferentes</td></tr><tr><td>Input errors</td><td>Soma dos erros de entrada</td><td>Ver os específicos</td></tr><tr><td>Collisions</td><td>Colisões</td><td>Normais só em half-duplex</td></tr><tr><td>Late collision</td><td>Colisões depois de 64 bytes</td><td>Duplex incompatível (lado half) ou cabo longo demais</td></tr><tr><td>Output drops</td><td>Descartes na fila de saída</td><td>Congestionamento (Módulo 6), não erro físico</td></tr><tr><td>Interface resets</td><td>Reinícios da interface</td><td>Enlace instável, keepalive</td></tr></table></div>
+<div class="card"><h2>Combinações das duas pontas</h2><table><tr><th>Ponta A</th><th>Ponta B</th><th>Resultado</th></tr><tr><td>auto</td><td>auto</td><td>Maior velocidade comum, full</td></tr><tr><td>fixo 100/full</td><td>auto</td><td>B detecta 100, assume half: <b>incompatível</b></td></tr><tr><td>fixo 100/half</td><td>auto</td><td>Iguais em half, sem full</td></tr><tr><td>fixo igual</td><td>fixo igual</td><td>Funciona como configurado</td></tr></table></div>
+<div class="card"><h2>Os dois lados do Exemplo 2.6.2</h2><table><tr><th></th><th>SW1 Fa0/24 (full)</th><th>SW2 Fa0/24 (half)</th></tr><tr><td>Runts</td><td>845</td><td>0</td></tr><tr><td>CRC</td><td>1532</td><td>0</td></tr><tr><td>Input errors</td><td>2377</td><td>0</td></tr><tr><td>Collisions</td><td>0</td><td>1250</td></tr><tr><td>Late collision</td><td>—</td><td>312</td></tr></table></div>
+<div class="card"><h2>Estados de <code>show interfaces status</code></h2><table><tr><th>Estado</th><th>Significado</th></tr><tr><td>connected</td><td>Enlace ativo</td></tr><tr><td>notconnect</td><td>Sem enlace: cabo desligado, equipamento remoto desligado, cabo com defeito</td></tr><tr><td>disabled</td><td>Desligada com <code>shutdown</code></td></tr><tr><td>err-disabled</td><td>Desligada pelo próprio switch por violação (Módulos 3 e 12)</td></tr></table></div>`,
+sim:{titulo:"Simulação: diagnóstico pela interface",intro:"Escolha a resposta certa.",fim:"Compare as duas pontas antes de trocar qualquer peça.",casos:[
+{p:"⚙️ Switch fixado em 100/full; o PC está em automático.",o:["Duplex incompatível: o PC detecta 100 e assume half","Tudo certo: o PC copia o full"],c:0,e:"O lado automático não consegue saber o duplex."},
+{p:"📈 Lado A: CRC e runts crescendo. Lado B: colisões tardias.",o:["Duplex incompatível; A está em full e B em half","Cabo longo demais nos dois lados"],c:0,e:"É a assinatura da aula."},
+{p:"📦 Só output drops crescem numa porta de uplink.",o:["Congestionamento: problema de capacidade","Cabo ruim"],c:0,e:"Output drops não são erro físico."},
+{p:"🔢 Uma porta mostra 5.000 erros de CRC.",o:["Limpar os contadores e observar com carga","Trocar o switch imediatamente"],c:0,e:"Depende do período e da tendência."},
+{p:"🐢 Um usuário reclama de lentidão; a porta dele mostra a-100, mas a porta do switch e a placa são de 1000.",o:["Suspeitar de cabo ou placa","Normal: 100 é suficiente"],c:0,e:"Velocidade negociada abaixo do esperado."},
+{p:"🚫 A porta aparece como err-disabled.",o:["O switch a desligou por uma violação; ver o motivo no log","Alguém digitou shutdown"],c:0,e:"shutdown aparece como disabled."},
+{p:"📏 Giants crescendo entre um servidor e o switch.",o:["MTU ou jumbo frames diferentes entre as pontas","Colisões"],c:0,e:"Quadros maiores que o máximo."},
+{p:"📡 Como o NOC deveria alarmar erros de interface?",o:["Pela taxa de crescimento, coletada por SNMP","Pelo valor absoluto acumulado"],c:0,e:"Módulo 10."}]},
+quiz:[
+{p:"A autonegociação escolhe:",o:["A maior velocidade comum e o full-duplex","A menor velocidade e o half","Sempre 1000/full"],c:0,e:"Se as duas pontas suportam."},
+{p:"Um lado fixo e o outro em automático: o automático",o:["Detecta velocidade e duplex","Detecta a velocidade e assume half","Não sobe o enlace"],c:1,e:"Pela norma."},
+{p:"No show interfaces status, “a-full” significa:",o:["Duplex fixado em full","Duplex negociado em full","Porta administrativamente ativa"],c:1,e:"“a-” = negociado."},
+{p:"Porta desligada com shutdown aparece como:",o:["err-disabled","disabled","notconnect"],c:1,e:"err-disabled é o switch que desliga."},
+{p:"No duplex incompatível, o lado half conta:",o:["CRC e runts","Colisões e colisões tardias","Giants"],c:1,e:"O lado full conta CRC e runts."},
+{p:"Runts são quadros:",o:["Menores que 64 B","Maiores que o máximo","Com FCS certo"],c:0,e:"Aula 2.3."},
+{p:"Output drops indicam:",o:["Cabo ruim","Fila de saída cheia","Duplex"],c:1,e:"Problema de capacidade."},
+{p:"Para saber se um problema está ativo:",o:["Ler o valor total","Registrar, limpar, observar com carga e comparar","Reiniciar o switch"],c:1,e:"clear counters."},
+{p:"No 1000BASE-T, a autonegociação é:",o:["Opcional","Obrigatória pela norma","Proibida"],c:1,e:"IEEE 802.3."},
+{p:"Regra prática para velocidade e duplex:",o:["Automático nas duas pontas, ou fixo e igual nas duas","Sempre fixo no switch","Automático só no PC"],c:0,e:"Evita a incompatibilidade."}],
+flash:[["Autonegociação","Maior velocidade comum + full."],["Um lado fixo","Auto detecta velocidade, assume half."],["Regra prática","Auto nas duas, ou fixo e igual."],["a-","Valor negociado no show interfaces status."],["notconnect","Sem enlace."],["disabled / err-disabled","shutdown / desligada pelo switch."],["CRC","FCS errado: cabo, conector, duplex (full)."],["Runts","< 64 B: colisões, duplex."],["Giants","> máximo: MTU/jumbo."],["Late collision","Após 64 B: duplex (half), cabo longo."],["Output drops","Fila cheia: capacidade."],["Assinatura do duplex","Full: CRC/runts; half: colisões tardias."],["clear counters","Registrar, limpar, observar, comparar."],["Taxa de crescimento","O que o NOC deve alarmar."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: leia as interfaces do laboratório</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. Use só equipamento de laboratório. Nos testes do curso, o Packet Tracer 9.0.1 <b>não reproduziu</b> a incompatibilidade de duplex; para ver a assinatura dela, use equipamento físico ou outro simulador.</p>
+<ol><li>Rode <code>show interfaces status</code> e classifique cada porta: negociada ou fixa, e o estado.</li>
+<li>Configure <code>description</code> numa porta e confira a coluna Name.</li>
+<li>Rode <code>show interfaces counters errors</code> e anote as portas com contadores diferentes de zero.</li>
+<li>Escolha uma delas: registre os valores, <code>clear counters</code>, gere tráfego por alguns minutos e compare. Se o simulador recusar o <code>clear counters</code>, faça duas leituras e calcule a diferença.</li>
+<li>Se houver equipamento físico: fixe uma ponta em 100/full, deixe a outra em automático, gere carga e compare os contadores das duas. Depois, volte as duas para automático.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>A classificação das portas.</li><li>O antes e depois do clear counters, com a conclusão: o problema está ativo ou não?</li></ul></div>`}
+});
+</script>
+</body>
+</html>

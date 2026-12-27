@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form input[type=checkbox]{width:auto}
+.form select{width:100%;max-width:260px}
+.lados{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.lados fieldset{border:1px solid var(--borda,#cbd5e1);border-radius:8px;padding:6px 10px;margin:8px 0 0;min-width:0}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const asn=v=>/^\d{1,10}$/.test(String(v).trim())&&+v>=1&&+v<=4294967295?+v:null;
+const ipv4=v=>{v=String(v).trim();const p=v.split(".");return p.length===4&&p.every(x=>/^\d{1,3}$/.test(x)&&+x<=255)?p.map(Number).join("."):null};
+
+/* ---------- 1. Sessão BGP (topologia do Lab 8.1: BORDA 192.0.2.2 – P1 192.0.2.1) ---------- */
+const IB="192.0.2.2",IP1="192.0.2.1";
+function bgp(c){const F=[];
+ if(!c.L)F.push({e:"Idle / Active",fase:"TCP",log:"Nada sobre BGP; o ping ao vizinho falha.",causa:"Sem enlace ou sem rota até o vizinho.",fix:"Restabeleça o enlace e teste <span class=\"mono\">ping 192.0.2.1</span> antes de olhar o BGP.",cmd:"show ip interface brief · ping 192.0.2.1"});
+ if(c.bN!==IP1)F.push({e:"Active",fase:"TCP",log:"Nenhuma mensagem específica (a Cisco registra que endereço errado não gera aviso).",causa:`A BORDA aponta para ${c.bN}, mas o P1 é ${IP1}. A conexão vai para o lugar errado, e a do P1 chega de um endereço que a BORDA não conhece.`,fix:`Na BORDA: <span class="mono">neighbor ${IP1} remote-as ${c.pA}</span> (e retire o vizinho errado).`,cmd:"show running-config | section bgp · show ip bgp summary"});
+ if(c.pN!==IB)F.push({e:"Active",fase:"TCP",log:"Nenhuma mensagem específica.",causa:`O P1 aponta para ${c.pN}, mas a BORDA é ${IB}.`,fix:`No P1: <span class="mono">neighbor ${IB} remote-as ${c.bA}</span>.`,cmd:"show running-config | section bgp (no P1)"});
+ if(c.F)F.push({e:"Active",fase:"TCP",log:"Nada sobre BGP; a conexão TCP na porta 179 não se completa.",causa:"Uma ACL ou um firewall no caminho bloqueia a porta 179.",fix:`Libere TCP 179 entre ${IP1} e ${IB}, nos dois sentidos (qualquer lado pode abrir a conexão).`,cmd:"show ip access-lists · show tcp brief all"});
+ if(c.bP!==c.pP){const um=!c.bP||!c.pP;F.push({e:"Idle / Active",fase:"TCP",log:um?`No roteador que tem a senha: <span class="mono">%TCP-6-BADAUTH: No MD5 digest from ${c.bP?IP1:IB}(…) to ${c.bP?IB:IP1}(…)</span>`:`<span class="mono">%TCP-6-BADAUTH: Invalid MD5 digest from ${IP1}(…) to ${IB}(…)</span>`,causa:um?"A senha MD5 está configurada só de um lado. A assinatura é do TCP, por isso o erro aparece antes do BGP.":"As senhas MD5 dos dois lados são diferentes.",fix:"Configure a mesma chave nos dois lados (<span class=\"mono\">neighbor … password</span>), combinada com o provedor.",cmd:"show logging · show ip bgp neighbors"})}
+ if(c.bR!==c.pA)F.push({e:"Idle",fase:"Open",log:`<span class="mono">%BGP-3-NOTIFICATION: sent to neighbor ${IP1} 2/2 (peer in wrong AS)</span> (formato visto no Lab 8.1)`,causa:`A BORDA espera o AS ${c.bR}, e o P1 se apresenta no Open com o AS ${c.pA}.`,fix:`Na BORDA: <span class="mono">neighbor ${IP1} remote-as ${c.pA}</span>.`,cmd:"show ip bgp neighbors · show logging"});
+ if(c.pR!==c.bA)F.push({e:"Idle",fase:"Open",log:`No P1: <span class="mono">%BGP-3-NOTIFICATION: sent to neighbor ${IB} 2/2 (peer in wrong AS)</span>`,causa:`O P1 espera o AS ${c.pR}, e a BORDA se apresenta com o AS ${c.bA}.`,fix:`No P1: <span class="mono">neighbor ${IB} remote-as ${c.bA}</span>.`,cmd:"show ip bgp neighbors (no P1)"});
+ if(c.bI===c.pI)F.push({e:"Idle",fase:"Open",log:`Num dos lados: <span class="mono">%BGP-3-NOTIFICATION: sent to neighbor … 2/3 (BGP identifier wrong)</span>`,causa:`Os dois roteadores usam o router ID ${c.bI}.`,fix:"Defina um <span class=\"mono\">bgp router-id</span> único em cada roteador.",cmd:"show ip bgp summary (linha \"BGP router identifier\") nos dois"});
+ if(c.K)F.push({e:"Established, cai a cada 3 min",fase:"Keepalive",log:`<span class="mono">%BGP-3-NOTIFICATION: sent to neighbor ${IP1} 4/0 (hold time expired)</span>`,causa:"Os Keepalives do P1 não chegam à BORDA (filtro num só sentido ou enlace com perda). Passados 180 s, a BORDA fecha a sessão; ela sobe de novo e o ciclo se repete.",fix:"Procure o filtro de um sentido só ou a perda no enlace (contadores de erro da interface).",cmd:"show ip bgp neighbors (Last reset) · show interfaces (erros)"});
+ if(c.R)F.push({e:"Established, 0 prefixos do P1",fase:"Política",log:"Nada no log: a sessão está de pé.",causa:"O route-map de entrada tem <span class=\"mono\">match</span> e não tem cláusula final <span class=\"mono\">permit</span>; o deny implícito descarta tudo o que vem do P1. Reproduzido no Lab 8.2.",fix:"Acrescente a cláusula final, por exemplo <span class=\"mono\">route-map DE-P1 permit 20</span>, e rode <span class=\"mono\">clear ip bgp * soft</span>.",cmd:"show ip bgp summary · show route-map · show ip bgp"});
+ return F}
+
+/* ---------- 2. Investigação da VM ---------- */
+const BASE={vm:"ip addr: 10.10.30.40/24 · ip route: default via 10.10.30.1",gw:"ping 10.10.30.1: 0 de 4 respostas",hv:"vNIC conectada · grupo de portas \"VLAN30\" (VLAN 30)",up:"vmnic0 e vmnic1 ativos, ligados às portas Gi1/0/10 e Gi1/0/11 do switch",st:"show interfaces status: Gi1/0/10 e Gi1/0/11 connected, trunk",vl:"show vlan brief: VLANs 10, 20, 30 e 99 ativas",tr:"show interfaces trunk (Gi1/0/10-11): permitidas 10,20,30,99; ativas 10,20,30,99",mac:"show mac address-table address (MAC da VM): aprendido na VLAN 30, porta Gi1/0/10",svi:"show ip interface brief: Vlan30 10.10.30.1 up/up"};
+const TESTES=[["vm","Na VM: ip addr e ip route"],["gw","Na VM: ping ao gateway configurado"],["hv","No hipervisor: vNIC e grupo de portas"],["up","No hipervisor: uplinks do host"],["st","Switch: show interfaces status"],["vl","Switch: show vlan brief"],["tr","Switch: show interfaces trunk"],["mac","Switch: show mac address-table address"],["svi","Gateway: show ip interface brief"]];
+const DIAG={vmip:"Configuração IP da VM",vnic:"vNIC desconectada",pg:"Grupo de portas na VLAN errada",errd:"Portas do host em err-disable",vlan:"VLAN 30 inexistente no switch",trunk:"VLAN 30 fora do trunk",svi:"SVI da VLAN 30 desligada"};
+const CASOS={
+ ex:{n:"Exemplo 8.8.1",d:"trunk",k:["tr"],r:{tr:"show interfaces trunk (Gi1/0/10-11): permitidas 10,20,99 — a 30 não está",mac:"show mac address-table address (MAC da VM): nenhuma entrada"}},
+ gwe:{n:"Caso B",d:"vmip",k:["vm","gw"],r:{vm:"ip addr: 10.10.30.40/24 · ip route: default via 10.10.30.254",gw:"ping 10.10.30.254: 0 de 4 respostas"}},
+ vn:{n:"Caso C",d:"vnic",k:["hv"],r:{hv:"vNIC desconectada (opção \"conectada\" desmarcada) · grupo de portas \"VLAN30\"",mac:"show mac address-table address (MAC da VM): nenhuma entrada"}},
+ pg:{n:"Caso D",d:"pg",k:["hv","mac"],r:{hv:"vNIC conectada · grupo de portas \"VLAN20\" (VLAN 20)",mac:"show mac address-table address (MAC da VM): aprendido na VLAN 20, porta Gi1/0/10"}},
+ ed:{n:"Caso E",d:"errd",k:["st","up"],r:{up:"vmnic0 e vmnic1 sem link",st:"show interfaces status: Gi1/0/10 e Gi1/0/11 err-disabled (psecure-violation)",mac:"show mac address-table address (MAC da VM): nenhuma entrada",tr:"show interfaces trunk: nenhuma porta trunk ativa"}},
+ sv:{n:"Caso F",d:"svi",k:["svi"],r:{svi:"show ip interface brief: Vlan30 10.10.30.1 administratively down/down"}},
+ nv:{n:"Caso G",d:"vlan",k:["vl","tr"],r:{vl:"show vlan brief: VLANs 10, 20 e 99 ativas — a 30 não aparece",tr:"show interfaces trunk (Gi1/0/10-11): permitidas 10,20,30,99; ativas 10,20,99",mac:"show mac address-table address (MAC da VM): nenhuma entrada",svi:"show ip interface brief: Vlan30 10.10.30.1 up/down"}}};
+
+/* ---------- 3. Meu, do provedor ou do parceiro? ---------- */
+function delimita(S,T,C,R,L,A){const P=[],K=[];
+ if(C==="outro")P.push(`<span class="ruim">Outro AS origina o seu prefixo nos coletores.</span> Possível sequestro (aula 8.3): parte da Internet manda o seu tráfego para ele. Acione o seu provedor já; uma ROA com validação de origem barra a origem errada.`);
+ if(C==="nao")P.push(`<span class="ruim">O seu prefixo não aparece nos coletores.</span> O anúncio não está saindo ou o provedor o filtra. Confira o <span class="mono">network</span> (a rota exata existe na tabela?), os filtros de saída e se o provedor aceita o prefixo (a lista combinada com ele).`);
+ if(R==="inv")P.push(`<span class="ruim">Anúncio RPKI inválido.</span> Quem aplica a validação de origem descarta a sua rota. Corrija a ROA: AS de origem e tamanho máximo.`);
+ if(R==="nf")P.push(`<span class="med">Sem ROA (não encontrado).</span> A rota não é descartada por isso, mas fica sem proteção contra sequestro. Publique a ROA.`);
+ if(L==="nao"&&C==="seu")P.push(`<span class="ruim">Os coletores veem o seu prefixo, mas o provedor do parceiro não tem rota para ele.</span> O problema está na propagação ou num filtro do lado dele. Peça ao parceiro que acione o provedor dele, com a saída do looking glass e a visão dos coletores.`);
+ if(S==="grande")P.push(`<span class="ruim">A conexão abre e as transferências grandes travam.</span> Sintoma de buraco negro de MTU num túnel ou numa sobreposição (Módulo 6). Teste com pacotes grandes sem fragmentação e ajuste o MTU ou o MSS.`);
+ if(S==="falha"&&A)P.push(`<span class="med">Dois provedores com firewalls separados:</span> suspeite de assimetria. A ida sai por um provedor e a volta chega pelo outro, e o firewall que não viu a ida descarta a volta. Compare os traceroutes dos dois lados.`);
+ if(T==="para"&&S==="ok")P.push(`<span class="ok">O traceroute para no provedor, mas o serviço funciona.</span> Não há problema: aquele roteador só não responde ao ICMP.`);
+ if(T==="para"&&S!=="ok"&&!P.length)P.push(`<span class="med">O traceroute para no provedor e o serviço falha.</span> Consulte o looking glass do provedor: se ele tem rota para o destino, o ponto de parada pode ser só um roteador que não responde, e a falha está adiante.`);
+ if(!P.length)P.push(S==="ok"?`<span class="ok">Nada errado visto de fora.</span>`:`<span class="med">Visto de fora, o seu prefixo está certo.</span> O problema tende a estar do lado do parceiro ou no caminho até ele. Teste a partir de outra rede para confirmar.`);
+ if(S!=="ok"){K.push("traceroutes nos dois sentidos (peça o do parceiro)");K.push("saída do looking glass do provedor envolvido");if(C!=="seu"||L==="nao")K.push("a visão dos coletores (RIPEstat ou RouteViews)");if(R!=="val")K.push("o resultado do validador RPKI");K.push("horário e teste do serviço que falha (porta, protocolo)")}
+ return{P,K}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const CB=["bA","bR","bN","bI","bP","pA","pR","pN","pI","pP"],XB=["xL","xF","xR","xK"];
+ const B=()=>{const o=$("bOut"),E=[],c={};
+  [["bA","AS da BORDA"],["bR","remote-as na BORDA"],["pA","AS do P1"],["pR","remote-as no P1"]].forEach(([i,n])=>{c[i]=asn($(i).value);if(c[i]===null)E.push(`${n}: número de 1 a 4294967295.`)});
+  [["bN","Vizinho na BORDA"],["bI","Router ID da BORDA"],["pN","Vizinho no P1"],["pI","Router ID do P1"]].forEach(([i,n])=>{c[i]=ipv4($(i).value);if(c[i]===null)E.push(`${n}: endereço IPv4 (ex.: 192.0.2.1).`)});
+  c.bP=$("bP").value.trim();c.pP=$("pP").value.trim();if(/\s/.test(c.bP+c.pP))E.push("Senha: sem espaços.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  c.L=$("xL").checked;c.F=$("xF").checked;c.R=$("xR").checked;c.K=$("xK").checked;
+  const F=bgp(c),av=c.bA===c.pA?'<p class="muted" style="margin:6px 0 0">Os dois no mesmo AS formariam uma sessão iBGP; este exercício é de eBGP.</p>':"";
+  if(!F.length){o.innerHTML=`<p style="margin:0"><span class="ok">Estado: Established.</span> A BORDA recebe 203.0.113.0/24 do P1, como no Lab 8.1.</p><p class="muted" style="margin:6px 0 0">Confira com show ip bgp summary e show ip bgp.</p>${av}`;return}
+  const f=F[0];o.innerHTML=`<p style="margin:0 0 6px"><b>Estado:</b> <span class="ruim">${f.e}</span> · parou na fase <b>${f.fase}</b></p><p style="margin:0 0 6px"><b>Log:</b> ${f.log}</p><p style="margin:0 0 6px"><b>Causa:</b> ${f.causa}</p><p style="margin:0 0 6px"><b>Correção:</b> ${f.fix}</p><p style="margin:0"><b>Onde ver:</b> <span class="mono">${f.cmd}</span></p>${F.length>1?`<p style="margin:8px 0 0"><span class="med">Depois de corrigir, ainda aparecem:</span></p><ol class="passos">${F.slice(1).map(x=>`<li>${x.e} (${x.fase}): ${x.causa}</li>`).join("")}</ol>`:""}${av}`};
+ CB.forEach(i=>$(i).oninput=B);XB.forEach(i=>$(i).onchange=B);
+ document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const v=b.dataset.b.split(";");CB.forEach((i,k)=>$(i).value=v[k]);XB.forEach((i,k)=>$(i).checked=v[10+k]==="1");B()});document.querySelector("[data-b]").click();
+ /* 2 */
+ let feitos=[];
+ const lista=()=>{const c=CASOS[$("iC").value];$("iLog").innerHTML=feitos.length?`<ol class="passos">${feitos.map(t=>`<li><b>${TESTES.find(x=>x[0]===t)[1]}</b><br><span class="mono">${esc(c.r[t]||BASE[t])}</span></li>`).join("")}</ol>`:'<span class="muted">Nenhum teste ainda. Comece de dentro da VM para fora.</span>'};
+ const novo=()=>{feitos=[];$("iD").value="";$("iOut").innerHTML="";lista()};
+ $("iC").onchange=novo;
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{if(!feitos.includes(b.dataset.t))feitos.push(b.dataset.t);lista()});
+ $("iV").onclick=()=>{const c=CASOS[$("iC").value],d=$("iD").value,o=$("iOut");
+  if(!d){o.innerHTML='<span class="ruim">Escolha um diagnóstico antes de conferir.</span>';return}
+  if(!feitos.length){o.innerHTML='<span class="ruim">Rode pelo menos um teste antes de concluir: diagnóstico sem evidência é palpite.</span>';return}
+  const dec=c.k.map(k=>`"${TESTES.find(x=>x[0]===k)[1]}"`).join(" ou "),viu=c.k.some(k=>feitos.includes(k)),um=c.k.length>1?"Resolve com um destes:":"O decisivo é";
+  o.innerHTML=d===c.d?`<span class="ok">Correto: ${DIAG[c.d]}.</span> Você usou ${feitos.length} teste${feitos.length>1?"s":""}. ${um} ${dec}${viu?"":`. Você não rodou ${c.k.length>1?"nenhum deles":"esse teste"}: confirme antes de mexer na rede`}.`:`<span class="ruim">Não é "${DIAG[d]}".</span> Releia as evidências${viu?"":`; falta rodar ${dec}`}.`};
+ novo();
+ /* 3 */
+ const DI=["dS","dT","dC","dR","dL"];
+ const D=()=>{const r=delimita($("dS").value,$("dT").value,$("dC").value,$("dR").value,$("dL").value,$("dA").checked);
+  $("dOut").innerHTML=r.P.map(x=>`<p style="margin:0 0 6px">${x}</p>`).join("")+(r.K.length?`<p style="margin:0"><b>Anexe ao chamado:</b></p><ul style="margin:4px 0 0">${r.K.map(x=>`<li>${x}</li>`).join("")}</ul>`:"")};
+ DI.forEach(i=>$(i).onchange=D);$("dA").onchange=D;
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const v=b.dataset.d.split(";");DI.forEach((i,k)=>$(i).value=v[k]);$("dA").checked=v[5]==="1";D()});document.querySelector("[data-d]").click()}
+
+const lado=(p,n)=>`<fieldset><legend><b>${n}</b> (${p==="b"?IB:IP1})</legend><div class="form" style="margin-top:2px">
+<label for="${p}A">AS próprio</label><input id="${p}A" inputmode="numeric">
+<label for="${p}R">remote-as do vizinho</label><input id="${p}R" inputmode="numeric">
+<label for="${p}N">Endereço do vizinho</label><input id="${p}N" spellcheck="false">
+<label for="${p}I">Router ID</label><input id="${p}I" spellcheck="false">
+<label for="${p}P">Senha MD5</label><input id="${p}P" placeholder="vazio: sem senha" spellcheck="false" autocomplete="off"></div></fieldset>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.8 — Troubleshooting entre domínios e em ambientes virtualizados",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · CCNA v2.0 1.2 e 2.4 · Conteúdo da aula, falhas dos Labs 8.1 e 8.2 medidas no Packet Tracer e no EVE-NG",
+deck:window.DECK,
+mapa:{centro:["Troubleshooting"],ramos:[["Sessão BGP",["Idle, Active","TCP 179","MD5 (BADAUTH)","2/2 AS errado","2/3 router ID","4/0 hold time"]],["Sobe sem funcionar",["0 prefixos","route-map sem permit","clear ip bgp soft","loopbacks"]],["Visão de fora",["looking glass","coletores (RIS, RouteViews)","validador RPKI"]],["Entre domínios",["assimetria","firewall com estado","MTU em túneis"]],["VM",["IP da VM","vNIC","grupo de portas","trunk","tabela MAC","SVI"]],["Contêiner",["docker ps","network inspect","docker exec","porta publicada"]]]},
+anim:{html:`<div class="card"><h2>Diagnóstico de sessão BGP</h2>
+<p class="muted" style="margin:0">Topologia do Lab 8.1: BORDA (AS 64500) ligada ao P1 (AS 64501) pela rede 192.0.2.0/30.</p>
+<div class="lados">${lado("b","BORDA")}${lado("p","P1")}</div>
+<div class="form"><label for="xL">Enlace ativo e vizinho alcançável</label><input id="xL" type="checkbox">
+<label for="xF">ACL bloqueia TCP 179</label><input id="xF" type="checkbox">
+<label for="xR">Route-map de entrada sem permit final</label><input id="xR" type="checkbox">
+<label for="xK">Keepalives do P1 se perdem</label><input id="xK" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.2;;1;0;0;0">Lab 8.1 certo</button><button class="btn sec" data-b="64500;64599;192.0.2.1;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.2;;1;0;0;0">remote-as errado</button><button class="btn sec" data-b="64500;64501;192.0.2.5;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.2;;1;0;0;0">Vizinho errado</button><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;chave-lab;64501;64500;192.0.2.2;10.255.0.2;;1;0;0;0">Senha de um lado</button><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;chave-lab;64501;64500;192.0.2.2;10.255.0.2;chave-lab2;1;0;0;0">Senhas diferentes</button><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.1;;1;0;0;0">Router ID duplicado</button><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.2;;1;1;0;0">ACL na 179</button><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.2;;1;0;1;0">Route-map sem permit</button><button class="btn sec" data-b="64500;64501;192.0.2.1;10.255.0.1;;64501;64500;192.0.2.2;10.255.0.2;;1;0;0;1">Keepalives perdidos</button></div>
+<div class="reco" id="bOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Mensagens: documento Cisco 218027 e Lab 8.1. "(…)" indica as portas TCP, que variam.</p></div>
+<div class="card"><h2>Investigação: a VM que não pinga</h2>
+<p class="muted" style="margin:0">VM 10.10.30.40/24, VLAN 30, gateway 10.10.30.1 numa SVI do switch. O host liga às portas Gi1/0/10 e Gi1/0/11. Saídas ilustrativas, resumidas.</p>
+<div class="form"><label for="iC">Caso</label><select id="iC">${Object.entries(CASOS).map(([k,c])=>`<option value="${k}">${c.n}</option>`).join("")}</select></div>
+<div class="ops">${TESTES.map(([k,n])=>`<button class="btn sec" data-t="${k}">${n}</button>`).join("")}</div>
+<div class="reco" id="iLog" aria-live="polite"></div>
+<div class="form"><label for="iD">Diagnóstico</label><select id="iD"><option value="">— escolha —</option>${Object.entries(DIAG).map(([k,n])=>`<option value="${k}">${n}</option>`).join("")}</select></div>
+<div class="ops"><button class="btn" id="iV">Conferir</button></div>
+<div id="iOut" aria-live="polite" style="margin-top:6px"></div></div>
+<div class="card"><h2>Meu, do provedor ou do parceiro?</h2>
+<p class="muted" style="margin:0">"O site do parceiro está inacessível só para nós." Informe o que os testes mostraram.</p>
+<div class="form"><label for="dS">Teste do serviço (página, transferência)</label><select id="dS"><option value="ok">funciona</option><option value="falha">falha</option><option value="grande">abre, mas transferências grandes travam</option></select>
+<label for="dT">Traceroute até o parceiro</label><select id="dT"><option value="chega">chega</option><option value="para">para dentro do provedor</option></select>
+<label for="dC">Coletores (seu prefixo)</label><select id="dC"><option value="seu">visto, com o seu AS de origem</option><option value="nao">não aparece</option><option value="outro">visto com outra origem</option></select>
+<label for="dR">Validador RPKI</label><select id="dR"><option value="val">válido</option><option value="inv">inválido</option><option value="nf">não encontrado</option></select>
+<label for="dL">Looking glass do provedor do parceiro tem rota para o seu bloco?</label><select id="dL"><option value="sim">sim</option><option value="nao">não</option></select>
+<label for="dA">Dois provedores, um firewall por provedor</label><input id="dA" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-d="ok;para;seu;val;sim;0">Traceroute para, serviço OK</button><button class="btn sec" data-d="falha;chega;nao;val;nao;0">Prefixo não aparece</button><button class="btn sec" data-d="falha;chega;seu;inv;sim;0">ROA errada</button><button class="btn sec" data-d="falha;chega;outro;val;sim;0">Outra origem</button><button class="btn sec" data-d="grande;chega;seu;val;sim;0">Arquivos grandes travam</button><button class="btn sec" data-d="falha;chega;seu;val;sim;1">Dois firewalls</button><button class="btn sec" data-d="falha;para;seu;val;nao;0">Parceiro sem rota</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Estados da sessão BGP</h2><div class="tw"><table><tr><th>Estado</th><th>O que acontece</th></tr><tr><td>Idle</td><td>não tenta; volta aqui depois de erro</td></tr><tr><td>Connect</td><td>abrindo o TCP 179</td></tr><tr><td>Active</td><td>esperando o vizinho; tenta de novo a cada ConnectRetry</td></tr><tr><td>Established</td><td>sessão de pé</td></tr></table></div></div>
+<div class="card"><h2>Sintoma → causa</h2><div class="tw"><table><tr><th>Sintoma</th><th>Causa</th></tr><tr><td>Idle/Active, sem aviso</td><td>endereço do vizinho, rota, ACL na 179</td></tr><tr><td><span class="mono">%TCP-6-BADAUTH</span></td><td>senha MD5 diferente ou de um lado só</td></tr><tr><td>Notification 2/2</td><td><span class="mono">remote-as</span> errado</td></tr><tr><td>Notification 2/3</td><td>router ID duplicado</td></tr><tr><td>Notification 4/0 a cada 3 min</td><td>Keepalives não chegam</td></tr><tr><td>Established, 0 prefixos</td><td>filtro de entrada sem permit final</td></tr></table></div></div>
+<div class="card"><h2>Ferramentas de fora</h2><table><tr><td>Looking glass</td><td>show ip bgp e traceroute no provedor</td></tr><tr><td>Coletores</td><td>RIS (RIPEstat), RouteViews</td></tr><tr><td>Validador RPKI</td><td>válido, inválido, não encontrado</td></tr></table></div>
+<div class="card"><h2>VM e contêiner</h2><p class="mono" style="margin:0">VM: IP → vNIC → grupo de portas → uplink → VLAN e trunk → tabela MAC → SVI</p><p class="mono" style="margin:6px 0 0">Contêiner: docker ps → network inspect → exec ping → porta publicada</p></div>`,
+sim:{titulo:"Simulação: troubleshooting entre domínios",intro:"Escolha a melhor resposta.",fim:"Delimite com evidências antes de mexer na rede.",casos:[
+{p:"🔌 Sessão com o provedor em Active há horas.",o:["Conferir rota, endereço do vizinho e porta 179","Esperar: Active é quase Established"],c:0,e:"Active: a sessão não existe."},
+{p:"🔑 Log mostra %TCP-6-BADAUTH: No MD5 digest.",o:["Senha configurada só de um lado","AS errado"],c:0,e:"Erro do TCP, não do Open."},
+{p:"📛 Notification 2/2 (peer in wrong AS).",o:["Corrigir o remote-as","Trocar a senha"],c:0,e:"Visto no Lab 8.1."},
+{p:"⏱️ Sessão cai a cada 3 minutos com 4/0.",o:["Keepalives não chegam","Router ID duplicado"],c:0,e:"Hold time expirado."},
+{p:"📭 Established, mas nenhum prefixo do provedor.",o:["Filtro de entrada sem permit final","Senha diferente"],c:0,e:"Deny implícito (Lab 8.2)."},
+{p:"🛰️ Traceroute para no provedor, mas o site abre.",o:["Normal: roteador não responde ICMP","Abrir chamado urgente"],c:0,e:"Teste o serviço."},
+{p:"🌍 Coletores mostram seu prefixo com outro AS de origem.",o:["Possível sequestro: acionar o provedor","Ignorar"],c:0,e:"Origem errada (aula 8.3)."},
+{p:"🖥️ VM nova sem rede; MAC dela não aparece no switch.",o:["Problema do switch para dentro do host","Problema no gateway"],c:0,e:"Tabela MAC divide o caminho."}]},
+quiz:[
+{p:"Estado em que o roteador espera o vizinho abrir o TCP:",o:["Active","Established","OpenConfirm"],c:0,e:"Ele também volta a tentar por conta própria, a cada intervalo."},
+{p:"Porta da sessão BGP:",o:["TCP 179","UDP 179","TCP 646"],c:0,e:"646 é a do LDP; 4789, a do VXLAN."},
+{p:"%TCP-6-BADAUTH indica:",o:["Senha MD5 errada","AS errado","Hold time"],c:0,e:"A assinatura MD5 é do TCP, por isso a mensagem é do TCP."},
+{p:"Notification 2/2:",o:["Peer in wrong AS","Hold time expired","Cease"],c:0,e:"Confira o remote-as. Medida no Lab 8.1."},
+{p:"Notification 2/3:",o:["BGP identifier wrong","Peer in wrong AS","Bad message length"],c:0,e:"Costuma ser router ID repetido."},
+{p:"Tempo de espera padrão do IOS:",o:["180 s","60 s","30 s"],c:0,e:"São três keepalives de 60 s."},
+{p:"Established com 0 prefixos, depois de um route-map de entrada:",o:["Falta a cláusula final permit","Falta o update-source","Senha diferente"],c:0,e:"A recusa implícita descarta tudo o que não casou."},
+{p:"Mostra como a Internet vê o seu prefixo:",o:["Coletor de rotas (RIS, RouteViews)","show ip route local","ping"],c:0,e:"A sua tabela só mostra o que chega até você."},
+{p:"Conexão abre e transferências grandes travam:",o:["MTU num túnel","AS errado","VLAN fora do trunk"],c:0,e:"Os pacotes pequenos cabem; os cheios, não."},
+{p:"Exemplo 8.8.1: a causa era:",o:["VLAN 30 fora do trunk","Gateway errado na VM","SVI desligada"],c:0,e:"Ela foi criada no hipervisor, mas não no trunk do host."}],
+flash:[["Idle","Não tenta; estado após erro."],["Connect","Abrindo o TCP 179."],["Active","Esperando o vizinho; sessão não existe."],["Established","Sessão de pé."],["BADAUTH","Senha MD5 diferente ou de um lado."],["2/2","peer in wrong AS."],["2/3","BGP identifier wrong."],["4/0","hold time expired."],["Hold time","180 s no IOS."],["0 prefixos","Filtro sem permit final."],["update-source","Sessão sai da loopback."],["Looking glass","BGP visto do provedor."],["RIS e RouteViews","Coletores públicos."],["Assimetria","Firewall vê um sentido só."],["Tabela MAC","Divide host × gateway."]],
+pratica:{aba:"Labs 8.1 e 8.2",html:`<div class="card"><h2>Falhas para provocar nos Labs 8.1 e 8.2</h2>
+<p>Monte a topologia do Lab 8.1 com as sessões funcionando. Provoque uma falha por vez, registre o estado, o log e o comando que mostrou a causa, e desfaça antes da próxima.</p>
+<ol><li><b><span class="mono">remote-as</span> errado</b> na BORDA (por exemplo, 64599 para o P2).</li>
+<li><b>Route-map de entrada sem cláusula final <span class="mono">permit</span></b> (EVE-NG).</li>
+<li><b>Senha MD5 só de um lado</b> (<span class="mono">neighbor … password</span>, EVE-NG).</li>
+<li><b>ACL bloqueando TCP 179</b> na interface da BORDA.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Falha</th><th>Plataforma</th><th>Resultado</th></tr>
+<tr><td>remote-as errado</td><td>Packet Tracer 9.0.1, 04/12/2026</td><td><span class="mono">%BGP-3-NOTIFICATION: sent to neighbor 192.0.2.5 2/2 (peer in wrong AS)</span>; em <span class="mono">show ip bgp neighbors</span>, <span class="mono">BGP state = Idle</span>. Corrigido, a sessão voltou.</td></tr>
+<tr><td>Route-map sem permit final</td><td>EVE-NG, IOL 15.5, 09/12/2026</td><td>Com <span class="mono">match as-path</span> numa lista que não casa e sem cláusula 20, a rota via P1 sumiu da tabela.</td></tr>
+<tr><td>Senha de um lado; ACL na 179</td><td>—</td><td>Não medidos. Esperado, pela documentação Cisco: <span class="mono">%TCP-6-BADAUTH: No MD5 digest</span> no lado com senha; com a ACL, sessão entre Idle e Active, sem mensagem de BGP.</td></tr></table></div></details>
+<details><summary>Cuidado no Packet Tracer</summary><p>No PT 9.0.1, a coluna State/PfxRcd do <span class="mono">show ip bgp summary</span> continuou mostrando 4 com a sessão caída. Leia o estado em <span class="mono">show ip bgp neighbors</span> e no log. O suporte a BGP do PT é básico, e filtros e route-maps podem não estar disponíveis (Lab 8.1): faça as falhas 2 e 3 no EVE-NG.</p></details>
+<h3>Critério de aprovação</h3><p>Para cada falha: estado da sessão, mensagem do log, o comando que mostrou a causa e a correção, com a sessão de volta a Established e a tabela igual à do Lab 8.1.</p></div>`}
+});
+</script>
+</body>
+</html>

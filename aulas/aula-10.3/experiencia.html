@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:260px}
+.form input.largo{max-width:100%}
+.chk{display:flex;flex-direction:column;gap:4px;font-size:14px;margin-top:8px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.quebra{word-break:break-all}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const int=(v,a,b)=>{v=String(v).trim().replace(/\./g,"");return/^\d+$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const dur=s=>s<120?fmt(s,0)+" s":s<7200?fmt(s/60,1)+" min":s<172800?fmt(s/3600,1)+" h":fmt(s/86400,1)+" dias";
+
+/* ---------- Endereços ---------- */
+function v4(s){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);if(!m)return null;const o=m.slice(1).map(Number);return o.every(x=>x<=255)&&m.slice(1).every(x=>x==="0"||!/^0/.test(x))?o:null}
+function v6(s){s=s.trim().toLowerCase();if(!/^[0-9a-f:.]+$/.test(s)||(s.match(/::/g)||[]).length>1)return null;
+ let cauda=[];const u=s.lastIndexOf(":");if(s.includes(".")){const q=v4(s.slice(u+1));if(!q)return null;cauda=[(q[0]<<8|q[1]).toString(16),(q[2]<<8|q[3]).toString(16)];s=s.slice(0,u+1)+"0:0";}
+ const[a,b]=s.split("::"),A=a?a.split(":"):[],B=b!==undefined&&b?b.split(":"):[];
+ if(b===undefined&&A.length!==8)return null;if(b!==undefined&&A.length+B.length>7)return null;
+ const G=b===undefined?A:[...A,...Array(8-A.length-B.length).fill("0"),...B];
+ if(cauda.length){G[6]=cauda[0];G[7]=cauda[1]}
+ return G.every(g=>/^[0-9a-f]{1,4}$/.test(g))?G.map(g=>g.padStart(4,"0")):null}
+
+/* ---------- 1. Resolução passo a passo ---------- */
+function resolucao(hLoc,rAns,rDom,rTld){const P=[];
+ if(hLoc)return{P,n:0,it:0};
+ P.push(["Host → resolvedor","consulta recursiva (RD = 1)"]);
+ let it=0;
+ if(!rAns){if(!rDom){if(!rTld){P.push(["Resolvedor ⇄ raiz","pergunta e resposta: os servidores de .com"]);it++}P.push(["Resolvedor ⇄ TLD .com","pergunta e resposta: os NS de example.com"]);it++}P.push(["Resolvedor ⇄ autoritativo","pergunta e resposta: o registro A"]);it++}
+ P.push(["Resolvedor → host",rAns?"resposta tirada da cache (TTL menor)":"resposta final (RA = 1)"]);
+ return{P,n:2+2*it,it}}
+
+/* ---------- 3. Linha de zona ---------- */
+const TIPOS={A:"nome → endereço IPv4",AAAA:"nome → endereço IPv6",CNAME:"apelido → nome canônico",MX:"servidor de correio do domínio, com preferência",NS:"servidor autoritativo da zona",PTR:"endereço → nome (reversa)",SOA:"início de autoridade da zona",TXT:"texto livre (SPF, DKIM, DMARC, verificações)"};
+function absoluto(n,orig){if(n==="@")return orig;if(n===".")return".";return n.endsWith(".")?n:n+"."+orig}
+function linhaZona(txt,orig){
+ let s=txt.replace(/;.*$/,"").replace(/[()]/g," ").trim();if(!s)return{erro:"Cole uma linha de registro (o que vem depois de ; é comentário)."};
+ const T=s.match(/"[^"]*"|\S+/g),N=[],R={campos:[]};
+ if(T.length<3)return{erro:"Uma linha de registro tem pelo menos nome, tipo e dado."};
+ let i=0;R.nome=T[i++];if(/^\d+$/.test(R.nome)||TIPOS[R.nome.toUpperCase()])return{erro:"A linha deve começar pelo nome (ou @ para a própria zona)."};
+ if(/^\d+$/.test(T[i]))R.ttl=+T[i++];if(/^IN$/i.test(T[i]))i++;if(R.ttl===undefined&&/^\d+$/.test(T[i]))R.ttl=+T[i++];
+ R.tipo=(T[i++]||"").toUpperCase();const D=T.slice(i);
+ if(!TIPOS[R.tipo])return{erro:`Tipo "${esc(R.tipo)}" não tratado aqui. Use A, AAAA, CNAME, MX, NS, PTR, SOA ou TXT.`};
+ const nomeAbs=absoluto(R.nome,orig);
+ R.campos.push(["Nome",`<span class="mono">${esc(R.nome)}</span>${nomeAbs!==R.nome?` → <span class="mono">${esc(nomeAbs)}</span>${R.nome==="@"?" (a própria zona)":" (sem ponto final: completado com a zona)"}`:""}`]);
+ R.campos.push(["TTL",R.ttl===undefined?"omitido: vale o TTL padrão da zona":`${fmt(R.ttl,0)} s (${dur(R.ttl)})`]);
+ R.campos.push(["Tipo",`<b>${R.tipo}</b>: ${TIPOS[R.tipo]}`]);
+ const alvo=(n,rot)=>{const a=absoluto(n,orig);R.campos.push([rot,`<span class="mono">${esc(n)}</span>${a!==n?` → <span class="mono">${esc(a)}</span>`:""}`]);if(n!=="."&&!n.endsWith(".")&&n!=="@")N.push(["med",`"${esc(n)}" está sem ponto final e vira <span class="mono">${esc(a)}</span>; se a intenção era o nome completo, falta o ponto.`])};
+ if(R.tipo==="A"){if(D.length!==1||!v4(D[0]))return{erro:"Um registro A leva um endereço IPv4 válido, como 192.0.2.10."};R.campos.push(["Endereço",D[0]])}
+ else if(R.tipo==="AAAA"){if(D.length!==1||!v6(D[0]))return{erro:"Um registro AAAA leva um endereço IPv6 válido, como 2001:db8::10."};R.campos.push(["Endereço",`${D[0]} (completo: ${v6(D[0]).join(":")})`])}
+ else if(["CNAME","NS","PTR"].includes(R.tipo)){if(D.length!==1)return{erro:`Um registro ${R.tipo} leva um único nome.`};alvo(D[0],R.tipo==="CNAME"?"Nome canônico":R.tipo==="NS"?"Servidor":"Nome");
+  if(R.tipo==="CNAME"&&nomeAbs===orig)N.push(["ruim","CNAME no nome da própria zona: proibido. Um nome com CNAME não pode ter outros registros (RFC 2181), e a zona precisa de SOA e NS."]);
+  if(R.tipo==="PTR"&&!/\.(in-addr|ip6)\.arpa\.$/i.test(nomeAbs))N.push(["med","Um PTR fica normalmente numa zona reversa (in-addr.arpa ou ip6.arpa)."])}
+ else if(R.tipo==="MX"){if(D.length!==2||!/^\d+$/.test(D[0])||+D[0]>65535)return{erro:"Um registro MX leva a preferência (0 a 65.535) e o nome do servidor."};
+  R.campos.push(["Preferência",`${D[0]} (menor = preferido)`]);
+  if(D[1]==="."){R.campos.push(["Servidor","<span class=\"mono\">.</span>"]);N.push([+D[0]===0?"ok":"med",+D[0]===0?"MX nulo (RFC 7505): o domínio declara que não recebe e-mail, e não pode ter outros MX.":"Servidor \".\" com preferência diferente de 0: o MX nulo usa preferência 0 (RFC 7505)."])}
+  else{alvo(D[1],"Servidor");N.push(["ok","O servidor do MX precisa ter A/AAAA próprio, e não ser um CNAME (RFC 2181)."])}}
+ else if(R.tipo==="TXT"){if(!D.length||!D.every(x=>/^"[^"]*"$/.test(x)))return{erro:"Um registro TXT leva um ou mais textos entre aspas."};const t=D.map(x=>x.slice(1,-1)).join("");R.campos.push(["Texto",`<span class="mono quebra">${esc(t)}</span>`]);
+  if(/^v=spf1/i.test(t))N.push(["ok",`Registro SPF: diz quais servidores podem enviar e-mail pelo domínio${/-all\s*$/.test(t)&&t.trim().split(/\s+/).length===2?". Só \"-all\": nenhum servidor pode":""} (aula 10.4).`])}
+ else if(R.tipo==="SOA"){if(D.length!==7||!D.slice(2).every(x=>/^\d+$/.test(x)))return{erro:"Um SOA leva servidor primário, contato e cinco números: série, atualização, nova tentativa, expiração e mínimo."};
+  alvo(D[0],"Servidor primário");const c=D[1].replace(/\.$/,"");R.campos.push(["Contato",`<span class="mono">${esc(D[1])}</span> — o primeiro ponto faz o papel do @: ${esc(c.replace("."," @ ").replace(" @ ","@"))}`]);
+  const[se,rf,rt,ex,mi]=D.slice(2).map(Number);
+  R.campos.push(["Série",`${se}: precisa aumentar a cada mudança${/^20\d{6}\d{2}$/.test(D[2])?" (formato AAAAMMDDnn)":""}`],["Atualização",`${fmt(rf,0)} s (${dur(rf)}): de quanto em quanto tempo os secundários conferem a série`],["Nova tentativa",`${fmt(rt,0)} s (${dur(rt)}): se a conferência falhar`],["Expiração",`${fmt(ex,0)} s (${dur(ex)}): sem contato por esse tempo, os secundários param de responder pela zona`],["Mínimo",`${fmt(mi,0)} s (${dur(mi)})`]);
+  if(R.ttl!==undefined)N.push(["ok",`Cache negativo (RFC 2308): mínimo entre o TTL do SOA e o campo MINIMUM = <b>${fmt(Math.min(R.ttl,mi),0)} s</b> (${dur(Math.min(R.ttl,mi))}).`]);
+  if(nomeAbs!==orig)N.push(["med","O SOA fica no nome da própria zona (normalmente @)."])}
+ if(R.tipo!=="SOA"&&R.tipo!=="NS"&&R.ttl!==undefined&&R.ttl<60)N.push(["med","TTL muito baixo: mais consultas aos autoritativos. É típico só durante uma migração."]);
+ R.N=N;return R}
+const ZONA=[
+["example.com. 3600 SOA ns1.example.com. hostmaster.example.com. ( 2026120301 7200 900 1209600 300 )","SOA do 10.3.2"],
+["ns1.example.com. 86400 A 192.0.2.53 ; também no TLD (cola)","A do ns1 (cola)"],
+["www.example.com. 300 CNAME web1.example.com.","CNAME www"],
+["web1.example.com. 300 AAAA 2001:db8::10","AAAA"],
+["example.com. 3600 MX 10 mail.example.com.","MX"],
+["25.2.0.192.in-addr.arpa. 3600 PTR mail.example.com.","PTR"],
+["example.com. 3600 MX 10 mail.example.com","MX sem ponto final"],
+["example.com. 300 CNAME web1.example.com.","CNAME na zona"],
+["example.com. 300 MX 0 .","MX nulo (real)"],
+["example.com. 300 TXT \"v=spf1 -all\"","SPF (real)"],
+["example.com. 1800 SOA elliott.ns.cloudflare.com. dns.cloudflare.com. 2422151317 10000 2400 604800 1800","SOA real"]];
+
+/* ---------- 4. Mudança com TTL ---------- */
+const quando=d=>d.toLocaleString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R=()=>{const o=$("eOut"),E=[],hs=$("eH").value.trim(),ss=$("eS").value.trim(),h=hs===""?null:num(hs,0,1e5),s=ss===""?null:num(ss,0,1e5);
+  if(hs!==""&&h===null)E.push("RTT host–resolvedor: de 0 a 100.000 ms, ou vazio.");if(ss!==""&&s===null)E.push("RTT resolvedor–servidores: de 0 a 100.000 ms, ou vazio.");
+  if(E.length){o.innerHTML=erro(E);return}
+  let hL=$("cH").checked,rA=$("cA").checked,rD=$("cD").checked,rT=$("cT").checked;
+  const r=resolucao(hL,rA,rD||rA,rT||rD||rA);
+  const imp=(rA&&(!rD||!rT))||(rD&&!rT)?'<p class="muted" style="margin:6px 0 0">Quem tem o registro ou os NS do domínio tem também o que vem acima: as caixas de cima valem como marcadas.</p>':"";
+  if(hL){o.innerHTML=`<p style="margin:0"><b>0 mensagens na rede:</b> a resposta sai da cache do próprio host, até o fim do TTL. É essa cache que o <span class="mono">ipconfig /flushdns</span> limpa; o <span class="mono">nslookup</span> não a usa.</p>`;return}
+  const t=h!==null?h+(s!==null?r.it*s:0):null;
+  o.innerHTML=`<div class="tw"><table><tr><th>#</th><th>Etapa</th><th>Conteúdo</th></tr>${r.P.map((p,i)=>`<tr><td>${i+1}</td><td>${p[0]}</td><td>${p[1]}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0"><b>${r.n} mensagens</b> (${r.n/2===1?"1 pergunta e 1 resposta":r.n/2+" perguntas e "+r.n/2+" respostas"}), ${r.it===1?"1 consulta iterativa":r.it+" consultas iterativas"}.${t!==null&&r.it===0?` Tempo ≈ <b>${fmt(h,1)} ms</b> (só a ida e volta até o resolvedor).`:t!==null?` Tempo ≈ ${fmt(h)} + ${r.it} ×${s!==null?fmt(s):"?"} = <b>${s!==null||r.it===0?fmt(t,1)+" ms":"informe o RTT até os servidores"}</b>.`:""}</p>${imp}`};
+ ["cH","cA","cD","cT"].forEach(i=>$(i).onchange=R);["eH","eS"].forEach(i=>$(i).oninput=R);
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const u=b.dataset.e.split("|");["cH","cA","cD","cT"].forEach((i,k)=>$(i).checked=u[k]==="1");$("eH").value=u[4];$("eS").value=u[5];R()});
+ document.querySelector("[data-e]").click();
+ /* 2 */
+ const V=()=>{const o=$("vOut"),s=$("vI").value.trim();
+  if(!s){o.innerHTML=erro(["Digite um endereço IPv4 ou IPv6, ou um nome .in-addr.arpa / .ip6.arpa."]);return}
+  const q=v4(s),g=q?null:v6(s);let m;
+  if(q){const n=[...q].reverse().join(".")+".in-addr.arpa";o.innerHTML=`<p style="margin:0">Nome consultado: <b class="mono quebra">${n}</b></p><p style="margin:6px 0 0">Os quatro octetos de ${q.join(".")}, invertidos. Se o bloco for um /24, a zona reversa é <span class="mono">${q.slice(0,3).reverse().join(".")}.in-addr.arpa</span>, de quem administra ${q.slice(0,3).join(".")}.0/24.</p>${q[0]===10||(q[0]===172&&q[1]>=16&&q[1]<=31)||(q[0]===192&&q[1]===168)?'<p class="med" style="margin:6px 0 0;font-weight:400">Endereço privado: a zona reversa existe só no DNS interno da organização.</p>':""}${$("vObs").dataset.t?`<p class="ok" style="margin:6px 0 0;font-weight:400">${$("vObs").dataset.t}</p>`:""}`;return}
+  if(g){const h=g.join(""),n=h.split("").reverse().join(".")+".ip6.arpa";o.innerHTML=`<p style="margin:0">Completo: <span class="mono">${g.join(":")}</span></p><p style="margin:6px 0 0">Nome consultado (32 dígitos, do último ao primeiro):<br><b class="mono quebra">${n}</b></p><p style="margin:6px 0 0">Zona de um /48: <span class="mono quebra">${h.slice(0,12).split("").reverse().join(".")}.ip6.arpa</span>; de um /64: <span class="mono quebra">${h.slice(0,16).split("").reverse().join(".")}.ip6.arpa</span>.</p>`;return}
+  if(m=/^((?:\d{1,3}\.){3}\d{1,3})\.in-addr\.arpa\.?$/i.exec(s)){const p=m[1].split(".").reverse().join(".");if(v4(p)){o.innerHTML=`<p style="margin:0">Esse nome reverso corresponde ao endereço <b>${p}</b>.</p>`;return}}
+  if(m=/^((?:[0-9a-f]\.){31}[0-9a-f])\.ip6\.arpa\.?$/i.exec(s)){const h=m[1].split(".").reverse().join("").toLowerCase(),G=h.match(/.{4}/g);o.innerHTML=`<p style="margin:0">Esse nome reverso corresponde ao endereço <b class="mono">${G.join(":")}</b>.</p>`;return}
+  o.innerHTML=erro(["Não é um endereço IPv4 (como 192.0.2.25) nem IPv6 (como 2001:db8::10) válido, nem um nome reverso completo."])};
+ $("vI").oninput=()=>{$("vObs").dataset.t="";V()};
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{$("vI").value=b.dataset.v;$("vObs").dataset.t=b.dataset.o||"";V()});
+ document.querySelector("[data-v]").click();
+ /* 3 */
+ const Z=()=>{const o=$("zOut");let og=$("zO").value.trim();
+  if(!/^([a-z0-9-]+\.)+$/i.test(og)&&og!=="."){o.innerHTML=erro(["Origem: um nome de zona terminado em ponto, como example.com."]);return}
+  const r=linhaZona($("zL").value,og);if(r.erro){o.innerHTML=erro([r.erro]);return}
+  o.innerHTML=`<div class="tw"><table>${r.campos.map(c=>`<tr><td><b>${c[0]}</b></td><td>${c[1]}</td></tr>`).join("")}</table></div>${r.N.map(n=>`<p class="${n[0]}" style="margin:6px 0 0;font-weight:400">${n[0]==="ok"?"✓":n[0]==="ruim"?"✗":"!"} ${n[1]}</p>`).join("")}`};
+ ["zO","zL"].forEach(i=>$(i).oninput=Z);
+ document.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{$("zL").value=ZONA[+b.dataset.z][0];Z()});
+ document.querySelector("[data-z]").click();
+ /* 4 */
+ const M=()=>{const o=$("mOut"),E=[],T=int($("mT").value,1,31536000),t=int($("mN").value,1,31536000),red=$("mR").value==="1",dv=$("mD").value,d=dv?new Date(dv):null;
+  if(T===null)E.push("TTL atual: inteiro de 1 a 31.536.000 s.");if(red&&t===null)E.push("TTL temporário: inteiro de 1 a 31.536.000 s.");if(!d||isNaN(d))E.push("Informe a data e a hora da mudança.");
+  if(!E.length&&red&&t>=T)E.push("O TTL temporário precisa ser menor que o atual: senão, não há o que reduzir.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const ms=1000,ant=new Date(d-T*ms),fim=new Date(+d+(red?t:T)*ms);
+  o.innerHTML=red?`<div class="tw"><table><tr><th>Quando</th><th>O quê</th></tr>
+<tr><td>até ${quando(ant)}</td><td>reduzir o TTL de ${dur(T)} para ${dur(t)}: as cópias com o TTL antigo precisam vencer antes da troca</td></tr>
+<tr><td>${quando(d)}</td><td>trocar o endereço</td></tr>
+<tr><td>até ${quando(fim)}</td><td>o último cache ainda pode entregar o endereço antigo (pior caso)</td></tr>
+<tr><td>depois de estabilizar</td><td>voltar o TTL a ${dur(T)}</td></tr></table></div>
+<p style="margin:6px 0 0">Mantenha o servidor antigo ativo pelo menos até ${quando(fim)}. ${T/t>=2?`A janela de respostas antigas caiu de ${dur(T)} para ${dur(t)}.`:""}</p>`
+:`<p style="margin:0"><span class="ruim">Sem reduzir o TTL antes,</span> um cache que guardou a resposta logo antes da troca a entrega até <b>${quando(fim)}</b>: até ${dur(T)} com parte dos usuários no endereço antigo.</p><p style="margin:6px 0 0">Não há como "forçar a propagação": dá para limpar o resolvedor da própria empresa, mas não os caches dos outros. O remédio é manter o servidor antigo no ar (ou redirecionando) até essa hora.</p>`};
+ ["mT","mN","mD"].forEach(i=>$(i).oninput=M);$("mR").onchange=M;
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const u=b.dataset.m.split("|");["mT","mN","mR","mD"].forEach((i,k)=>$(i).value=u[k]);M()});
+ document.querySelector("[data-m]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.3 — DNS",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCNA v2.0 4.4; CCST 1.5 e 5.3 · Conteúdo da aula, o Lab 10.1 (Parte B) medido no Windows e na VM Ubuntu e o DNS no IOS do Lab 10.3",
+deck:window.DECK,
+mapa:{centro:["DNS"],ramos:[["Hierarquia",["raiz","TLD","autoritativo","resolvedor"]],["Consultas",["recursiva","iterativa","RD e RA"]],["Cache",["TTL","negativa (SOA)","sem propagação"]],["Registros",["A e AAAA","CNAME","MX e NS","PTR","SOA e TXT"]],["Transporte",["UDP 53","TCP 53","DoT 853","DoH 443"]],["Operação",["nslookup e dig","IOS","migração"]]]},
+anim:{html:`<div class="card"><h2>Resolução passo a passo</h2>
+<div class="chk"><label><input type="checkbox" id="cH"> O host já tem a resposta na cache local</label>
+<label><input type="checkbox" id="cA"> O resolvedor já tem a resposta (registro A)</label>
+<label><input type="checkbox" id="cD"> O resolvedor já conhece os NS de example.com</label>
+<label><input type="checkbox" id="cT"> O resolvedor já conhece os servidores de .com</label></div>
+<div class="form"><label for="eH">RTT host–resolvedor (ms)</label><input id="eH" inputmode="decimal" placeholder="opcional">
+<label for="eS">RTT resolvedor–servidores (ms)</label><input id="eS" inputmode="decimal" placeholder="opcional, média"></div>
+<div class="ops"><button class="btn sec" data-e="0|0|0|0||">Caches vazias (10.3.1)</button><button class="btn sec" data-e="0|0|0|1||">Já conhece o .com</button><button class="btn sec" data-e="0|0|1|1||">Já conhece os NS</button><button class="btn sec" data-e="0|1|1|1||">Resposta na cache</button><button class="btn sec" data-e="1|0|0|0||">Cache do host</button></div>
+<div class="reco" id="eOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os servidores da raiz o resolvedor sempre conhece (vêm na configuração dele). Medido no Lab 10.1: a primeira resposta levou 48 ms; a repetida, vinda da cache do resolvedor, 2 ms.</p></div>
+<div class="card"><h2>Nome da consulta reversa</h2>
+<div class="form"><label for="vI">Endereço ou nome reverso</label><input id="vI" class="largo" spellcheck="false"></div>
+<div class="ops" id="vObs"><button class="btn sec" data-v="192.0.2.25">192.0.2.25 (10.3.2)</button><button class="btn sec" data-v="8.8.8.8" data-o="No Lab 10.1, a resposta foi o PTR dns.google.">8.8.8.8 (Lab 10.1)</button><button class="btn sec" data-v="10.3.3.10">10.3.3.10 (SRV-WEB)</button><button class="btn sec" data-v="2001:db8::10">2001:db8::10</button><button class="btn sec" data-v="25.2.0.192.in-addr.arpa">De volta: nome → endereço</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div></div>
+<div class="card"><h2>Ler um registro de zona</h2>
+<div class="form"><label for="zO">Zona (origem)</label><input id="zO" value="example.com." spellcheck="false">
+<label for="zL">Linha</label><input id="zL" class="largo" spellcheck="false"></div>
+<div class="ops">${ZONA.map((z,i)=>`<button class="btn sec" data-z="${i}">${z[1]}</button>`).join("")}</div>
+<div class="reco" id="zOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">As seis primeiras linhas são do Exemplo 10.3.2 (o SOA numa linha só). As três marcadas "real" vieram de example.com em 17/12/2026.</p></div>
+<div class="card"><h2>Planejar a mudança</h2>
+<div class="form"><label for="mT">TTL atual (s)</label><input id="mT" inputmode="numeric">
+<label for="mN">TTL temporário (s)</label><input id="mN" inputmode="numeric">
+<label for="mR">Reduzir antes?</label><select id="mR"><option value="1">sim</option><option value="0">não</option></select>
+<label for="mD">Data e hora da troca</label><input id="mD" type="datetime-local"></div>
+<div class="ops"><button class="btn sec" data-m="86400|300|1|2026-12-18T20:00">10.3.3</button><button class="btn sec" data-m="86400|300|0|2026-12-18T20:00">Sem reduzir (Lab 10.4, A)</button><button class="btn sec" data-m="3600|60|1|2026-12-18T20:00">TTL de 1 h</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">A data dos atalhos é só um exemplo: uma sexta-feira às 20 h, como no Exemplo 10.3.3.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Registros</h2><table><tr><td>A · AAAA</td><td>nome → IPv4 · IPv6</td></tr><tr><td>CNAME</td><td>apelido; sozinho no nome</td></tr><tr><td>MX</td><td>correio; 0 . = não recebe</td></tr><tr><td>NS · SOA</td><td>autoritativos · dados da zona</td></tr><tr><td>PTR · TXT</td><td>reversa · texto (SPF…)</td></tr></table></div>
+<div class="card"><h2>Portas</h2><table><tr><td>UDP 53</td><td>consultas</td></tr><tr><td>TCP 53</td><td>respostas grandes, zona</td></tr><tr><td>TCP 853</td><td>DNS sobre TLS</td></tr><tr><td>443</td><td>DNS sobre HTTPS</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td class="mono">nslookup -type=MX d</td><td class="mono">dig MX d</td></tr><tr><td class="mono">nslookup n servidor</td><td class="mono">dig @servidor n</td></tr><tr><td class="mono">nslookup 192.0.2.25</td><td class="mono">dig -x 192.0.2.25</td></tr><tr><td class="mono">ipconfig /displaydns</td><td class="mono">dig +trace n</td></tr></table></div>
+<div class="card"><h2>IOS</h2><table><tr><td class="mono">ip domain lookup</td><td>liga a resolução</td></tr><tr><td class="mono">ip name-server</td><td>a quem perguntar</td></tr><tr><td class="mono">ip domain name</td><td>sufixo dos nomes curtos</td></tr><tr><td class="mono">ip host</td><td>entrada fixa</td></tr><tr><td class="mono">show hosts</td><td>cache</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de DNS",intro:"Escolha a melhor resposta.",fim:"O TTL manda: planeje antes.",casos:[
+{p:"🔁 \"Mudei o IP ontem e metade ainda vai ao antigo.\"",o:["Caches com TTL antigo; mantenha o servidor antigo","Forçar a propagação no registrador"],c:0,e:"Não há propagação."},
+{p:"🏓 Ping por IP funciona; por nome, não.",o:["Testar o servidor DNS e o caminho até ele","A rede está ok, encerrar"],c:0,e:"Falta o DNS."},
+{p:"🧩 Criar CNAME em example.com para o provedor.",o:["Não pode: o domínio tem SOA e NS","Pode, sem problema"],c:0,e:"CNAME é exclusivo."},
+{p:"📧 Correio para mail.example.com.example.com.",o:["Faltou o ponto final na zona","Erro no MX do remetente"],c:0,e:"Nome relativo."},
+{p:"🧾 Zona alterada, mas o secundário não muda.",o:["Aumentar o número de série","Reduzir o TTL"],c:0,e:"Série do SOA."},
+{p:"🧹 ipconfig /flushdns e o nslookup continua igual.",o:["Normal: o nslookup não usa essa cache","O comando falhou"],c:0,e:"Pergunta direto."},
+{p:"📛 Roteador no PT não resolve \"srv-web\".",o:["Usar o nome completo","Trocar o servidor DNS"],c:0,e:"E.25."},
+{p:"🌐 Seu resolvedor responde a qualquer IP da Internet.",o:["Restringir quem consulta","Deixar aberto ajuda os outros"],c:0,e:"Amplificação."}]},
+quiz:[
+{p:"Quem responde pelos registros de um domínio:",o:["Servidor autoritativo","Raiz","Resolvedor do cliente"],c:0,e:"O resolvedor só repassa e guarda uma cópia."},
+{p:"Flag que o cliente usa para pedir recursão:",o:["RD","RA","AA"],c:0,e:"RA é a resposta do servidor: \"ofereço recursão\"."},
+{p:"Caches vazias, Exemplo 10.3.1:",o:["8 mensagens","2 mensagens","4 mensagens"],c:0,e:"4 perguntas e 4 respostas: host, raiz, .com e autoritativo."},
+{p:"O TTL define:",o:["Por quanto tempo a cópia vale","A velocidade da propagação","O tempo da consulta"],c:0,e:"Depois desse prazo, o resolvedor pergunta de novo."},
+{p:"MX 0 . significa:",o:["Domínio não recebe e-mail","Servidor padrão","Erro de zona"],c:0,e:"É o MX nulo (RFC 7505)."},
+{p:"Reversa de 192.0.2.25:",o:["25.2.0.192.in-addr.arpa","192.0.2.25.in-addr.arpa","25.2.0.192.ip6.arpa"],c:0,e:"Os octetos vão de trás para a frente."},
+{p:"Cache negativo usa:",o:["O menor entre TTL e MINIMUM do SOA","Sempre 300 s","O TTL do NS"],c:0,e:"O menor entre o TTL do SOA e o campo MINIMUM (RFC 2308)."},
+{p:"DNS sobre TLS usa a porta:",o:["853","53","443"],c:0,e:"A 443 é a do DNS sobre HTTPS."},
+{p:"Pode ter outros registros junto?",o:["Não, se for CNAME","Sim, sempre","Só MX"],c:0,e:"Por isso o domínio nu, com SOA e NS, não pode ser CNAME."},
+{p:"Comando do IOS que mostra a cache de nomes:",o:["show hosts","show dns","show ip dns"],c:0,e:"Mostra também as entradas fixas do ip host."}],
+flash:[["Raiz","Indica os servidores dos TLDs."],["Autoritativo","Responde pela zona."],["Resolvedor","Faz a busca pelo cliente."],["Recursiva × iterativa","Resposta final × indicação do próximo."],["TTL","Por quanto tempo a cópia vale."],["NXDOMAIN","O nome não existe."],["NODATA","Existe, mas sem o tipo pedido."],["CNAME","Sozinho no nome; nunca no domínio nu."],["Cola","A do NS guardado no TLD."],["Ponto final","Sem ele, o nome ganha a zona no fim."],["MX nulo","0 . — não recebe e-mail."],["PTR IPv4","Octetos invertidos + in-addr.arpa."],["PTR IPv6","32 dígitos invertidos + ip6.arpa."],["Série do SOA","Sobe a cada mudança."],["Migração","Reduza o TTL um TTL antes."]],
+pratica:{aba:"Lab 10.1 B e DNS no IOS",html:`<div class="card"><h2>DNS por dentro (Lab 10.1, Parte B)</h2>
+<p class="aviso"><b>Medido:</b> Windows 11 com <span class="mono">nslookup</span> e tshark, em 09/12/2026; <span class="mono">dig +trace</span> na VM Ubuntu do curso, no mesmo dia; <span class="mono">Resolve-DnsName</span> em 17/12/2026. O endereço do resolvedor de casa não é mostrado.</p>
+<ol class="passos"><li><span class="mono">nslookup www.example.com</span>, com captura e o filtro <span class="mono">dns</span>.</li>
+<li><span class="mono">nslookup -type=MX example.com</span>, <span class="mono">nslookup -type=NS example.com</span> e <span class="mono">nslookup 8.8.8.8</span>.</li>
+<li>Repita a primeira consulta alguns segundos depois e compare o TTL.</li>
+<li>No PowerShell: <span class="mono">Resolve-DnsName example.com -Type SOA</span> e <span class="mono">-Type TXT</span>.</li>
+<li>No Linux: <span class="mono">dig +trace example.com</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Consulta</th><th>Resultado</th></tr>
+<tr><td><span class="mono">www.example.com</span></td><td>o <span class="mono">nslookup</span> mandou <b>duas</b> consultas, A e AAAA; RD = 1 nelas e RD = 1, RA = 1 nas respostas; 2 registros em cada</td></tr>
+<tr><td>MX</td><td>preferência 0, servidor <span class="mono">.</span>: MX nulo</td></tr>
+<tr><td>NS</td><td>dois servidores <span class="mono">*.ns.cloudflare.com</span></td></tr>
+<tr><td>Reversa de 8.8.8.8</td><td>consulta a <span class="mono">8.8.8.8.in-addr.arpa</span>, PTR <span class="mono">dns.google</span></td></tr>
+<tr><td>Repetição</td><td>TTL do A 197 → 189 em 8 s, resposta em 2 ms (48 ms na primeira); em 17/12, 24 → 19 em cerca de 6 s</td></tr>
+<tr><td>SOA</td><td>primário <span class="mono">elliott.ns.cloudflare.com</span>, série 2422151317, 10.000 / 2.400 / 604.800 / 1.800, TTL 1.800 s: cache negativo de 1.800 s</td></tr>
+<tr><td>TXT</td><td><span class="mono">v=spf1 -all</span> e um código de verificação de domínio</td></tr>
+<tr><td><span class="mono">dig +trace</span></td><td>raiz (<span class="mono">a…m.root-servers.net</span>) → <span class="mono">com.</span> (<span class="mono">a…m.gtld-servers.net</span>) → os dois autoritativos de <span class="mono">example.com</span> → os registros A</td></tr></table></div>
+<p style="margin:6px 0 0">O <span class="mono">ipconfig /flushdns</span> não foi necessário: o <span class="mono">nslookup</span> pergunta direto ao servidor.</p></details></div>
+<div class="card"><h2>DNS no roteador (Lab 10.3, passo 6)</h2>
+<p class="aviso"><b>Medido:</b> Packet Tracer 9.0.1, servidor DNS no SRV-GER (10.3.3.20).</p>
+<ol class="passos"><li>No SRV-GER, registros A <span class="mono">srv-web.lab.example</span> → 10.3.3.10 e <span class="mono">r2.lab.example</span> → 10.0.23.1.</li>
+<li>No R1: <span class="mono">ip domain lookup</span>, <span class="mono">ip name-server 10.3.3.20</span> e <span class="mono">ip domain name lab.example</span>.</li>
+<li><span class="mono">ping srv-web</span>, depois <span class="mono">ping srv-web.lab.example</span> e <span class="mono">show hosts</span>.</li></ol>
+<details><summary>Resultado medido</summary><p><span class="mono">ping srv-web</span>: <span class="ruim">% Unrecognized host or address</span>. O Packet Tracer não acrescenta o <span class="mono">ip domain name</span> (Apêndice E.25). Com o nome completo: 5/5 para 10.3.3.10; <span class="mono">ping r2.lab.example</span>: 5/5 para 10.0.23.1.</p>
+<p><span class="mono">show hosts</span>: <span class="mono">Default Domain is lab.example</span>, <span class="mono">Name servers are 10.3.3.20</span> e a entrada <span class="mono">srv-web.lab.example … (temp, OK) … 10.3.3.10</span> na cache.</p></details>
+<h3>Critério de aprovação</h3><p>A tabela "mensagem → campo → valor → significado" das consultas, a leitura do SOA com o cache negativo calculado, e a explicação de por que <span class="mono">ping srv-web</span> falhou no Packet Tracer.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.calc label{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0}
+.calc input{font:inherit;padding:4px 6px;border-radius:8px}
+.calc input.mac{width:13em;font-family:ui-monospace,Consolas,monospace}
+.calc input.ip{width:9em;font-family:ui-monospace,Consolas,monospace}
+.bits{font:700 20px ui-monospace,Consolas,monospace;letter-spacing:2px}
+.bits .ig{color:#ef4444;text-decoration:underline}.bits .ul{color:#a855f7;text-decoration:underline}
+.term{font:13px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:7em}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+svg text{font:12px system-ui,sans-serif}
+.tab2{font-size:13px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades de MAC ---------- */
+function lerMAC(s){const h=s.trim().replace(/[:\-.]/g,"").toLowerCase();if(!/^[0-9a-f]{12}$/.test(h))return null;return h}
+function formatos(h){const p=h.match(/../g);return{win:p.join("-").toUpperCase(),lin:p.join(":"),ios:h.match(/..../g).join(".")}}
+function classifica(h){const b=parseInt(h.slice(0,2),16),ig=b&1,ul=(b>>1)&1;
+ if(h==="ffffffffffff")return{tipo:"Broadcast: para todos no enlace",ig,ul,b};
+ if(ig)return{tipo:"Multicast: um grupo",ig,ul,b};
+ return{tipo:"Unicast: uma placa, "+(ul?"administrado localmente":"atribuído pelo fabricante"),ig,ul,b}}
+/* ---------- utilidades de IPv4 ---------- */
+function lerIP(s){const m=s.trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);if(!m)return null;const o=m.slice(1).map(Number);if(o.some(x=>x>255))return null;return o}
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ---------- 1. leitor de MAC ---------- */
+ const mac=()=>{const h=lerMAC($("mIn").value);
+  if(!h){$("mOut").innerHTML="Digite 12 dígitos hexadecimais, em qualquer dos três formatos: 00-00-5E-00-53-0A, 00:00:5e:00:53:0a ou 0000.5e00.530a.";return}
+  const f=formatos(h),c=classifica(h),bin=c.b.toString(2).padStart(8,"0");
+  const bits=bin.slice(0,6).replace(/(....)/,"$1 ")+`<span class="ul">${bin[6]}</span><span class="ig">${bin[7]}</span>`;
+  $("mOut").innerHTML=`<b>Windows:</b> <code>${f.win}</code> · <b>Linux e macOS:</b> <code>${f.lin}</code> · <b>Cisco IOS:</b> <code>${f.ios}</code>
+  <br>1º byte (0x${h.slice(0,2)}) em binário: <span class="bits">${bits}</span>
+  <br><span style="color:#ef4444">I/G = ${c.ig}</span> (${c.ig?"grupo":"individual"}) · <span style="color:#a855f7">U/L = ${c.ul}</span> ${c.ig?"":` (${c.ul?"local":"universal, do fabricante"})`}
+  <br><b>Tipo:</b> ${c.tipo}.`+(c.ig?(h.startsWith("01005e")?"<br>Começa com 01:00:5e: multicast IPv4.":"")+(h.startsWith("3333")?"<br>Começa com 33:33: multicast IPv6.":""):`<br><b>OUI</b> (primeiros 24 bits): <code>${f.lin.slice(0,8)}</code>`+(c.ul?". Com U/L = 1, o endereço não identifica um fabricante: pode ser, por exemplo, o MAC aleatório de um celular no Wi-Fi.":", o identificador do fabricante atribuído pela IEEE.")+(h.startsWith("01005e")?"<br>Começa com 01:00:5e: multicast IPv4.":"")+(h.startsWith("3333")?"<br>Começa com 33:33: multicast IPv6.":""))};
+ $("mIn").oninput=mac;document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{$("mIn").value=b.dataset.m;mac()});mac();
+ /* ---------- 2. ARP passo a passo (Exemplo 2.4.2) ---------- */
+ const N={A:[60,70],S1:[200,70],R1:[340,70],S2:[480,70],B:[580,70],O:[200,150]};
+ const sv=$("arpSvg"),ns="http://www.w3.org/2000/svg";
+ const el=(t,a,txt)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;sv.appendChild(e);return e};
+ [["A","S1"],["S1","R1"],["R1","S2"],["S2","B"],["S1","O"]].forEach(([a,b])=>el("line",{x1:N[a][0],y1:N[a][1],x2:N[b][0],y2:N[b][1],stroke:"#94a3b8","stroke-width":3}));
+ const box=(k,t1,t2,c)=>{el("rect",{x:N[k][0]-44,y:N[k][1]-22,width:88,height:44,rx:9,fill:c,id:"n"+k});el("text",{x:N[k][0],y:N[k][1]-3,"text-anchor":"middle",style:"fill:#fff;font-weight:700"},t1);el("text",{x:N[k][0],y:N[k][1]+13,"text-anchor":"middle",style:"fill:#fff"},t2)};
+ box("A","A",".1.10 · …:0a",mmCor("--c1"));box("S1","switch","LAN 1","#64748b");box("R1","R1",".1.1 | .2.1","#15803d");box("S2","switch","LAN 2","#64748b");box("B","B",".2.20 · …:0b","#0e7490");box("O","outros","hosts LAN 1","#475569");
+ el("text",{x:340,y:118,"text-anchor":"middle",fill:"currentColor"},"…:01 (LAN 1) | …:02 (LAN 2)");
+ el("text",{x:130,y:190,"text-anchor":"middle",fill:"currentColor"},"LAN 1: 10.1.1.0/24");el("text",{x:510,y:190,"text-anchor":"middle",fill:"currentColor"},"LAN 2: 10.2.2.0/24");
+ const dots=[];const anda=(rota,cor,rot)=>new Promise(res=>{const d=el("circle",{r:9,fill:cor,stroke:"#fff","stroke-width":2});const tx=el("text",{"text-anchor":"middle",fill:cor,"font-weight":"700"},rot);dots.push(d,tx);
+  let i=0,t0=null;const seg=420;const f=ts=>{if(!t0)t0=ts;const k=Math.min((ts-t0)/seg,1),a=N[rota[i]],b=N[rota[i+1]],x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k;d.setAttribute("cx",x);d.setAttribute("cy",y);tx.setAttribute("x",x);tx.setAttribute("y",y-14);
+   if(k<1)requestAnimationFrame(f);else if(++i<rota.length-1){t0=null;requestAnimationFrame(f)}else setTimeout(()=>{d.remove();tx.remove();res()},250)};requestAnimationFrame(f)});
+ const limpa=()=>{dots.splice(0).forEach(d=>d.remove())};
+ const T=$("tArp"),log=s=>{T.textContent+=s+"\n"};
+ let tabA={},tabR={},ocup=false;
+ const mostraTab=()=>{const f=o=>Object.keys(o).length?Object.entries(o).map(([i,m])=>`${i} → ${m}`).join("<br>"):"<i>vazia</i>";$("tabA").innerHTML=f(tabA);$("tabR").innerHTML=f(tabR)};
+ const envia=async()=>{if(ocup)return;const o=lerIP($("dIp").value);
+  if(!o){T.textContent="Digite um IPv4 válido, por exemplo 10.2.2.20 ou 10.1.1.1.";return}
+  if(o[0]===127||o[0]>=224||o.join(".")==="10.1.1.10"||o.join(".")==="10.1.1.0"||o.join(".")==="10.1.1.255"){T.textContent="Escolha um destino unicast diferente do próprio A e dos endereços de rede e de broadcast da LAN 1.";return}
+  ocup=true;$("bEnv").disabled=true;limpa();T.textContent="";const ip=o.join("."),mesma=o[0]===10&&o[1]===1&&o[2]===1;
+  const alvo=mesma?ip:"10.1.1.1";
+  log(`A compara ${ip} com a própria rede, 10.1.1.0/24: ${mesma?"está DENTRO. A faz ARP pelo próprio destino.":"está FORA. A faz ARP pelo GATEWAY, 10.1.1.1, e não por "+ip+"."}`);
+  if(tabA[alvo]){log(`A já tem ${alvo} na tabela ARP (${tabA[alvo]}): não precisa perguntar.`)}
+  else if(mesma&&alvo!=="10.1.1.1"){log(`Pedido ARP em broadcast: "quem tem ${alvo}? Diga a 10.1.1.10".`);await Promise.all([anda(["A","S1","R1"],"#f59e0b","ARP?"),anda(["A","S1","O"],"#f59e0b","ARP?")]);
+   log(`Nenhum equipamento do cenário da aula tem ${alvo}. Se o dono estiver entre os outros hosts da LAN 1, ele responde em unicast; sem resposta, a entrada fica incompleta e nada é enviado.`);ocup=false;$("bEnv").disabled=false;return}
+  else{log(`Pedido ARP em broadcast: "quem tem 10.1.1.1? Diga a 10.1.1.10". O switch entrega a todos da LAN 1.`);await Promise.all([anda(["A","S1","R1"],"#f59e0b","ARP?"),anda(["A","S1","O"],"#f59e0b","ARP?")]);
+   log(`R1 responde em unicast: "10.1.1.1 está em …:53:01". Os outros hosts descartam o pedido.`);await anda(["R1","S1","A"],"#22c55e","ARP");tabA["10.1.1.1"]="…:53:01";mostraTab()}
+  if(ip==="10.1.1.1"){log("Quadro A → R1: MAC …:0a → …:01, IP 10.1.1.10 → 10.1.1.1. Entregue.");await anda(["A","S1","R1"],mmCor("--c1"),"quadro");ocup=false;$("bEnv").disabled=false;return}
+  log(`Quadro na LAN 1: MAC …:0a → …:01 · IP 10.1.1.10 → ${ip}.`);await anda(["A","S1","R1"],mmCor("--c1"),"…:0a→…:01");
+  const naLan2=o[0]===10&&o[1]===2&&o[2]===2;
+  if(!naLan2){log(`R1 consulta a rota para ${ip}. O cenário da aula só tem a LAN 2 ligada a R1; o caminho seguinte depende da tabela de rotas, assunto do Módulo 4.`);ocup=false;$("bEnv").disabled=false;return}
+  if(ip==="10.2.2.1"){log("10.2.2.1 é do próprio R1, na interface da LAN 2: o pacote chegou ao destino. R1 não faz ARP na LAN 2.");ocup=false;$("bEnv").disabled=false;return}
+  if(ip!=="10.2.2.20"){log(`R1 faz ARP por ${ip} na LAN 2. No cenário da aula só existe B (10.2.2.20); sem resposta, o pacote não é entregue.`);await anda(["R1","S2","B"],"#f59e0b","ARP?");ocup=false;$("bEnv").disabled=false;return}
+  if(tabR["10.2.2.20"])log("R1 já tem 10.2.2.20 na tabela ARP: não precisa perguntar.");
+  else{log('R1 faz ARP na LAN 2: "quem tem 10.2.2.20?".');await anda(["R1","S2","B"],"#f59e0b","ARP?");log('B responde: "10.2.2.20 está em …:53:0b".');await anda(["B","S2","R1"],"#22c55e","ARP");tabR["10.2.2.20"]="…:53:0b";mostraTab()}
+  log("Quadro na LAN 2: MAC …:02 → …:0b · IP 10.1.1.10 → 10.2.2.20 (TTL − 1).");await anda(["R1","S2","B"],mmCor("--c3"),"…:02→…:0b");
+  log("Entregue. O MAC mudou no salto; o IP se manteve.");ocup=false;$("bEnv").disabled=false};
+ $("bEnv").onclick=envia;$("bLimpa").onclick=()=>{if(ocup)return;tabA={};tabR={};mostraTab();limpa();T.textContent="Tabelas ARP limpas (como arp -d * no Windows ou clear arp-cache no IOS)."};
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{$("dIp").value=b.dataset.d});mostraTab();
+ /* ---------- 3. show ip arp (Exemplo 2.4.3) ---------- */
+ const CAP=[["R1# show ip arp","O comando do Cisco IOS que mostra a tabela ARP do roteador."],["Protocol  Address      Age (min)  Hardware Addr   Type   Interface","Cabeçalho: IP, idade da entrada em minutos, MAC no formato do IOS, tipo de encapsulamento e interface."],["Internet  10.1.1.1            -   0000.5e00.5301  ARPA   GigabitEthernet0/0","Age “-”: o endereço é do próprio roteador."],["Internet  10.1.1.10           3   0000.5e00.530a  ARPA   GigabitEthernet0/0","Age 3: a entrada foi aprendida ou renovada há 3 minutos. No IOS, ela vale por 4 horas, por padrão."]];
+ $("cap").innerHTML=CAP.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").innerHTML=CAP[d.dataset.i][1]});
+}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.4 — Endereços MAC e ARP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["MAC e ARP"],ramos:[["Endereço MAC",["48 bits, 12 hex","plano","OUI: 24 bits, IEEE"]],["Formatos",["Windows 00-00-5E-…","Linux 00:00:5e:…","IOS 0000.5e00.…"]],["Tipos",["I/G: unicast / multicast","U/L: fabricante / local","broadcast ff:…:ff"]],["ARP",["tabela → pedido broadcast","resposta unicast","entrada com validade"]],["Regra do gateway",["outra rede: ARP pelo gateway","MAC muda a cada salto","IP se mantém"]],["Variações",["ARP gratuito: anuncia o IP","proxy ARP: esconde máscara errada","validade: 4 h no IOS"]],["Riscos",["sem autenticação","envenenamento de ARP","defesa: Módulo 12"]],["Comandos",["arp -a · ip neigh","show ip arp","limpar a tabela"]]]},
+anim:{html:`<div class="card calc"><h2>Leitor de endereço MAC</h2><label>MAC <input class="mac" id="mIn" value="00:00:5e:00:53:0a" aria-label="Endereço MAC"></label><div class="ops"><button class="btn sec" data-m="00:00:5e:00:53:0a">00:00:5e:00:53:0a</button><button class="btn sec" data-m="01:00:5e:00:00:05">01:00:5e:00:00:05</button><button class="btn sec" data-m="02:00:5e:00:53:0a">02:00:5e:00:53:0a</button><button class="btn sec" data-m="ff:ff:ff:ff:ff:ff">ff:ff:ff:ff:ff:ff</button></div><p class="reco" id="mOut" aria-live="polite"></p></div>
+<div class="card calc"><h2>ARP passo a passo (Exemplo 2.4.2)</h2><svg id="arpSvg" viewBox="0 0 640 200" width="100%" role="img" aria-label="A na LAN 1, R1 entre as duas LANs, B na LAN 2"></svg>
+<label>A envia para <input class="ip" id="dIp" value="10.2.2.20" aria-label="IP de destino"></label><div class="ops"><button class="btn sec" data-d="10.2.2.20">B: 10.2.2.20</button><button class="btn sec" data-d="10.1.1.1">gateway: 10.1.1.1</button><button class="btn sec" data-d="10.1.1.50">10.1.1.50</button><button class="btn sec" data-d="192.0.2.10">192.0.2.10</button></div>
+<div class="row" style="margin:10px 0"><button class="btn" id="bEnv">Enviar</button><button class="btn sec" id="bLimpa">Limpar as tabelas ARP</button></div>
+<div class="row"><div style="flex:1"><b>Tabela ARP de A</b><div class="reco" id="tabA"></div></div><div style="flex:1"><b>Tabela ARP de R1 (LAN 2)</b><div class="reco" id="tabR"></div></div></div>
+<div class="term" id="tArp" aria-live="polite" style="margin-top:10px">Escolha um destino e clique em Enviar. Depois envie de novo: a tabela já terá a entrada.</div></div>
+<div class="card"><h2>Lendo <code>show ip arp</code> (Exemplo 2.4.3)</h2><p class="muted">Saída ilustrativa. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">Clique numa linha.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>O endereço MAC</h2><table><tr><th>Característica</th><th>Valor</th></tr><tr><td>Tamanho</td><td>48 bits, 12 dígitos hexadecimais</td></tr><tr><td>Estrutura</td><td>Plana: sem hierarquia de rede</td></tr><tr><td>OUI</td><td>Primeiros 24 bits: o fabricante, atribuído pela IEEE</td></tr><tr><td>Windows</td><td><code>00-00-5E-00-53-0A</code></td></tr><tr><td>Linux e macOS</td><td><code>00:00:5e:00:53:0a</code></td></tr><tr><td>Cisco IOS</td><td><code>0000.5e00.530a</code></td></tr></table></div>
+<div class="card"><h2>Classificar pelo primeiro byte</h2><table><tr><th>Endereço</th><th>1º byte</th><th>Tipo</th></tr><tr><td><code>00:00:5e:00:53:0a</code></td><td>0000 000<b>0</b></td><td>Unicast, atribuído pelo fabricante</td></tr><tr><td><code>01:00:5e:00:00:05</code></td><td>0000 000<b>1</b></td><td>Multicast (IPv4)</td></tr><tr><td><code>02:00:5e:00:53:0a</code></td><td>0000 00<b>1</b>0</td><td>Unicast, administrado localmente</td></tr><tr><td><code>ff:ff:ff:ff:ff:ff</code></td><td>1111 1111</td><td>Broadcast</td></tr></table></div>
+<div class="card"><h2>Os dois trechos do Exemplo 2.4.2</h2><table><tr><th>Trecho</th><th>MAC origem → destino</th><th>IP origem → destino</th></tr><tr><td>LAN 1</td><td><code>…:0a</code> → <code>…:01</code></td><td>10.1.1.10 → 10.2.2.20</td></tr><tr><td>LAN 2</td><td><code>…:02</code> → <code>…:0b</code></td><td>10.1.1.10 → 10.2.2.20 (TTL − 1)</td></tr></table></div>
+<div class="card"><h2>Comandos da tabela ARP</h2><table><tr><th>Sistema</th><th>Ver a tabela</th><th>Limpar</th></tr><tr><td>Windows</td><td><code>arp -a</code></td><td><code>arp -d *</code> (como administrador)</td></tr><tr><td>Linux</td><td><code>ip neigh</code></td><td><code>sudo ip neigh flush all</code></td></tr><tr><td>macOS</td><td><code>arp -a</code></td><td><code>sudo arp -a -d</code></td></tr><tr><td>Cisco IOS</td><td><code>show ip arp</code></td><td><code>clear ip arp &lt;ip&gt;</code> ou <code>clear arp-cache</code></td></tr></table></div>`,
+sim:{titulo:"Simulação: MAC e ARP no dia a dia",intro:"Escolha a resposta certa.",fim:"Com a máscara certa, para outra rede o ARP é pelo gateway.",casos:[
+{p:"🔍 O primeiro byte de um MAC é 0x01.",o:["Multicast","Unicast administrado localmente"],c:0,e:"Bit I/G = 1: grupo."},
+{p:"📱 O celular aparece no Wi-Fi com um MAC que começa com 02 e muda de uma rede para outra.",o:["MAC aleatório: U/L = 1, administrado localmente","Placa com defeito"],c:0,e:"MACs aleatórios no Wi-Fi são comuns em celulares e computadores modernos."},
+{p:"🌐 A (10.1.1.10/24) vai acessar 10.2.2.20. Por qual IP ele faz ARP?",o:["10.2.2.20","10.1.1.1, o gateway"],c:1,e:"Destino em outra rede: ARP pelo gateway."},
+{p:"📨 Como vai o pedido ARP, e como volta a resposta?",o:["Pedido em broadcast; resposta em unicast","Os dois em broadcast"],c:0,e:"Só o dono do IP responde, direto a quem perguntou."},
+{p:"☎️ Sem acesso a nada fora da rede; a tabela ARP não mostra o MAC do gateway.",o:["Problema no gateway (desligado, IP errado, VLAN errada)","A Internet caiu"],c:0,e:"O host nem consegue o MAC do gateway."},
+{p:"🧩 Um host com máscara errada funciona mesmo assim, e o roteador responde ARP por IPs de outra rede.",o:["Proxy ARP escondendo o erro","ARP gratuito"],c:0,e:"Proxy ARP fica ativo por padrão no Cisco IOS."},
+{p:"⚠️ O log do roteador mostra %IP-4-DUPADDR.",o:["Outro equipamento usa um IP do próprio roteador; o log traz o MAC dele","Falha na fibra"],c:0,e:"Com a tabela MAC do switch (aula 2.5), chega-se à porta."},
+{p:"🕵️ Um atacante responde ARP dizendo ser o gateway.",o:["Envenenamento de ARP: o ARP não tem autenticação","Impossível: o ARP verifica o remetente"],c:0,e:"A defesa (inspeção dinâmica de ARP) está no Módulo 12."},
+{p:"⏱️ No show ip arp, uma entrada mostra Age “-”.",o:["Endereço do próprio roteador","Entrada expirada"],c:0,e:"Exemplo 2.4.3."}]},
+quiz:[
+{p:"Quantos bits tem um endereço MAC?",o:["32","48","64"],c:1,e:"12 dígitos hexadecimais."},
+{p:"O OUI corresponde a:",o:["Os primeiros 24 bits, que identificam o fabricante","Os últimos 24 bits","O bit I/G"],c:0,e:"Atribuído pela IEEE."},
+{p:"Qual é a forma do Cisco IOS para 00:00:5e:00:53:0a?",o:["00-00-5E-00-53-0A","0000.5e00.530a","00005e:00530a"],c:1,e:"Três grupos de quatro dígitos."},
+{p:"02:00:5e:00:53:0a é:",o:["Multicast","Unicast administrado localmente","Broadcast"],c:1,e:"1º byte 0000 0010: I/G = 0, U/L = 1."},
+{p:"O ARP traduz:",o:["Um IP da mesma rede para o MAC","Um nome para um IP","Um MAC para uma porta do switch"],c:0,e:"RFC 826."},
+{p:"O pedido ARP é enviado em:",o:["Unicast","Broadcast","Multicast"],c:1,e:"A resposta volta em unicast."},
+{p:"Para que serve o ARP gratuito?",o:["Anunciar o próprio IP e atualizar os vizinhos","Descobrir o gateway","Criptografar o ARP"],c:0,e:"É um ARP sobre o próprio IP. Para testar se um IP está livre, a RFC 5227 define a sonda ARP."},
+{p:"Validade padrão de uma entrada ARP no Cisco IOS:",o:["4 horas","5 minutos","24 horas"],c:0,e:"Nos sistemas operacionais é bem menor."},
+{p:"No IPv6, quem faz o papel do ARP?",o:["DHCPv6","A descoberta de vizinhos, com ICMPv6","O próprio ARP"],c:1,e:"Módulo 5."},
+{p:"Ao passar por um roteador, o que muda no quadro?",o:["Os MACs; os IPs se mantêm, salvo com NAT","Os IPs; os MACs se mantêm","Nada"],c:0,e:"O TTL também diminui."}],
+flash:[["MAC","48 bits, 12 hex; plano."],["OUI","Primeiros 24 bits; fabricante; IEEE."],["Formatos","00-00-5E-… · 00:00:5e:… · 0000.5e00.…"],["Bit I/G","0 unicast; 1 multicast."],["Bit U/L","0 fabricante; 1 local (ex.: MAC aleatório)."],["Broadcast","ff:ff:ff:ff:ff:ff."],["01:00:5e / 33:33","Multicast IPv4 / IPv6."],["ARP","IP da mesma rede → MAC (RFC 826)."],["Pedido / resposta","Broadcast / unicast."],["Regra do gateway","Outra rede: ARP pelo gateway."],["ARP gratuito","Anuncia o próprio IP e atualiza os vizinhos."],["Proxy ARP","Roteador responde por outra rede; esconde máscara errada."],["Validade","4 h no IOS; minutos nos sistemas operacionais."],["arp -a / ip neigh / show ip arp","Ver a tabela."],["Envenenamento de ARP","Sem autenticação; defesa no Módulo 12."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: a sua tabela ARP</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. Só consulta; o passo opcional de limpar a tabela pede administrador e não muda nenhuma configuração permanente.</p>
+<ol><li>Veja a tabela: <code>arp -a</code> (Windows e macOS) ou <code>ip neigh</code> (Linux). Ache a entrada do gateway e classifique o MAC dele no leitor desta página.</li>
+<li>Escolha um site e faça <code>ping</code> a ele. Veja a tabela de novo: apareceu o IP do site? Explique com a regra do gateway.</li>
+<li>Faça <code>ping</code> a outro equipamento da sua rede local e confirme que ele entrou na tabela.</li>
+<li>Opcional: limpe a tabela (<code>arp -d *</code> como administrador, ou <code>sudo ip neigh flush all</code>) e veja as entradas voltarem com o tráfego.</li>
+<li>Se tiver um roteador Cisco no laboratório, compare com <code>show ip arp</code>: qual entrada tem Age “-”?</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>A explicação de por que o IP do site não aparece na tabela.</li><li>O tipo do MAC do gateway, com os bits I/G e U/L.</li></ul>
+<p class="muted">Não publique MACs nem IPs da sua casa ou do trabalho.</p></div>`}
+});
+</script>
+</body>
+</html>

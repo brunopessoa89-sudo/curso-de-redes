@@ -1,0 +1,22 @@
+/* Roteiro da videoaula 6.1: uma lista de frases por slide. É a legenda e, por ferramentas/falado.cjs, o texto da narração.
+   Mudou uma frase? O áudio daquele slide precisa ser gerado de novo. */
+(function(r){const R=[
+["Olá! Um roteador pode estar com o processador a noventa por cento, e os usuários nem perceberem.","Nesta aula, você vai separar os três planos e seguir um pacote por dentro do equipamento.","Vai entender o CEF e o que sobe para o processador."],
+["Pense num centro de triagem: a esteira separa as cartas olhando uma placa.","No escritório, uma equipe estuda as estradas e atualiza a placa.","E o supervisor telefona para saber como vai o serviço.","O limite: em roteadores pequenos, a esteira e o escritório dividem o mesmo processador."],
+["O roteador tem três planos.","O de dados repassa os pacotes que passam por ele.","O de controle monta as tabelas, com protocolos como o OSPF.","E o de gerência permite operar o equipamento, por exemplo, por SSH."],
+["Vamos seguir um pacote.","A porta de entrada recebe o quadro, confere os erros e consulta a tabela de repasse.","O elemento de comutação leva o pacote até a saída.","A porta de saída guarda na fila, escolhe a ordem e transmite.","E o processador, lá em cima, monta a tabela e a entrega pronta."],
+["Há três jeitos de atravessar o roteador.","Pela memória, cada pacote é escrito e depois lido.","Pelo barramento, passa um de cada vez.","No crossbar, vários passam juntos, se forem para saídas diferentes."],
+["O sistema da Cisco já decidiu a saída de três formas.","Na primeira, o processador consultava a tabela a cada pacote.","Na segunda, consultava o primeiro e guardava o resultado.","No CEF, tudo está pronto antes de o tráfego chegar.","Em equipamentos maiores, a consulta é feita em hardware."],
+["O CEF usa duas estruturas.","A FIB é a cópia da tabela de roteamento, com o próximo salto e a interface.","A tabela de adjacências traz o cabeçalho de enlace pronto, montado com o ARP.","Quando o pacote chega, basta consultar a FIB, colar o cabeçalho e enviar."],
+["Estas entradas saíram do nosso laboratório.","Com próximo salto, o roteador repassa ao vizinho.","Attached é uma rede ligada nele: entrega direto ao computador.","Receive quer dizer que o pacote é para o próprio roteador.","E drop é descarte."],
+["Veja uma adjacência real.","Os primeiros seis bytes são o endereço MAC do vizinho.","Depois vêm o MAC do nosso roteador e o tipo, que indica IPv4.","É o cabeçalho pronto: confira com a tabela ARP."],
+["A maioria dos pacotes vai pelo caminho rápido.","Alguns sobem para o processador, como os que são para o próprio roteador.","Também sobem os que esgotaram o TTL e os que esperam o ARP.","E os que têm opções de IP ou geram outros avisos."],
+["Aprenda a ler a CPU.","O primeiro número é o total: setenta e oito por cento.","O segundo é a parte do repasse em software: só dois por cento.","O processo no topo mostra que alguém consulta demais o roteador.","Então, reduza as consultas; não troque o equipamento."],
+["Dois testes parecidos têm caminhos diferentes.","O ping ao roteador é respondido pelo processador, com prioridade baixa.","O ping através dele segue pelo caminho rápido.","Se só o primeiro está lento, em geral, os usuários não são afetados.","No laboratório, sem carga, os dois deram o mesmo tempo."],
+["Para seguir um destino, use quatro comandos.","Veja a rota na tabela e a mesma rota na FIB.","Depois, o cabeçalho pronto e o MAC do vizinho.","No Packet Tracer, use as alternativas da tela."],
+["Uma porta de um gigabit pode levar quantos pacotes?","Com quadros pequenos, quase um milhão e meio por segundo.","Com quadros grandes, cerca de oitenta e um mil.","O roteador decide por pacote, então compare essa medida no datasheet."],
+["Agora, do sintoma à causa.","CPU alta sem queixa: olhe o controle e a gerência.","Segundo número alto: é muito repasse em software.","Só o primeiro ping perdido: o ARP ainda não tinha resposta.","Rota certa e nada chega: confira a adjacência."],
+["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
+["Vamos recapitular.","Dados repassa, controle monta as tabelas e gerência opera.","O CEF deixa a decisão pronta antes do tráfego.","Sobe para o processador o que é para o roteador e o que é exceção.","E CPU alta nem sempre quer dizer rede lenta.","Na próxima aula, vamos ver as filas. Até lá!"]
+];
+if(typeof module!=="undefined")module.exports={R};else r.ROTEIRO={R}})(this);

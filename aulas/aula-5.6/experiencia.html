@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.flags{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px;font-size:14px}
+.flags label{display:flex;gap:5px;align-items:center}
+.msgs{margin:6px 0 0;padding-left:20px;font-size:14px}
+.rt{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}.rt td,.rt th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+pre.cfg{font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const PRE={slaac:{A:1,M:0,O:0,R:1,srv:"nenhum",p:"64"},sem:{A:1,M:0,O:1,R:0,srv:"sem",p:"64"},com:{A:0,M:1,O:0,R:0,srv:"com",p:"64"},doisg:{A:1,M:1,O:0,R:0,srv:"com",p:"64"},semsrv:{A:0,M:1,O:0,R:0,srv:"nenhum",p:"64"},p80:{A:1,M:0,O:1,R:0,srv:"sem",p:"80"}};
+function hostSim(c){const msgs=["RS → ff02::2","RA de fe80::1 → ff02::1 (A="+c.A+", M="+c.M+", O="+c.O+(c.R?", RDNSS":"")+")"],end=[],dns=[],av=[];
+ const and=c.host==="android";
+ if(c.A){if(c.p==="64"){end.push(["2001:db8:acad:10:<i>identificador do host</i>/64","SLAAC (prefixo do RA + identificador, aula 5.4)"]);msgs.push("NS de DAD (origem ::) para o endereço SLAAC")}
+  else av.push(`<span class="ruim">Prefixo /${c.p} com A = 1:</span> o SLAAC precisa de /64; o host não cria endereço com ele.`)}
+ if(c.M){if(and){msgs.push("— o sistema não faz DHCPv6 com estado: nenhum Solicit");av.push('<span class="ruim">Sistema sem DHCPv6 com estado</span> (o exemplo do texto é o Android): '+(end.length?"fica só com o SLAAC.":"fica <b>sem global</b>. Para redes com aparelhos variados, prefira SLAAC."))}
+  else if(c.srv==="com"){msgs.push("Solicit → ff02::1:2","Advertise ← servidor","Request → ff02::1:2","Reply ← servidor (endereço, DNS, prazos)");msgs.push("NS de DAD para o endereço recebido");end.push(["2001:db8:acad:10:<i>escolhido pelo servidor</i>/128","DHCPv6 com estado (o /128; o /64 vem do RA)"]);dns.push("DHCPv6 (do conjunto com estado)")}
+  else{msgs.push("Solicit → ff02::1:2 … sem Advertise");av.push(`<span class="ruim">M = 1, mas ${c.srv==="sem"?"o servidor só tem conjunto sem estado (sem address prefix)":"não há servidor DHCPv6 nem relay"}:</span> o cliente fica pedindo, sem endereço do DHCPv6 (no IOS cliente: <span class="mono">SOLICIT</span>).`)}}
+ if(c.O&&!(c.M&&c.srv==="com"&&!and)){if(and){if(c.srv!=="nenhum")dns.push("DHCPv6 sem estado, <i>se</i> o sistema suportar (o curso não afirma; confira no aparelho)")}
+  else if(c.srv!=="nenhum"){msgs.push("Information-request → ff02::1:2","Reply ← servidor (DNS, domínio)");dns.push("DHCPv6 sem estado")}
+  else{msgs.push("Information-request → ff02::1:2 … sem resposta");av.push('<span class="med">O = 1 sem servidor:</span> o host pede o DNS e ninguém responde.')}}
+ if(c.R)dns.push("RA (opção RDNSS), se o host suportar");
+ if(c.A&&c.p==="64"&&c.M&&c.srv==="com"&&!and)av.push('<span class="med">M = 1 com A = 1:</span> <b>dois</b> globais (um SLAAC, um DHCPv6). Desligue a A com <span class="mono">ipv6 nd prefix … no-autoconfig</span> (EVE-NG: conferido; Packet Tracer 9.0.1: o comando não existe).');
+ if(!end.length)av.push('<span class="ruim">Nenhum endereço global:</span> o host fica só com o link-local.');
+ if(!dns.length)av.push('<span class="med">Sem DNS IPv6.</span>');
+ let met="combinação fora dos três métodos";if(c.A&&!c.M&&!c.O)met="SLAAC";else if(c.A&&!c.M&&c.O)met="SLAAC + DHCPv6 sem estado";else if(!c.A&&c.M)met="DHCPv6 com estado";else if(c.A&&c.M)met="DHCPv6 com estado, mas com a A ligada";
+ return{msgs,end,dns,av,met}}
+function cfg(m,pl){const pt=pl==="pt",L=[],av=[];
+ if(m==="slaac")L.push("R1(config)# ipv6 unicast-routing","R1(config)# interface g0/0","R1(config-if)# ipv6 address 2001:db8:acad:1::1/64","R1(config-if)# ipv6 address fe80::1 link-local");
+ if(m==="sem")L.push("R1(config)# ipv6 dhcp pool LAN-A-SEM-ESTADO","R1(config-dhcpv6)# dns-server 2001:db8:acad:1::10","R1(config-dhcpv6)# domain-name lab.example","R1(config)# interface g0/0","R1(config-if)# ipv6 dhcp server LAN-A-SEM-ESTADO","R1(config-if)# ipv6 nd other-config-flag");
+ if(m==="com"){L.push("R2(config)# ipv6 dhcp pool LAN-B-COM-ESTADO","R2(config-dhcpv6)# address prefix 2001:db8:acad:2::/64","R2(config-dhcpv6)# dns-server 2001:db8:acad:1::10","R2(config)# interface g0/1","R2(config-if)# ipv6 dhcp server LAN-B-COM-ESTADO","R2(config-if)# ipv6 nd managed-config-flag");
+  if(pt)av.push('<span class="med">Packet Tracer 9.0.1:</span> <span class="mono">ipv6 nd prefix … no-autoconfig</span> não existe (<span class="mono">ipv6 nd ?</span> só oferece managed-config-flag, other-config-flag e ra). No PC do simulador, o SLAAC antigo sumiu mesmo assim.');else L.push("R2(config-if)# ipv6 nd prefix 2001:db8:acad:2::/64 no-autoconfig")}
+ if(m==="relay"){if(pt){av.push('<span class="ruim">Packet Tracer 9.0.1:</span> o relay DHCPv6 não existe (<span class="mono">ipv6 dhcp ?</span> só oferece client e server). Use o servidor no próprio R2 (método "com estado") ou faça no EVE-NG.')}
+  else{L.push("R1(config)# ipv6 dhcp pool LAN-B-COM-ESTADO","R1(config-dhcpv6)# address prefix 2001:db8:acad:2::/64","R1(config-dhcpv6)# dns-server 2001:db8:acad:1::10","R1(config)# interface g0/1","R1(config-if)# ipv6 dhcp server LAN-B-COM-ESTADO      ← obrigatório no IOS 15.5 conferido","R2(config)# interface g0/1","R2(config-if)# ipv6 dhcp relay destination 2001:db8:acad:12::1","R2(config-if)# ipv6 nd managed-config-flag","R2(config-if)# ipv6 nd prefix 2001:db8:acad:2::/64 no-autoconfig");
+   av.push('Conferido no EVE-NG (IOL 15.5): sem a associação do conjunto na G0/1 do R1, o cliente ficou em <span class="mono">SOLICIT</span>.')}}
+ if(m==="wan")L.push("CE(config)# interface g0/0","CE(config-if)# ipv6 address autoconfig default     ← SLAAC + rota padrão pelo RA","! ou: CE(config-if)# ipv6 address dhcp");
+ const ver={slaac:["show ipv6 interface g0/0"],sem:["show ipv6 dhcp pool","show ipv6 interface g0/0"],com:["show ipv6 dhcp binding","show ipv6 dhcp pool","show ipv6 interface g0/1   → Hosts use DHCP to obtain routable addresses."],relay:["show ipv6 dhcp binding   (no R1)","show ipv6 dhcp interface"],wan:["show ipv6 interface brief","show ipv6 route   → ::/0 Known via \"ND\""]}[m];
+ return{L,av,ver:pt&&m==="relay"?[]:ver}}
+function duid(s){const h=String(s).replace(/[\s:.\-]/g,"").toLowerCase();if(!h)return{erro:"Cole um DUID."};if(/[^0-9a-f]/.test(h)||h.length%2)return{erro:"Use só dígitos hexadecimais, em pares."};
+ const t=parseInt(h.slice(0,4),16),hw=parseInt(h.slice(4,8),16),mac=x=>x.match(/../g).join(":");
+ if(t===1){if(h.length!==28)return{erro:`DUID tipo 1 com MAC tem 14 bytes (28 dígitos); aqui há ${h.length}.`};const s2=parseInt(h.slice(8,16),16),d=new Date(Date.UTC(2000,0,1)+s2*1000);
+  return{t:"1 — DUID-LLT (endereço de enlace + hora)",p:[["0001","tipo 1"],[h.slice(4,8),`tipo de hardware ${hw}${hw===1?" (Ethernet)":""}`],[h.slice(8,16),`hora: ${s2} s desde 01/01/2000 → ${d.toISOString().slice(0,10)} (valor gravado no DUID; num simulador, pode não ser a hora real)`],[h.slice(16),`MAC ${mac(h.slice(16))}`]]}}
+ if(t===3){if(h.length!==20)return{erro:`DUID tipo 3 com MAC tem 10 bytes (20 dígitos); aqui há ${h.length}.`};return{t:"3 — DUID-LL (só o endereço de enlace)",p:[["0003","tipo 3"],[h.slice(4,8),`tipo de hardware ${hw}${hw===1?" (Ethernet)":""}`],[h.slice(8),`MAC ${mac(h.slice(8))}`]]}}
+ if(t===2)return{t:"2 — DUID-EN (número da empresa + identificador)",p:[["0002","tipo 2"],[h.slice(4,12),"número da empresa (IANA)"],[h.slice(12),"identificador escolhido pelo fabricante"]]};
+ if(t===4)return{t:"4 — DUID-UUID",p:[["0004","tipo 4"],[h.slice(4),"UUID (128 bits)"]]};
+ return{erro:`Tipo ${t}: não é um dos quatro tipos da RFC 9915 (1 a 4).`}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const roda=()=>{const c={A:+$("fA").checked,M:+$("fM").checked,O:+$("fO").checked,R:+$("fR").checked,srv:$("fS").value,p:$("fP").value,host:$("fH").value},r=hostSim(c);
+  $("hOut").innerHTML=`<b>Método:</b> ${r.met}<br><b>Gateway:</b> <span class="mono">fe80::1</span> (origem do RA — em todos os casos)<br><b>Endereços:</b> link-local${r.end.map(e=>`; <span class="mono">${e[0]}</span> (${e[1]})`).join("")}<br><b>DNS:</b> ${r.dns.length?r.dns.join("; "):"nenhum"}<br><b>Mensagens:</b><ol class="msgs">${r.msgs.map(m=>`<li>${m}</li>`).join("")}</ol>${r.av.length?r.av.join("<br>"):'<span class="ok">✔ Configuração coerente.</span>'}`};
+ ["fA","fM","fO","fR"].forEach(i=>$(i).onchange=roda);["fS","fP","fH"].forEach(i=>$(i).onchange=roda);
+ document.querySelectorAll("[data-hp]").forEach(b=>b.onclick=()=>{const p=PRE[b.dataset.hp];$("fA").checked=!!p.A;$("fM").checked=!!p.M;$("fO").checked=!!p.O;$("fR").checked=!!p.R;$("fS").value=p.srv;$("fP").value=p.p;$("fH").value="todos";roda()});roda();
+ const mc=()=>{const r=cfg($("gM").value,$("gP").value);$("gOut").innerHTML=(r.L.length?`<pre class="cfg">${esc(r.L.join("\n"))}</pre>`:"")+(r.av.length?`<p style="margin:6px 0 0">${r.av.join("<br>")}</p>`:"")+(r.ver.length?`<p style="margin:6px 0 0"><b>Verificação:</b></p><pre class="cfg">${esc(r.ver.join("\n"))}</pre>`:"")};
+ $("gM").onchange=mc;$("gP").onchange=mc;mc();
+ const du=()=>{const r=duid($("dE").value),o=$("dOut");if(r.erro){o.innerHTML=`<span class="ruim">✖ ${esc(r.erro)}</span>`;return}o.innerHTML=`<b>Tipo ${r.t}</b><table class="rt">${r.p.map(x=>`<tr><td class="mono">${x[0]}</td><td>${x[1]}</td></tr>`).join("")}</table>`};
+ $("dE").oninput=du;document.querySelectorAll("[data-du]").forEach(b=>b.onclick=()=>{$("dE").value=b.dataset.du;du()});du()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.6 — Autoconfiguração: SLAAC e DHCPv6",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; saídas do Lab 5.3 (Packet Tracer e EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["Autoconfiguração","IPv6"],ramos:[["SLAAC",["A = 1","prefixo /64","RDNSS"]],["Sem estado",["O = 1","DNS e domínio","Information-request"]],["Com estado",["M = 1","A = 0","binding com DUID"]],["DHCPv6",["UDP 546/547","ff02::1:2","SARR"]],["IOS",["ipv6 dhcp pool","relay destination","autoconfig / dhcp"]],["Cuidados",["gateway do RA","dois globais","Android sem com estado"]]]},
+anim:{html:`<div class="card"><h2>O host obedece ao RA</h2>
+<div class="ops"><button class="btn sec" data-hp="slaac">SLAAC</button><button class="btn sec" data-hp="sem">Sem estado (Lab 5.1)</button><button class="btn sec" data-hp="com">Com estado</button><button class="btn sec" data-hp="doisg">M sem desligar A</button><button class="btn sec" data-hp="semsrv">M sem servidor</button><button class="btn sec" data-hp="p80">Prefixo /80</button></div>
+<div class="flags"><label><input type="checkbox" id="fA" checked> A</label><label><input type="checkbox" id="fM"> M</label><label><input type="checkbox" id="fO"> O</label><label><input type="checkbox" id="fR"> RDNSS no RA</label></div>
+<div class="form"><label for="fS">Servidor DHCPv6</label><select id="fS"><option value="nenhum">nenhum</option><option value="sem">conjunto sem estado</option><option value="com">conjunto com estado</option></select>
+<label for="fP">Prefixo do RA</label><select id="fP"><option value="64">/64</option><option value="80">/80</option></select>
+<label for="fH">Host</label><select id="fH"><option value="todos">sistema com os três métodos</option><option value="android">sistema sem DHCPv6 com estado (ex.: Android)</option></select></div>
+<div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Monte a configuração</h2>
+<div class="form"><label for="gM">Método</label><select id="gM"><option value="slaac">SLAAC</option><option value="sem">SLAAC + DHCPv6 sem estado</option><option value="com">DHCPv6 com estado</option><option value="relay">Com estado via relay</option><option value="wan">Roteador como cliente (WAN)</option></select>
+<label for="gP">Plataforma</label><select id="gP"><option value="ios">IOS 15.5 (EVE-NG)</option><option value="pt">Packet Tracer 9.0.1</option></select></div>
+<div class="reco" id="gOut" aria-live="polite"></div></div>
+<div class="card"><h2>Leia o DUID</h2>
+<div class="ops"><button class="btn sec" data-du="00010001DD7C01EE0030F2365135">PC-B (Packet Tracer)</button><button class="btn sec" data-du="00030001AABBCC009000">Cliente IOL (EVE-NG)</button></div>
+<div class="form"><label for="dE">DUID</label><input id="dE" value="00010001DD7C01EE0030F2365135"></div><div class="reco" id="dOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>As flags</h2><table><tr><th>A</th><th>M</th><th>O</th><th>Método</th></tr><tr><td>1</td><td>0</td><td>0</td><td>SLAAC</td></tr><tr><td>1</td><td>0</td><td>1</td><td>SLAAC + DHCPv6 sem estado</td></tr><tr><td>0</td><td>1</td><td>—</td><td>DHCPv6 com estado</td></tr></table></div>
+<div class="card"><h2>DHCPv4 × DHCPv6</h2><table><tr><th></th><th>IPv4</th><th>IPv6</th></tr><tr><td>Portas</td><td>67/68</td><td>547/546</td></tr><tr><td>Destino do cliente</td><td>broadcast</td><td>ff02::1:2</td></tr><tr><td>Troca</td><td>Discover, Offer, Request, Ack</td><td>Solicit, Advertise, Request, Reply</td></tr><tr><td>Cliente identificado por</td><td>MAC (ou client-id)</td><td>DUID</td></tr><tr><td>Gateway</td><td>no DHCP</td><td>no RA</td></tr><tr><td>Relay no IOS</td><td>ip helper-address</td><td>ipv6 dhcp relay destination</td></tr></table></div>
+<div class="card"><h2>Verificação</h2><table><tr><th>Comando</th><th>Mostra</th></tr><tr><td>show ipv6 dhcp pool</td><td>conjuntos e clientes ativos</td></tr><tr><td>show ipv6 dhcp binding</td><td>concessões (com estado)</td></tr><tr><td>show ipv6 dhcp interface</td><td>papel da interface</td></tr><tr><td>show ipv6 interface</td><td>flags anunciadas</td></tr></table></div>`,
+sim:{titulo:"Simulação: autoconfiguração no dia a dia",intro:"Escolha a melhor resposta.",fim:"Primeiro o RA, depois o DHCPv6.",casos:[
+{p:"📱 Numa rede só com DHCPv6 com estado (A = 0, M = 1), os celulares Android ficam sem global.",o:["Eles não usam DHCPv6 com estado; ofereça SLAAC","Falta rota"],c:0,e:"Compatibilidade."},
+{p:"🧾 A auditoria exige saber qual endereço cada coletor recebeu.",o:["DHCPv6 com estado","SLAAC"],c:0,e:"Só com estado registra."},
+{p:"🔀 Ligou a M e os hosts ficaram com dois globais.",o:["Faltou desligar a A (no-autoconfig)","O servidor duplicou"],c:0,e:"Conferido no EVE-NG."},
+{p:"🚪 O host recebeu endereço e DNS do DHCPv6, mas não tem rota padrão.",o:["Não chega RA, ou ele vem com vida 0","O DHCPv6 esqueceu o gateway"],c:0,e:"Gateway vem do RA."},
+{p:"🧰 No Packet Tracer 9.0.1, ipv6 dhcp relay destination dá erro.",o:["Limitação do simulador: use o servidor no próprio roteador ou o EVE-NG","Sintaxe errada"],c:0,e:"Ficha do Lab 5.3."},
+{p:"⏳ O cliente IOS fica em SOLICIT, via relay.",o:["Associe o conjunto à interface do servidor que recebe o relay","Aumente o prazo"],c:0,e:"IOS 15.5 conferido."},
+{p:"📏 A LAN usa /80 e ninguém se autoconfigura.",o:["SLAAC exige /64","Falta a flag O"],c:0,e:"Toda LAN é /64."},
+{p:"🏠 Como o roteador de casa recebe o bloco para as LANs?",o:["DHCPv6-PD (IA_PD)","SLAAC"],c:0,e:"Delegação de prefixo."}]},
+quiz:[
+{p:"Flag que manda pedir o endereço ao DHCPv6:",o:["M","O","A"],c:0,e:"O manda buscar só outras informações, como o DNS."},
+{p:"SLAAC + DHCPv6 sem estado: A, M, O =",o:["1, 0, 1","0, 1, 0","1, 1, 1"],c:0,e:"O endereço sai do prefixo (A = 1), e o DNS, do DHCPv6 (O = 1)."},
+{p:"O gateway padrão, nos três métodos, vem:",o:["Do RA","Do DHCPv6","Do DNS"],c:0,e:"O DHCPv6 não tem opção de gateway."},
+{p:"Portas do DHCPv6 (cliente/servidor):",o:["546/547","67/68","547/546"],c:0,e:"67 e 68 são do DHCP do IPv4."},
+{p:"O cliente DHCPv6 envia a:",o:["ff02::1:2","ff02::2","255.255.255.255"],c:0,e:"É o grupo dos relays e servidores DHCPv6 do enlace."},
+{p:"As quatro mensagens com estado:",o:["Solicit, Advertise, Request, Reply","Discover, Offer, Request, Ack","RS, RA, NS, NA"],c:0,e:"Discover, Offer, Request e Ack são do IPv4."},
+{p:"Comando que desliga a flag A de um prefixo:",o:["ipv6 nd prefix … no-autoconfig","ipv6 nd managed-config-flag","no ipv6 address autoconfig"],c:0,e:"Sem ele, o cliente pode ficar com dois endereços globais."},
+{p:"O DUID 0003… é do tipo:",o:["DUID-LL (só o MAC)","DUID-LLT (MAC + hora)","UUID"],c:0,e:"0001 é o DUID-LLT, que tem também a hora."},
+{p:"Endereço entregue pelo DHCPv6 aparece no IOS cliente como:",o:["/128","/64","/48"],c:0,e:"O tamanho da rede não vem do DHCPv6: vem do RA."},
+{p:"Relay DHCPv6 no IOS:",o:["ipv6 dhcp relay destination","ipv6 helper-address","ip helper-address"],c:0,e:"O ip helper-address é do IPv4."}],
+flash:[["SLAAC","Host monta o endereço: prefixo do RA + identificador."],["Flag A","Pode autoconfigurar com este prefixo."],["Flag M","Endereço pelo DHCPv6."],["Flag O","DNS e domínio pelo DHCPv6."],["RDNSS","DNS no próprio RA (RFC 8106)."],["Sem estado","Não registra quem tem o quê."],["Com estado","Registra (binding)."],["546/547","Portas UDP do DHCPv6."],["ff02::1:2","Servidores e relays DHCPv6."],["SARR","Solicit, Advertise, Request, Reply."],["DUID","Identifica o cliente; 0001 LLT, 0003 LL."],["/128","Endereço do DHCPv6; o /64 vem do RA."],["no-autoconfig","Desliga a A; não existe no PT 9.0.1."],["relay destination","Relay DHCPv6; não existe no PT 9.0.1."],["DHCPv6-PD","Delega um prefixo (IA_PD)."]],
+pratica:{aba:"Lab 5.3",html:`<div class="card"><h2>Lab 5.3 — DHCPv6 sem estado, com estado e relay</h2>
+<p class="aviso"><b>Situação:</b> parcial no Packet Tracer 9.0.1 (03/12/2026: sem estado e com estado no R2; o relay e o <code>no-autoconfig</code> não existem no simulador) e <b>aprovado</b> no EVE-NG com IOL 15.5 (09/12/2026: relay, flags e "dois globais"). Ficha em <span class="mono">etapa3/fichas/lab-5.3.md</span>; limitação registrada também no Apêndice E (E.21).</p>
+<ol><li>No R1: conjunto sem estado (DNS e domínio) na G0/0 e flag O.</li><li>Renove o PC-A (<code>ipv6config /renew</code> no PC do PT) e confira o DNS com <code>ipconfig /all</code>.</li><li>No R1: conjunto com estado para 2001:db8:acad:2::/64.</li><li>No R2, na G0/1: relay para o R1 (2001:db8:acad:12::1), flag M e flag A desligada para o prefixo. <b>No PT:</b> faça o conjunto com estado no próprio R2.</li><li>Renove o PC-B e confira endereço e DNS.</li><li>Confira as concessões (<code>show ipv6 dhcp binding</code>).</li></ol>
+<h3>O que a execução mostrou</h3><ul><li>PC-A: mesmo endereço EUI-64; DNS de <span class="mono">::</span> para <span class="mono">2001:DB8:ACAD:1::10</span>, sufixo <span class="mono">lab.example</span>.</li><li>PC-B (PT): <span class="mono">2001:DB8:ACAD:2:27BF:C8B:E057:D2C4</span>; binding com DUID <span class="mono">00010001DD7C01EE0030F2365135</span>, prazos 86400/172800 s.</li><li>EVE-NG: sem a associação do conjunto na interface do R1, o cliente ficou em SOLICIT; com ela, recebeu <span class="mono">…/128</span> e o DNS. Sem <code>no-autoconfig</code>, dois globais; com ele, um.</li></ul>
+<h3>Critério de aprovação</h3><p>Para cada PC, a origem do endereço, do DNS e do gateway, e a flag do RA que comandou isso. Use o "O host obedece ao RA" para conferir.</p></div>`}
+});
+</script>
+</body>
+</html>

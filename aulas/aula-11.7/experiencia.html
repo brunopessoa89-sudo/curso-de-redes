@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:70px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.cam{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.cam span{border:1px solid currentColor;border-radius:8px;padding:4px 8px;font-size:13px}
+.cam b{font-size:12px;font-weight:600}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const num=s=>{s=String(s).trim().replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".");return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=(x,c=1)=>(+x.toFixed(c)).toLocaleString("pt-BR",{maximumFractionDigits:c});
+const pct=x=>{const v=x*100;return v===0?"0%":v<1e-6?"menos de 0,000001%":v.toLocaleString("pt-BR",{maximumSignificantDigits:3,useGrouping:false})+"%"};
+
+/* ---------- 1. sessão ---------- */
+const MUD={t:["Troca de torre no 4G ou 5G",1],v:["Troca de AP, mesma VLAN",1],w:["Troca de AP, outra VLAN, com ancoragem da WLC",1],s:["Troca de AP, outra VLAN, sem controladora",0],c:["Do Wi-Fi para o 4G",0]};
+const CON={tcp:"TCP sem reconexão (SSH, sistema antigo)",rec:"TCP em programa que se reconecta",quic:"QUIC (HTTP/3)",mob:"Sistema antigo dentro de VPN com MOBIKE",vpn:"Sistema antigo dentro de VPN sem MOBIKE"};
+function sessao(m,c){if(MUD[m][1])return["ok","Sobrevive.","O endereço é o mesmo. Há só uma pausa durante a troca; se ela for longa, o programa pode desistir antes da rede."];
+ return{tcp:["ruim","Cai.","O endereço mudou, e o TCP não reconhece a conexão. A tela pode congelar até o tempo se esgotar."],rec:["med","Cai e volta.","A conexão antiga morre, e o programa abre outra. O usuário percebe segundos de espera, se ele retomar de onde parou."],quic:["ok","Em geral, sobrevive.","O identificador da conexão continua valendo. O servidor testa o endereço novo, e a velocidade recomeça. Se ele não aceitar migração, o programa abre outra conexão."],mob:["ok","Sobrevive.","A VPN troca o endereço de fora, e o de dentro continua igual. O sistema antigo não percebe."],vpn:["ruim","Em geral, cai.","A VPN precisa ser refeita. Se ela não voltar com o mesmo endereço interno, e depressa, o sistema perde a sessão."]}[c]}
+
+/* ---------- 2. desvio ---------- */
+const CID={SP:["São Paulo",-23.55,-46.63],FO:["Fortaleza",-3.73,-38.52],BA:["Buenos Aires",-34.6,-58.38],MI:["Miami",25.76,-80.19],NY:["Nova York",40.71,-74.01],LI:["Lisboa",38.72,-9.14],LO:["Londres",51.51,-.13],TO:["Tóquio",35.68,139.69]};
+function dist(a,b){const r=x=>x*Math.PI/180,A=CID[a],B=CID[b],p=r(B[1]-A[1]),q=r(B[2]-A[2]),h=Math.sin(p/2)**2+Math.cos(r(A[1]))*Math.cos(r(B[1]))*Math.sin(q/2)**2;return 2*6371*Math.asin(Math.min(1,Math.sqrt(h)))}
+function desvio(u,h,s){const us=dist(u,s),uh=dist(u,h),hs=dist(h,s);return{dir:2*us/200,tri:(us+uh+hs)/200,cas:2*(uh+hs)/200,uh}}
+
+/* ---------- 3. handover ---------- */
+const HO=[["O celular informa o que ouve.","Torre A","Torre A","Nenhum pacote parado."],["A torre A escolhe a B e pede a troca.","Torre A","Torre A","O celular ainda usa a A normalmente."],["A torre B reserva recursos e confirma.","Torre A","Torre A","Preparar antes deixa a pausa curta."],["A torre A manda trocar e repassa os pacotes guardados.","em troca, de A para B","Torre A","<b>É a pausa.</b> O que chega à A segue para a B, em vez de se perder."],["A torre B avisa o MME, e o S-GW muda a ponta do túnel.","Torre B","Torre B","Os pacotes novos já vão direto à B."],["A torre A libera os recursos.","Torre B","Torre B","Fim. O IP foi o mesmo do começo ao fim."]];
+
+/* ---------- 4. repetição ---------- */
+function repete(p,n,t){const r=Math.pow(p,n),med=p===1?n:(1-r)/(1-p);return{r,med,mt:med*t,pior:n*t}}
+
+/* ---------- 5. contadores ---------- */
+function conta(t){const L=t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(L.length!==2)return{E:["Cole duas linhas: a leitura de antes e a de depois."]};
+ const N=L.map(l=>{const m=/^(\d+)\s+(\d+)$/.exec(l);return m&&[+m[1],+m[2]]});if(N.some(x=>!x))return{E:["Cada linha deve ter dois números: enviados e repetidos."]};
+ const e=N[1][0]-N[0][0],r=N[1][1]-N[0][1];if(e<0||r<0)return{E:["A segunda leitura é menor que a primeira. A ordem está trocada ou o PC reiniciou."]};if(e+r===0)return{E:["Nada foi enviado entre as leituras. Use a rede e meça de novo."]};
+ return{e,r,tx:r/(e+r),tot:N[1][1]/(N[1][0]+N[1][1])}}
+const LT=["14665168 164485\n14666934 164517","5000000 20000\n5040000 20040","5000000 20000\n5040000 21600"];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const r=sessao($("sM").value,$("sC").value);$("sOut").innerHTML=`<p style="margin:0"><span class="${r[0]}">${r[1]}</span> ${r[2]}</p>`};
+ ["sM","sC"].forEach(i=>$(i).onchange=R1);const PS=[["v","tcp"],["s","tcp"],["s","rec"],["c","quic"],["c","mob"]];document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const p=PS[+b.dataset.c];$("sM").value=p[0];$("sC").value=p[1];R1()});document.querySelector("[data-c]").click();
+ /* 2 */
+ const R2=()=>{const u=$("dU").value,h=$("dH").value,s=$("dS").value,r=desvio(u,h,s),x=r.cas-r.dir;
+  $("dOut").innerHTML=`<div class="tw"><table><tr><th>Caminho</th><th>Ida e volta</th></tr><tr><td>Direto</td><td>${fmt(r.dir,0)} ms</td></tr><tr><td>IP móvel: só o que vem para o aparelho passa pela origem</td><td>${fmt(r.tri,0)} ms</td></tr><tr><td>Saída pela origem: ida e volta passam por ela</td><td><b>${fmt(r.cas,0)} ms</b></td></tr></table></div><p style="margin:6px 0 0">${u===h?"Você está na sua rede de origem: não há desvio.":x<1?"O desvio quase não pesa: a origem fica no caminho ou junto do servidor.":`Em viagem, o desvio custa <b>${fmt(x,0)} ms</b> a mais por ida e volta, no mínimo.`}</p>`};
+ ["dU","dH","dS"].forEach(i=>$(i).onchange=R2);const PD=[["LI","SP","LI"],["LI","SP","SP"],["TO","SP","TO"],["BA","SP","MI"],["SP","SP","MI"]];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const p=PD[+b.dataset.d];["dU","dH","dS"].forEach((i,k)=>$(i).value=p[k]);R2()});document.querySelector("[data-d]").click();
+ /* 3 */
+ document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const i=+b.dataset.h,h=HO[i];document.querySelectorAll("[data-h]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("hOut").innerHTML=`<p style="margin:0"><b>${i+1}. ${h[0]}</b></p><div class="cam"><span>Internet</span><b>→</b><span>P-GW</span><b>→</b><span>S-GW</span><b>túnel →</b><span>${h[2]}</span><b>rádio: ${h[1]}</b></div><p style="margin:8px 0 0">${h[3]}</p>`});document.querySelector("[data-h]").click();
+ /* 4 */
+ const R4=()=>{const p=num($("rP").value),n=num($("rN").value),t=num($("rT").value),o=$("rOut"),E=[];if(isNaN(p)||p>100)E.push("Falha por tentativa: de 0 a 100%.");if(isNaN(n)||n%1||n<1||n>50)E.push("Tentativas: um número inteiro de 1 a 50.");if(isNaN(t)||t<=0||t>1000)E.push("Tempo por tentativa: maior que 0 e até 1.000 ms.");if(E.length){o.innerHTML=erro(E);return}
+  const r=repete(p/100,n,t);o.innerHTML=`<div class="tw"><table><tr><td>Perda que o TCP vê</td><td><b>${pct(r.r)}</b></td></tr><tr><td>Tentativas em média</td><td>${fmt(r.med,2)}</td></tr><tr><td>Tempo médio</td><td>${fmt(r.mt)} ms</td></tr><tr><td>Pior tempo</td><td><b>${fmt(r.pior)} ms</b></td></tr></table></div><p style="margin:6px 0 0">${p===100?`<span class="ruim">Enlace fora do ar.</span> Repetir não resolve.`:r.pior>=200?`<span class="med">Insistência longa.</span> O TCP pode reenviar antes, e duas cópias disputam a fila.`:r.r>.01?`<span class="ruim">Ainda sobra muita perda.</span> Melhore o rádio ou permita mais tentativas.`:r.r>.000101?`<span class="med">Melhorou, mas o TCP ainda percebe.</span>`:`<span class="ok">Quase toda a perda some antes do TCP.</span>`}</p>`};
+ ["rP","rN","rT"].forEach(i=>$(i).oninput=R4);const PR=[["10","1","2"],["10","4","2"],["30","7","2"],["30","20","20"]];document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const p=PR[+b.dataset.r];["rP","rN","rT"].forEach((i,k)=>$(i).value=p[k]);R4()});document.querySelector("[data-r]").click();
+ /* 5 */
+ const R5=()=>{const r=conta($("tI").value),o=$("tOut");if(r.E){o.innerHTML=erro(r.E);return}o.innerHTML=`<p style="margin:0">No intervalo: ${fmt(r.e,0)} enviados e ${fmt(r.r,0)} repetidos, ou <b>${pct(r.tx)}</b> do total.</p><p style="margin:6px 0 0">Desde que o Windows ligou: ${pct(r.tot)}.</p><p style="margin:6px 0 0">${r.e+r.r<1000?`<span class="med">Amostra pequena:</span> meça durante um uso maior.`:r.tx>2*r.tot?`<span class="med">Acima do habitual deste PC.</span> Repita no cabo para saber se é o rádio.`:`Parecido com o habitual deste PC. Para saber se é muito, compare com o cabo.`}</p>`};
+ $("tI").oninput=R5;document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{$("tI").value=LT[+b.dataset.t];R5()});document.querySelector("[data-t]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const cid=Object.entries(CID).map(x=>[x[0],x[1][0]]);
+const CMD=`$g=[Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties(); $a=$g.GetTcpIPv4Statistics(); $b=$g.GetTcpIPv6Statistics(); "$($a.SegmentsSent+$b.SegmentsSent) $($a.SegmentsResent+$b.SegmentsResent)"`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.7 — Mobilidade e impacto nas camadas superiores",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · Além do CCNA · Com retransmissões medidas num notebook com Windows 11",
+deck:window.DECK,
+mapa:{centro:["Mobilidade","e transporte"],ramos:[["Endereço muda",["TCP cai","QUIC migra","VPN com MOBIKE"]],["Endereço fica",["mesma VLAN","ancoragem","troca de torre"]],["Como funciona",["túnel","agente de origem","desvio"]],["Perda no rádio",["não é fila","TCP freia","CUBIC ajuda"]],["Repetir no enlace",["menos perda","atraso varia","limite"]],["Diagnóstico",["IP antes e depois","pausa","comparar com o cabo"]]]},
+anim:{html:`<div class="card"><h2>A sessão sobrevive?</h2>
+<div class="form"><label for="sM">Mudança</label>${op("sM",Object.entries(MUD).map(x=>[x[0],x[1][0]]))}<label for="sC">Conexão</label>${op("sC",Object.entries(CON))}</div>
+${bt("c",["SSH, mesma VLAN","SSH, outra VLAN","Programa que reconecta","QUIC no 4G","VPN com MOBIKE"])}<div class="reco" id="sOut" aria-live="polite"></div></div>
+<div class="card"><h2>O custo do desvio</h2>
+<div class="form"><label for="dU">Você está em</label>${op("dU",cid)}<label for="dH">Rede de origem</label>${op("dH",cid)}<label for="dS">Servidor</label>${op("dS",cid)}</div>
+${bt("d",["Em Lisboa, site local","Em Lisboa, site no Brasil","Em Tóquio, site local","Buenos Aires a Miami","Sem viajar"])}<div class="reco" id="dOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Só propagação, em linha reta, a 200.000 km/s na fibra. O tempo real é maior.</p></div>
+<div class="card"><h2>Troca de torre</h2>
+${bt("h",["1","2","3","4","5","6"])}<div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Repetir no enlace</h2>
+<div class="form"><label for="rP">Falha por tentativa (%)</label><input id="rP" inputmode="decimal" autocomplete="off"><label for="rN">Máximo de tentativas</label><input id="rN" inputmode="numeric" autocomplete="off"><label for="rT">Tempo por tentativa (ms)</label><input id="rT" inputmode="decimal" autocomplete="off"></div>
+${bt("r",["Sem repetir","Quatro tentativas","Rádio ruim","Insistir demais"])}<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo simples: cada tentativa falha de forma independente. No rádio real, as falhas vêm em rajadas, e o resultado é pior. O alerta a partir de 200 ms usa o tempo mínimo de espera do TCP no Linux.</p></div>
+<div class="card"><h2>Quanto o TCP repete?</h2>
+<label class="rot" for="tI">Duas leituras: enviados e repetidos</label><textarea id="tI" class="cola" spellcheck="false"></textarea>
+${bt("t",["Este notebook","Exercício: cabo","Exercício: Wi-Fi ruim"])}<div class="reco" id="tOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">A primeira leitura foi feita em 18/12/2026, com 30 segundos de intervalo.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>O IP muda?</h2><table><tr><td>Troca de torre</td><td class="ok">não</td></tr><tr><td>AP, mesma VLAN</td><td class="ok">não</td></tr><tr><td>AP, outra VLAN, com ancoragem</td><td class="ok">não</td></tr><tr><td>AP, outra VLAN, sem WLC</td><td class="ruim">sim</td></tr><tr><td>Wi-Fi para 4G</td><td class="ruim">sim</td></tr></table></div>
+<div class="card"><h2>Se o IP mudar</h2><table><tr><td>TCP</td><td>cai</td></tr><tr><td>QUIC</td><td>migra, se o servidor aceitar</td></tr><tr><td>VPN com MOBIKE</td><td>protege o que está dentro</td></tr></table></div>
+<div class="card"><h2>Lento com o mesmo IP</h2><table><tr><td>Perda</td><td>repetições do TCP</td></tr><tr><td>Atraso variável</td><td>repetições no enlace</td></tr><tr><td>Atraso fixo em viagem</td><td>desvio pela origem</td></tr></table></div>`,
+sim:{titulo:"Simulação: em movimento",intro:"Escolha a melhor resposta.",fim:"Primeiro o endereço; depois, a perda e o atraso.",casos:[
+{p:"🏭 O coletor congela ao passar do galpão 1 para o 2. O sinal é bom.",o:["Comparar o IP antes e depois","Aumentar a potência dos APs"],c:0,e:"Congelar com sinal bom sugere troca de endereço."},
+{p:"🧾 Confirmado: o IP muda entre os galpões. Há controladora.",o:["Mesma VLAN na área ou ancoragem","Reduzir o tempo do DHCP"],c:0,e:"O objetivo é não trocar de endereço."},
+{p:"✈️ Em Lisboa, com chip brasileiro, tudo tem mais de 200 ms, até sites locais.",o:["Testar um chip local ou o Wi-Fi","Reclamar do site"],c:0,e:"O tráfego pode estar saindo pelo Brasil."},
+{p:"🖥️ O SSH cai sempre que o técnico sai do Wi-Fi para o 4G.",o:["Usar VPN que aceite troca de IP","Trocar de operadora"],c:0,e:"O TCP não sobrevive à troca; a VPN com MOBIKE, sim."},
+{p:"📉 No Wi-Fi, o TCP repete muito mais que no cabo, com o mesmo servidor.",o:["Investigar o rádio","Investigar o servidor"],c:0,e:"O que mudou foi o meio."},
+{p:"🔁 Alguém quer 50 repetições no enlace para \"zerar a perda\".",o:["Não: o atraso cresce, e o TCP reenvia também","Sim: perda zero é sempre melhor"],c:0,e:"Há um ponto em que insistir atrapalha."},
+{p:"🎬 O vídeo do navegador continuou ao sair do Wi-Fi; o sistema interno caiu.",o:["O site pode usar QUIC; o sistema, TCP","O sistema tem menos sinal"],c:0,e:"O vídeo também tem uma reserva guardada. Confirme no navegador."},
+{p:"📱 Um celular fica preso a um AP distante, com outro ao lado.",o:["No Wi-Fi, o aparelho decide: ajustar potência e taxas","Reiniciar o núcleo da rede"],c:0,e:"A rede só pode incentivar a troca."}]},
+quiz:[
+{p:"Uma conexão TCP cai quando muda:",o:["O IP de um dos lados","O AP, com o mesmo IP","O canal do rádio"],c:0,e:"O IP é um dos quatro valores que identificam a conexão."},
+{p:"No IP móvel, quem repassa os pacotes é:",o:["O agente na rede de origem","O servidor DNS","O correspondente"],c:0,e:"Ele recebe no endereço permanente e envia por túnel."},
+{p:"No 4G, quem decide a troca de torre é:",o:["A rede","O aparelho","O servidor"],c:0,e:"O aparelho só envia as medições."},
+{p:"No Wi-Fi, quem decide trocar de AP é:",o:["O aparelho","O roteador","O provedor"],c:0,e:"Por isso alguns ficam presos a um AP distante."},
+{p:"Na saída pela rede de origem, a resposta:",o:["Também passa pela origem","Vai sempre direto","Não existe"],c:0,e:"O endereço IP do aparelho é de lá."},
+{p:"Ao perder um pacote, o TCP supõe:",o:["Congestionamento","Interferência","Troca de AP"],c:0,e:"No rádio, muitas vezes ele está enganado."},
+{p:"Repetir no enlace reduz a perda e aumenta:",o:["A variação do atraso","O tamanho do IP","O número de portas"],c:0,e:"Um pacote passa de primeira; outro precisa de várias tentativas."},
+{p:"O QUIC sobrevive à troca de IP por causa:",o:["Do identificador da conexão","Do checksum","Da porta 443"],c:0,e:"O servidor reconhece a conexão sem depender do endereço."},
+{p:"No QUIC, quem inicia a migração é:",o:["O cliente","O servidor","O roteador"],c:0,e:"É o que define a RFC 9000; o servidor valida o endereço novo."},
+{p:"Com 10% de falha e 2 tentativas, sobra:",o:["1%","5%","20%"],c:0,e:"As duas precisam falhar: 0,1 × 0,1."}],
+flash:[["Rede de origem","Onde mora o endereço permanente."],["Rede visitada","Onde o aparelho está agora."],["Agente de origem","Recebe e repassa por túnel."],["Roteamento indireto","Chega pela origem, responde direto."],["Saída pela origem","Ida e volta pela operadora de origem."],["Handover","Troca de torre comandada pela rede."],["Quádrupla","IP e porta dos dois lados."],["QUIC","Conexão com identificador próprio."],["MOBIKE","VPN que aceita troca de IP."],["Repetição no enlace","Conserta a perda perto."],["Perda residual","Falha elevada ao número de tentativas."],["Conexão dividida","Um TCP no cabo e outro no rádio."],["CUBIC","Recupera rápido, mas também freia."],["Ancoragem","Mantém o IP entre VLANs no Wi-Fi."],["Congelou e voltou ao reabrir","Suspeite de troca de IP."]],
+pratica:{aba:"Medir e testar",html:`<div class="card"><h2>1. Quanto o seu TCP repete</h2>
+<p>No PowerShell, o comando abaixo só lê contadores. Mostra dois números: segmentos enviados e repetidos, somando IPv4 e IPv6.</p>
+<p class="mono" style="font-size:12.5px">${CMD}</p>
+<ol class="passos"><li>Rode uma vez e guarde a linha.</li><li>Use a rede por um minuto: abra sites ou envie um arquivo seu.</li><li>Rode de novo e cole as duas linhas em "Quanto o TCP repete?".</li><li>Se puder, repita no cabo e compare.</li></ol>
+<details><summary>O que este PC mostrou (18/12/2026, Wi-Fi)</summary><p>Em 30 segundos: 1.766 enviados e 32 repetidos, cerca de 1,78%. Desde que o Windows ligou: cerca de 1,11%. Não houve comparação com o cabo. Por isso, não dá para culpar o rádio.</p></details></div>
+<div class="card"><h2>2. O que sobrevive</h2>
+<p class="aviso">Consome dados do seu plano. Use só serviços seus ou públicos.</p>
+<ol class="passos"><li>No celular, com Wi-Fi, abra um vídeo e inicie o envio de um arquivo seu para a sua nuvem.</li><li>Desligue o Wi-Fi. Anote o que parou, o que voltou sozinho e em quanto tempo.</li><li>Para cada um, diga qual é o caso em "A sessão sobrevive?".</li></ol>
+<p class="muted">Um vídeo que continua não prova migração: ele tem segundos guardados. O envio do arquivo é o teste mais honesto.</p></div>
+<div class="card"><h2>3. Analise o chamado</h2>
+<p>Um coletor congela por 40 segundos no corredor 7. IP antes: 10.10.10.52. IP depois: 10.10.20.31. Sinal: −58 dBm. O programa usa TCP e só volta ao ser reaberto.</p>
+<p>a) Qual é a causa provável? b) O que o sinal informa? c) Qual é a correção na rede? d) E no programa?</p>
+<details><summary>Gabarito</summary><p>a) O IP mudou de rede, e a conexão TCP morreu. b) −58 dBm é um bom sinal: a causa não é cobertura. c) Mesma VLAN em toda a área, ou controladora com ancoragem. d) Detectar a queda em poucos segundos, reconectar e retomar.</p></details>
+<h3>Critério de aprovação</h3><p>Duas leituras com a taxa calculada, a tabela do que sobreviveu e as quatro respostas do chamado, sem culpar o sinal.</p></div>`}
+});
+</script>
+</body>
+</html>

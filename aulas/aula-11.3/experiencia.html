@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:240px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:90px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+.barra{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-top:8px;font-size:11px;color:#fff}
+.barra span{display:block;overflow:hidden;white-space:nowrap;text-align:center;line-height:22px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const num=s=>{s=String(s).trim().replace(",",".");return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=(x,c=1)=>(+x.toFixed(c)).toLocaleString("pt-BR",{maximumFractionDigits:c});
+
+/* ---------- 1. disputa ---------- */
+const JAN=[15,31,63];
+function leDisputa(t){const E=[],A=[];t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach((l,i)=>{const p=l.split(/\s+/),s=p.slice(1);
+  if(p[0].length>12||!s.length||s.length>3||s.some(x=>!/^\d{1,3}$/.test(x))){E.push(`Linha ${i+1}: use o nome e de 1 a 3 sorteios, como "S1 5" ou "S1 3 20".`);return}
+  const f=s.findIndex((x,k)=>+x>JAN[k]);if(f>=0){E.push(`Linha ${i+1}: o ${f+1}º sorteio vai de 0 a ${JAN[f]}.`);return}
+  if(A.some(a=>a.n===p[0])){E.push(`Linha ${i+1}: o nome se repete.`);return}A.push({n:p[0],s:s.map(Number),k:0,r:+s[0]})});
+ if(A.length>8)E.push("Use no máximo 8 estações.");if(!A.length&&!E.length)E.push("Escreva pelo menos uma estação.");return{E,A}}
+function disputa(A){const L=[];let V=A.map(a=>({...a})),par=null;while(V.length&&!par){const m=Math.min(...V.map(a=>a.r)),w=V.filter(a=>a.r===m);V.forEach(a=>a.r-=m);
+  if(w.length===1){V=V.filter(a=>a!==w[0]);L.push({m,q:w[0].n,c:false,resto:V.map(a=>[a.n,a.r])})}
+  else{const falta=[];w.forEach(a=>{a.k++;if(a.k<a.s.length)a.r=a.s[a.k];else falta.push(a)});L.push({m,q:w.map(a=>a.n).join(" e "),c:true,resto:V.filter(a=>!falta.includes(a)).map(a=>[a.n,a.r])});if(falta.length)par=falta}}
+ return{L,par}}
+/* chance de o menor número sair repetido, com n estações sorteando de 0 a W */
+const pCol=(n,W=15)=>{if(n<2)return 0;let s=0;for(let k=0;k<=W;k++)s+=Math.pow((W-k)/(W+1),n-1);return 1-n*s/(W+1)};
+const DSP=[["5 e 3","S1 5\nS2 3"],["Empate","S1 4 20\nS2 4 9\nS3 7"],["Quatro estações","S1 12\nS2 0\nS3 8\nS4 3"]];
+
+/* ---------- 2. eficiência ---------- */
+const FX={a:{n:"5 GHz",s:9,i:16},g:{n:"2,4 GHz, sem aparelhos antigos",s:9,i:10},b:{n:"2,4 GHz, com aparelhos antigos",s:20,i:10}};
+const PRE=20,ACK=25;
+function custo(f,bytes,r,q,rts){const F=FX[f],difs=F.i+2*F.s,rec=7.5*F.s,res=rts?2*(ACK+F.i):0,dados=bytes*8*q/r;return{difs,rec,res,pre:PRE,sifs:F.i,ack:ACK,dados,extra:difs+rec+res+PRE+F.i+ACK}}
+const EFI=[["Exemplo da aula","a","1500","100","1",0],["650 Mb/s, 1 quadro","a","1500","650","1",0],["650 Mb/s, 32 quadros","a","1500","650","32",0],["Voz: 200 bytes","a","200","650","1",0],["Com RTS/CTS","a","1500","100","1",1]];
+
+/* ---------- 3. cliente lento ---------- */
+const LEN=[["300 e 6","300\n6"],["300 e 54","300\n54"],["Três rápidos e um lento","300\n300\n300\n6"],["Todos iguais","300\n300"]];
+
+/* ---------- 4. quadro ---------- */
+const SUB={0:{0:"Pedido de associação",1:"Resposta de associação",2:"Pedido de reassociação",3:"Resposta de reassociação",4:"Pedido de sondagem (probe request)",5:"Resposta de sondagem (probe response)",8:"Beacon",10:"Desassociação",11:"Autenticação",12:"Desautenticação",13:"Ação"},1:{8:"Pedido de confirmação em bloco",9:"Confirmação em bloco (Block Ack)",10:"PS-Poll",11:"RTS",12:"CTS",13:"ACK"},2:{0:"Dados",4:"Sem dados (Null)",8:"Dados com prioridade (QoS Data)",12:"Sem dados, com prioridade (QoS Null)"}};
+const TIP=["Gerenciamento","Controle","Dados","Extensão"];
+const leMac=s=>{const h=String(s).trim().toLowerCase().replace(/[:\-.]/g,"");return/^[0-9a-f]{12}$/.test(h)?h.match(/../g).join(":"):null};
+function quadro(fc){const h=String(fc).trim().replace(/^0x/i,"").replace(/[\s:]/g,"");if(!/^[0-9a-f]{4}$/i.test(h))return null;const b0=parseInt(h.slice(0,2),16),b1=parseInt(h.slice(2),16);
+ return{ver:b0&3,t:(b0>>2)&3,s:b0>>4,to:b1&1,from:(b1>>1)&1,retry:(b1>>3)&1,pm:(b1>>4)&1,prot:(b1>>6)&1,ts:(((b0>>2)&3)<<4)|(b0>>4)}}
+const A_="00:00:5e:00:53:aa",H_="00:00:5e:00:53:a1",R_="00:00:5e:00:53:01";
+const QDR=[["Subida","88 41",A_,H_,R_],["Descida repetida","08 4a",H_,A_,R_],["Beacon","80 00","ff:ff:ff:ff:ff:ff",A_,A_],["ACK","d4 00",H_,"",""],["CTS","c4 00",H_,"",""],["Desautenticação","c0 00",H_,A_,A_]];
+
+/* ---------- 5. repetições ---------- */
+const REP=[["Captura A","54","394","?"],["Captura B","17","285","?"],["Sala cheia, sinal bom","30","100","bom"]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const{E,A}=leDisputa($("dI").value),o=$("dOut");if(E.length){o.innerHTML=erro(E);return}const{L,par}=disputa(A);
+  o.innerHTML=`<div class="tw"><table><tr><th>Rodada</th><th>Intervalos</th><th>Quem fala</th><th>O que sobra para os outros</th></tr>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${l.m}</td><td>${l.c?`<span class="ruim">Colisão: ${esc(l.q)}</span>`:`<span class="ok">${esc(l.q)}</span>`}</td><td>${l.resto.length?l.resto.map(r=>`${esc(r[0])}: ${r[1]}`).join(", "):"—"}</td></tr>`).join("")}</table></div>`+(par?`<p style="margin:6px 0 0"><span class="med">Falta um sorteio</span> para ${par.map(a=>esc(a.n)).join(" e ")}. ${par[0].k<3?`Escreva outro número na mesma linha, de 0 a ${JAN[par[0].k]}: a faixa dobrou.`:"A ferramenta vai até três tentativas."}</p>`:"")+(A.length>1?`<p style="margin:6px 0 0">Com ${A.length} estações sorteando juntas de 0 a 15, a chance de o menor número sair repetido é de <b>${fmt(pCol(A.length)*100)}%</b>.</p>`:"")};
+ $("dI").oninput=R1;document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{$("dI").value=DSP[+b.dataset.d][1];R1()});document.querySelector("[data-d]").click();
+ /* 2 */
+ const R2=()=>{const b=num($("eB").value),r=num($("eR").value),q=num($("eQ").value),o=$("eOut"),E=[];
+  if(isNaN(b)||b%1||b<40||b>1500)E.push("Tamanho: de 40 a 1500 bytes.");if(isNaN(r)||r<1||r>25000)E.push("Taxa: de 1 a 25000 Mb/s.");if(isNaN(q)||q%1||q<1||q>256)E.push("Quadros agregados: de 1 a 256.");if(E.length){o.innerHTML=erro(E);return}
+  const c=custo($("eF").value,b,r,q,$("eT").value==="1"),T=c.dados+c.extra,ef=c.dados/T;
+  const P=[["Espera (DIFS)",c.difs,"#64748b"],["Recuo",c.rec,"#9333ea"],["Reserva (RTS/CTS)",c.res,"#0891b2"],["Preâmbulo",c.pre,"#d97706"],["Dados",c.dados,"#16a34a"],["SIFS",c.sifs,"#64748b"],["ACK",c.ack,"#2563eb"]].filter(p=>p[1]>0);
+  o.innerHTML=`<p style="margin:0">Aproveitamento: <span class="${ef<.5?"ruim":ef<.75?"med":"ok"}">${fmt(ef*100)}%</span>. Entrega de até <b>${fmt(ef*r)} Mb/s</b>, de ${fmt(r)} Mb/s.</p><div class="barra" aria-hidden="true">${P.map(p=>`<span style="width:${p[1]/T*100}%;background:${p[2]}">${p[1]/T>.14?p[0]:""}</span>`).join("")}</div><div class="tw"><table>${P.map(p=>`<tr><td>${p[0]}</td><td>${fmt(p[1])} µs</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${fmt(T)} µs</b></td></tr></table></div>`};
+ ["eB","eR","eQ"].forEach(i=>$(i).oninput=R2);["eF","eT"].forEach(i=>$(i).onchange=R2);document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const p=EFI[+b.dataset.e];$("eF").value=p[1];$("eB").value=p[2];$("eR").value=p[3];$("eQ").value=p[4];$("eT").value=p[5];R2()});document.querySelector("[data-e]").click();
+ /* 3 */
+ const R3=()=>{const L=$("vI").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),V=L.map(num),o=$("vOut"),E=[];V.forEach((v,i)=>{if(isNaN(v)||v<1||v>10000)E.push(`Linha ${i+1}: a taxa vai de 1 a 10000 Mb/s.`)});if(!L.length)E.push("Escreva pelo menos uma taxa.");if(L.length>12)E.push("Use no máximo 12 clientes.");if(E.length){o.innerHTML=erro(E);return}
+  const t=V.map(v=>12000/v),S=t.reduce((a,b)=>a+b,0),cada=12000/S,n=V.length,tot=V.reduce((a,b)=>a+b/n,0);
+  o.innerHTML=`<div class="tw"><table><tr><th>Cliente</th><th>Um quadro</th><th>Parte do ar</th><th>Um quadro cada</th><th>Tempo igual</th></tr>${V.map((v,i)=>`<tr><td>${fmt(v)} Mb/s</td><td>${fmt(t[i])} µs</td><td>${fmt(t[i]/S*100)}%</td><td>${fmt(cada)} Mb/s</td><td>${fmt(v/n)} Mb/s</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">Total entregue: <b>${fmt(cada*n)} Mb/s</b> revezando quadros e <b>${fmt(tot)} Mb/s</b> dividindo o tempo.</p>`};
+ $("vI").oninput=R3;document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{$("vI").value=LEN[+b.dataset.v][1];R3()});document.querySelector("[data-v]").click();
+ /* 4 */
+ const R4=()=>{const q=quadro($("qF").value),o=$("qOut");if(!q){o.innerHTML=erro(["Controle: digite dois bytes em hexadecimal, como 88 41."]);return}if(q.ver){o.innerHTML=erro(["Os dois primeiros bits do quadro são a versão, que é 0 nos quadros comuns. Confira se copiou o início do quadro 802.11, sem o cabeçalho de rádio (RadioTap)."]);return}
+  const N=(SUB[q.t]||{})[q.s]||"subtipo não listado aqui",B=[];if(q.retry)B.push("repetido (Retry)");if(q.pm)B.push("a estação vai dormir (Power Management)");if(q.prot)B.push("conteúdo cifrado");
+  let h=`<p style="margin:0"><b>${TIP[q.t]}:</b> ${N}</p><p style="margin:6px 0 0">Filtro: <span class="mono">wlan.fc.type_subtype == 0x${q.ts.toString(16).padStart(2,"0")}</span></p>`;
+  if(B.length)h+=`<p style="margin:6px 0 0">Marcas: ${B.join("; ")}.</p>`;
+  const M=["q1","q2","q3"].map(i=>$(i).value.trim()),X=M.map(leMac),ruim=M.findIndex((m,i)=>m&&!X[i]);
+  const usa=q.t===1?(q.s===12||q.s===13?1:2):3;
+  if(q.t===2)h+=`<p style="margin:6px 0 0"><b>Sentido:</b> ${q.to&&q.from?"entre APs, com 4 endereços":q.to?"subida (To DS)":q.from?"descida (From DS)":"direto entre estações"}.</p>`;
+  if(ruim>=0&&ruim<usa)h+=`<p style="margin:6px 0 0">${erro([`Endereço ${ruim+1}: use 12 dígitos hexadecimais, como 00:00:5e:00:53:aa.`])}</p>`;
+  else if(q.t===3)h+=`<p style="margin:6px 0 0">Este tipo tem formato próprio; os endereços não são interpretados aqui.</p>`;
+  else{const papel=q.t===1?["deve ouvir","transmite"]:q.t===0?["destino","origem","BSSID"]:q.to&&q.from?["AP que ouve","AP que transmite","destino final"]:q.to?["AP (ouve)","cliente (transmite)","destino final"]:q.from?["cliente (ouve)","AP (transmite)","origem"]:["destino","origem","BSSID"];
+   h+=`<div class="tw"><table>${papel.slice(0,usa).map((p,i)=>`<tr><td>Endereço ${i+1}</td><td>${p}</td><td class="mono">${X[i]||"—"}</td></tr>`).join("")}</table></div>`;
+   if(q.t===2&&q.s&4)h+=`<p style="margin:6px 0 0">Não leva dados: nada sai no cabo.</p>`;
+   else if(q.t===2&&q.to!==q.from&&X.every(Boolean)){const de=q.to?X[1]:X[2],pa=q.to?X[2]:X[0];h+=`<p style="margin:6px 0 0"><b>No cabo (Ethernet):</b> origem <span class="mono">${de}</span>, destino <span class="mono">${pa}</span>. O AP não aparece.</p>`}
+   else if(q.t===2&&q.to&&q.from)h+=`<p style="margin:6px 0 0">A origem está no endereço 4.</p>`;
+   else if(q.t!==2)h+=`<p style="margin:6px 0 0">Fica no rádio: não vai para o cabo.</p>`}
+  o.innerHTML=h};
+ ["qF","q1","q2","q3"].forEach(i=>$(i).oninput=R4);document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const p=QDR[+b.dataset.q];$("qF").value=p[1];$("q1").value=p[2];$("q2").value=p[3];$("q3").value=p[4];R4()});document.querySelector("[data-q]").click();
+ /* 5 */
+ const DIC={"?":"Anote também o sinal e o horário: sem eles, o número não aponta a causa.",bom:"Com sinal bom, investigue a disputa (muitos clientes ou APs no canal), a interferência e o terminal oculto.",fraco:"Com sinal fraco, trate a cobertura primeiro: aproxime o cliente ou o AP e meça de novo."};
+ const R5=()=>{const a=num($("rA").value),b=num($("rB").value),o=$("rOut"),E=[];if(isNaN(a)||a%1)E.push("Repetidos: digite um número inteiro.");if(isNaN(b)||b%1||b<1)E.push("Total: digite um número inteiro maior que zero.");if(!E.length&&a>b)E.push("Há mais repetidos que quadros de dados. Filtre as duas contagens só por dados.");if(E.length){o.innerHTML=erro(E);return}
+  o.innerHTML=`<p style="margin:0"><b>${fmt(a/b*100)}%</b> dos quadros de dados são repetições${a?`, 1 em cada ${fmt(b/a)}`:""}.</p>${b<100?`<p style="margin:6px 0 0"><span class="med">Amostra pequena.</span> Capture mais quadros antes de concluir.</p>`:""}<p style="margin:6px 0 0">${a?DIC[$("rS").value]:"Nenhuma repetição vista. Confirme que a captura ouve bem os dois lados."}</p>`};
+ ["rA","rB"].forEach(i=>$(i).oninput=R5);$("rS").onchange=R5;document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const p=REP[+b.dataset.r];$("rA").value=p[1];$("rB").value=p[2];$("rS").value=p[3];R5()});document.querySelector("[data-r]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.3 — Acesso ao meio (CSMA/CA) e o quadro 802.11",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCNA v2.0 1.5 (detalhes do quadro: além do CCNA)",
+deck:window.DECK,
+mapa:{centro:["Dividir o ar"],ramos:[["Disputa",["DIFS","recuo","colisão"]],["Confirmação",["SIFS","ACK","em bloco"]],["Reserva",["RTS","CTS","NAV"]],["Eficiência",["sobrecarga","agregação","cliente lento"]],["Quadro",["3 endereços","To DS, From DS","Retry"]],["Prioridade",["WMM","voz","vídeo"]]]},
+anim:{html:`<div class="card"><h2>Quem fala primeiro?</h2>
+<label class="rot" for="dI">Uma estação por linha: nome e sorteio. Para a segunda tentativa, acrescente outro número</label><textarea id="dI" class="cola" spellcheck="false"></textarea>
+${bt("d",DSP.map(p=>p[0]))}<div class="reco" id="dOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Cada estação tem um quadro, e todas se ouvem. Sorteios: de 0 a 15, depois de 0 a 31 e de 0 a 63.</p></div>
+<div class="card"><h2>Quanto sobra da taxa?</h2>
+<div class="form"><label for="eF">Faixa</label><select id="eF">${Object.keys(FX).map(k=>`<option value="${k}">${FX[k].n}</option>`).join("")}</select><label for="eB">Quadro (bytes)</label><input id="eB" inputmode="numeric" autocomplete="off"><label for="eR">Taxa (Mb/s)</label><input id="eR" inputmode="decimal" autocomplete="off"><label for="eQ">Quadros agregados</label><input id="eQ" inputmode="numeric" autocomplete="off"><label for="eT">Reserva RTS/CTS</label><select id="eT"><option value="0">não</option><option value="1">sim</option></select></div>
+${bt("e",EFI.map(p=>p[0]))}<div class="reco" id="eOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Um só aparelho, sem colisões nem cabeçalhos. Preâmbulo de 20 µs e ACK, RTS e CTS de 25 µs, valores aproximados; na prática, sobra menos.</p></div>
+<div class="card"><h2>O cliente lento</h2>
+<label class="rot" for="vI">A taxa de cada cliente, em Mb/s, uma por linha</label><textarea id="vI" class="cola" spellcheck="false"></textarea>
+${bt("v",LEN.map(p=>p[0]))}<div class="reco" id="vOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Quadros de 1500 bytes, contando só o tempo dos dados.</p></div>
+<div class="card"><h2>Ler o quadro</h2>
+<div class="form"><label for="qF">Controle (2 bytes)</label><input id="qF" class="mono" autocomplete="off" spellcheck="false"><label for="q1">Endereço 1</label><input id="q1" class="mono" autocomplete="off" spellcheck="false"><label for="q2">Endereço 2</label><input id="q2" class="mono" autocomplete="off" spellcheck="false"><label for="q3">Endereço 3</label><input id="q3" class="mono" autocomplete="off" spellcheck="false"></div>
+${bt("q",QDR.map(p=>p[0]))}<div class="reco" id="qOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Endereços de documentação: AP …53:aa, cliente …53:a1, roteador …53:01.</p></div>
+<div class="card"><h2>Repetições</h2>
+<div class="form"><label for="rA">Dados repetidos</label><input id="rA" inputmode="numeric" autocomplete="off"><label for="rB">Total de dados</label><input id="rB" inputmode="numeric" autocomplete="off"><label for="rS">Sinal do cliente</label><select id="rS"><option value="?">não sei</option><option value="bom">bom</option><option value="fraco">fraco</option></select></div>
+${bt("r",REP.map(p=>p[0]))}<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">A e B são as capturas de exemplo do Wireshark contadas em 09/12/2026 (Nokia e Induction). A terceira é de exercício.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Pausas (µs)</h2><table><tr><th>Faixa</th><th>Intervalo</th><th>SIFS</th><th>DIFS</th></tr><tr><td>5 GHz</td><td>9</td><td>16</td><td>34</td></tr><tr><td>2,4 GHz</td><td>9</td><td>10</td><td>28</td></tr><tr><td>2,4 GHz, com antigos</td><td>20</td><td>10</td><td>50</td></tr></table><p class="muted" style="margin:6px 0 0">DIFS = SIFS + 2 intervalos</p></div>
+<div class="card"><h2>Filas do WMM (5 GHz)</h2><table><tr><th>Fila</th><th>Sorteio</th><th>Espera média</th></tr><tr><td>Voz</td><td>0–3</td><td>47,5 µs</td></tr><tr><td>Vídeo</td><td>0–7</td><td>65,5 µs</td></tr><tr><td>Comum</td><td>0–15</td><td>110,5 µs</td></tr><tr><td>Segundo plano</td><td>0–15</td><td>146,5 µs</td></tr></table><p class="muted" style="margin:6px 0 0">Valores padrão das estações; o AP pode anunciar outros.</p></div>
+<div class="card"><h2>Filtros do Wireshark</h2><table><tr><td>Dados</td><td class="mono">wlan.fc.type == 2</td></tr><tr><td>Repetidos</td><td class="mono">wlan.fc.retry == 1</td></tr><tr><td>Quem ouve</td><td class="mono">wlan.ra</td></tr><tr><td>Quem transmite</td><td class="mono">wlan.ta</td></tr><tr><td>Duração</td><td class="mono">wlan.duration</td></tr></table></div>`,
+sim:{titulo:"Simulação: lentidão no ar",intro:"Escolha a melhor resposta.",fim:"Antes de culpar o sinal, veja quem está usando o ar.",casos:[
+{p:"🐌 A sala ficou lenta quando um notebook antigo se conectou do corredor.",o:["Ver a taxa dele e melhorar a cobertura ali","Aumentar o link da Internet"],c:0,e:"Quem transmite devagar ocupa o ar de todos."},
+{p:"📈 O Windows mostra 650 Mb/s, e a cópia anda a 300. Há defeito?",o:["Não necessariamente: parte do tempo é espera","Sim: a placa está com defeito"],c:0,e:"Compare com outros clientes no mesmo lugar."},
+{p:"🙈 Dois clientes em pontas opostas só falham quando enviam ao mesmo tempo.",o:["Testar RTS/CTS ou reposicionar o AP","Trocar a senha"],c:0,e:"É o padrão do terminal oculto."},
+{p:"🔎 No switch, a porta do AP mostra 30 endereços MAC.",o:["Normal: são os clientes","Ataque: bloquear a porta"],c:0,e:"O AP mantém o MAC do cliente. Se houver port security, ajuste o limite."},
+{p:"📊 Com a sala vazia, 4% de repetições; com ela cheia, 25%.",o:["Disputa: rever canais e número de APs","Sinal fraco: aumentar a potência"],c:0,e:"O sinal não mudou; o número de aparelhos, sim."},
+{p:"📺 Um vídeo em multicast trava só no Wi-Fi.",o:["Ver se o AP converte multicast em unicast","Ativar o ACK do multicast"],c:0,e:"Em geral, quadros para grupos não têm ACK."},
+{p:"📞 As chamadas cortam durante downloads.",o:["Conferir o WMM e a marcação da voz","Diminuir o volume"],c:0,e:"Sem a marcação, a voz entra na fila comum."},
+{p:"🦈 A captura no Windows mostra só quadros Ethernet na placa Wi-Fi.",o:["Usar uma captura em modo monitor","Reinstalar o Wireshark"],c:0,e:"O driver entrega os quadros já convertidos."}]},
+quiz:[
+{p:"O CA de CSMA/CA significa:",o:["Evitar colisões","Detectar colisões","Corrigir colisões"],c:0,e:"O rádio não consegue detectar a colisão enquanto transmite; por isso a evita."},
+{p:"O ACK não colide com novos quadros porque:",o:["O SIFS é menor que o DIFS","Ele usa outro canal","Ele é cifrado"],c:0,e:"Em 5 GHz, são 16 µs contra 34 µs."},
+{p:"S1 tinha 5 e S2 tinha 3. Depois da vez de S2, S1 continua com:",o:["2","5","Um novo sorteio"],c:0,e:"O contador congela enquanto o meio está ocupado: 5 − 3 = 2."},
+{p:"Depois de uma colisão, a faixa do sorteio:",o:["Aumenta","Diminui","Fica igual"],c:0,e:"Com mais números possíveis, a chance de repetir cai."},
+{p:"O NAV é:",o:["Um cronômetro de silêncio","O mapa de canais","O endereço do AP"],c:0,e:"Quem ouve a duração de um quadro espera esse tempo."},
+{p:"A agregação ajuda porque:",o:["Paga a espera uma vez para vários quadros","Aumenta a potência","Elimina o ACK"],c:0,e:"A espera e o controle não crescem com a quantidade de dados."},
+{p:"Na subida, o endereço 1 é:",o:["O AP","O cliente","O roteador"],c:0,e:"O endereço 1 é sempre quem deve ouvir agora."},
+{p:"No cabo, a origem de um quadro enviado pelo cliente é:",o:["O MAC do cliente","O BSSID","O MAC do switch"],c:0,e:"O AP converte o quadro e mantém o MAC do cliente."},
+{p:"Quadros de broadcast no Wi-Fi:",o:["Não têm ACK","Têm um ACK por cliente","Usam sempre a maior taxa"],c:0,e:"Em geral, se alguém perder, ninguém repete."},
+{p:"DIFS em 5 GHz, com SIFS de 16 e intervalo de 9 µs:",o:["34 µs","25 µs","43 µs"],c:0,e:"SIFS + 2 intervalos: 16 + 18."}],
+flash:[["CSMA/CA","Ouvir, esperar, sortear e confirmar."],["DIFS","SIFS + 2 intervalos."],["SIFS","Pausa curta antes do ACK."],["Recuo","Número sorteado de intervalos."],["Congelar","Parar a contagem enquanto o ar está ocupado."],["RTS/CTS","Pedir e liberar o ar."],["NAV","Cronômetro do ar reservado."],["A-MPDU","Vários quadros numa transmissão."],["Confirmação em bloco","Uma resposta para vários quadros."],["Cliente lento","Ocupa mais tempo por quadro."],["WMM","Quatro filas de prioridade."],["To DS","Subida: cliente para AP."],["From DS","Descida: AP para cliente."],["Retry","Bit do quadro repetido."],["Modo monitor","Captura os quadros 802.11 como estão no ar."]],
+pratica:{aba:"Lab 11.2 e variação do Wi-Fi",html:`<div class="card"><h2>1. O quadro no Wireshark (Lab 11.2)</h2>
+<p class="aviso">Use uma captura de exemplo. Não capture o tráfego de redes de outras pessoas.</p>
+<ol class="passos"><li>Abra <span class="mono">wiki.wireshark.org/SampleCaptures</span>, seção de redes sem fio, e baixe <span class="mono">wpa-Induction.pcap</span>. Abra o arquivo no Wireshark.</li>
+<li>Filtre <span class="mono">wlan.fc.type_subtype == 0x08</span> e abra um beacon. Anote SSID, canal, taxas e segurança (RSN).</li>
+<li>Filtre <span class="mono">eapol</span>. Anote o número dos quadros e veja o que vem logo antes deles.</li>
+<li>Filtre <span class="mono">wlan.fc.type == 2</span>. Ache um quadro de subida e um de descida. Anote os três endereços de cada um.</li>
+<li>Na barra de status, anote o total de quadros de dados. Depois, filtre <span class="mono">wlan.fc.type == 2 &amp;&amp; wlan.fc.retry == 1</span> e anote de novo.</li>
+<li>Leve as contagens à ferramenta "Repetições" e um dos quadros à "Ler o quadro".</li></ol>
+<details><summary>Resultado do laboratório (09/12/2026)</summary><div class="tw"><table><tr><td>Beacons</td><td>398; SSID "Coherer", canal 1, RSN com senha (PSK)</td></tr><tr><td>Entrada do cliente</td><td>autenticação 78 e 80; associação 82 e 84; EAPOL 87, 89, 92 e 94</td></tr><tr><td>ACK</td><td>191</td></tr><tr><td>RTS e CTS</td><td>0 e 165: reservas sem pedido antes</td></tr><tr><td>Repetições</td><td>17 ÷ 285 = 6,0%. O registro não diz se os 17 eram todos quadros de dados</td></tr></table></div>
+<p style="margin:6px 0 0">O registro não diz se os 17 incluem quadros que não são de dados. Com o filtro do passo 5, o seu número pode ser um pouco menor.</p></details></div>
+<div class="card"><h2>2. A variação do seu Wi-Fi</h2>
+<ol class="passos"><li>Descubra o gateway: <span class="mono">ipconfig</span></li>
+<li>Com a rede calma: <span class="mono">ping -n 60 &lt;gateway&gt;</span>. Anote mínimo, máximo e média.</li>
+<li>Repita com alguém assistindo a um vídeo ou baixando um arquivo.</li>
+<li>Se puder, repita num computador ligado por cabo ao mesmo roteador.</li></ol>
+<details><summary>O que este PC mostrou (18/12/2026)</summary><p>60 respostas, nenhuma perdida: mínimo de 1 ms, média de 5,3 ms e máximo de 17 ms, com sinal de 83% em 5 GHz. A variação pode vir da disputa, de repetições, da economia de energia ou do próprio roteador: o ping sozinho não separa as causas. O teste com cabo não foi feito.</p></details></div>
+<div class="card"><h2>3. Calcule</h2>
+<p>a) Quadros de 1500 bytes a 100 Mb/s, 4 por disputa, com 162,5 µs de sobrecarga. Qual é o aproveitamento?<br>b) Três clientes revezam quadros de 1500 bytes: 300, 300 e 6 Mb/s. Quanto recebe cada um?<br>c) Na descida, quais são os endereços 1, 2 e 3?</p>
+<details><summary>Gabarito</summary><p>a) 480 ÷ (480 + 162,5) = <b>74,7%</b>, ou seja, até 74,7 Mb/s. b) 12.000 bits ÷ (40 + 40 + 2000) µs = <b>5,8 Mb/s</b>. c) Cliente, AP e origem (por exemplo, o roteador).</p></details>
+<h3>Critério de aprovação</h3><p>A tabela de tipos, os endereços de uma subida e de uma descida, a fração de repetições comentada e duas medições de ping comparadas.</p></div>`}
+});
+</script>
+</body>
+</html>

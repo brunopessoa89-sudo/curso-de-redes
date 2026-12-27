@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+ul.li{margin:6px 0 0;padding-left:20px}ul.li li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const num=s=>{s=String(s).trim().replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".");return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=(x,c=1)=>(+x.toFixed(c)).toLocaleString("pt-BR",{maximumFractionDigits:c});
+
+/* ---------- 1. quem lê ---------- */
+const MD={ab:"Aberta",we:"WEP",w2:"WPA2 Pessoal (senha)",wt:"Transição WPA2 e WPA3",w3:"WPA3 Pessoal (SAE)",ee:"Empresarial, aparelho confere o certificado",en:"Empresarial, sem conferir o certificado",ow:"Aberta com cifra (OWE)"};
+const CU={fora:"Vizinho sem a senha",col:"Colega que também usa a rede",grav:"Gravou hoje, descobriu a senha amanhã",falso:"Montou um AP falso"};
+const QL={
+ab:{fora:["ruim","Lê.","Nada é cifrado no ar."],col:["ruim","Lê.","Nada é cifrado no ar."],grav:["ruim","Já leu.","Nem precisava de senha."],falso:["ruim","Engana.","O aparelho reconhece só o nome da rede."]},
+we:{fora:["ruim","Lê.","A chave do WEP pode ser recuperada a partir do próprio tráfego."],col:["ruim","Lê.","Todos usam a mesma chave."],grav:["ruim","Lê tudo o que gravou.","A chave não muda por sessão."],falso:["ruim","Engana.","O WEP não dá garantia sobre o AP."]},
+w2:{fora:["med","Não lê, mas pode testar senhas fora de linha.","Se gravou a entrada de um aparelho, testa palpites sem o AP perceber. Só uma senha longa e sorteada segura."],col:["ruim","Lê, se viu você entrar.","Com a senha e as mensagens da sua entrada, ele calcula a sua chave."],grav:["ruim","Lê, se gravou a entrada.","O WPA2 não tem sigilo futuro."],falso:["med","Engana, se souber a senha.","Sem ela, a conexão não se completa, mas a tentativa já permite testar palpites."]},
+w3:{fora:["ok","Não lê.","Cada palpite exige falar com o AP, que pode frear as tentativas."],col:["ok","Não lê só escutando.","Cada conexão gera uma chave que a senha não revela."],grav:["ok","Não lê.","É o sigilo futuro."],falso:["med","Engana, se souber a senha.","A senha compartilhada prova que o AP a conhece, e não que ele é da empresa."]},
+wt:{fora:["med","Depende do aparelho.","Quem entrou por WPA2 continua sujeito ao teste de senhas fora de linha."],col:["med","Depende do aparelho.","Lê quem entrou por WPA2; não lê quem entrou por WPA3."],grav:["med","Depende do aparelho.","Só as conexões WPA3 têm sigilo futuro."],falso:["ruim","Pode oferecer só WPA2.","O aparelho que aceita os dois pode ser levado ao mais fraco."]},
+ee:{fora:["ok","Não lê.","Não há senha da rede para testar."],col:["ok","Não lê.","Cada pessoa tem a própria chave."],grav:["ok","Em geral, não lê.","A credencial serve para provar quem é, e não para cifrar. Com EAP-TLS, nem há senha."],falso:["ok","Não engana.","O certificado do servidor não confere, e o aparelho desiste."]},
+en:{fora:["ok","Não lê.","Não há senha da rede para testar."],col:["ok","Não lê.","Cada pessoa tem a própria chave."],grav:["ok","Em geral, não lê.","Mas a credencial descoberta permite entrar na rede."],falso:["ruim","Engana e pode levar a credencial.","O aparelho entrega a prova de identidade a um servidor falso. Corrija a configuração do aparelho."]},
+ow:{fora:["ok","Não lê só escutando.","Cada conexão tem a própria cifra."],col:["ok","Não lê só escutando.","Não há senha comum."],grav:["ok","Não lê.","Não existe senha a descobrir."],falso:["ruim","Engana.","O OWE cifra, mas não prova quem é o AP."]}};
+
+/* ---------- 2. senha ---------- */
+const TP={d:["Só números",10,"dígitos"],l:["Letras minúsculas",26,"letras"],a:["Letras e números",62,"caracteres"],s:["Com símbolos",94,"caracteres"],w:["Palavras sorteadas",7776,"palavras"]};
+function tempo(s){if(s<1)return"menos de 1 segundo";const U=[["segundo","segundos",1],["minuto","minutos",60],["hora","horas",3600],["dia","dias",86400],["ano","anos",31557600]];let u=U[0];U.forEach(x=>{if(s>=x[2])u=x});const v=s/u[2];
+ if(u[0]==="ano"&&v>=1e9)return"mais de 1 bilhão de anos";if(u[0]==="ano"&&v>=1e6)return`${fmt(v/1e6,0)} ${Math.round(v/1e6)===1?"milhão":"milhões"} de anos`;const t=v<10?fmt(v):fmt(v,0);return`${t} ${t==="1"?u[0]:u[1]}`}
+const SEN=[["8 números","d","8"],["8 letras e números","a","8"],["15 letras e números","a","15"],["4 palavras","w","4"],["6 palavras","w","6"]];
+
+/* ---------- 3. escolha ---------- */
+function escolhe(p,ap,six,rad){const r={av:[]},novo=ap==="n";
+ if(p==="f"){if(rad){r.s=novo||six?"WPA3 Empresarial (802.1X)":"WPA2 e WPA3 Empresarial, em transição";r.por="Cada pessoa tem a própria credencial, e dá para bloquear uma só.";r.av.push("Prefira certificado no aparelho (EAP-TLS) e fixe o servidor na configuração.")}
+  else{r.s=novo||six?"WPA3 Pessoal, provisoriamente":"WPA2 e WPA3 Pessoal, em transição, provisoriamente";r.por="Sem servidor RADIUS, só há senha compartilhada.";r.av.push("Planeje o RADIUS: na saída de alguém, hoje é preciso trocar a senha de todos.")}r.v="Rede interna, conforme o perfil"}
+ else if(p==="v"){r.s=novo||six?"Aberta com cifra (OWE), com portal de aceite":"OWE em transição (uma rede aberta e outra com cifra), com portal de aceite";r.por="Ninguém digita senha, e quem aceita OWE fica com o ar cifrado.";r.v="Isolada, só Internet, sem contato entre visitantes";r.av.push("Nem o portal nem o OWE provam que o AP é verdadeiro.");if(!novo&&!six)r.av.push("Quem não aceita OWE navega sem cifra no ar.")}
+ else if(p==="i"){r.s=novo||six?"WPA3 Pessoal":"WPA2 Pessoal com AES, de preferência com uma senha por aparelho";r.por="Aparelhos simples raramente aceitam 802.1X.";r.v="Própria, falando só com os servidores necessários";if(!novo&&!six)r.av.push("Use uma senha longa e sorteada: ela pode ser testada fora de linha.")}
+ else{r.s=novo||six?"WPA3 Pessoal":"WPA2 e WPA3 em transição";r.por="É simples e protege bem uma casa.";r.v="Uma rede principal e outra para visitas e aparelhos";r.av.push("Desligue o WPS e use senha longa.")}
+ const trans=/transição/.test(r.s);r.pmf=novo||six?"obrigatório":trans?"opcional, para aceitar os antigos":"opcional, se os aparelhos aceitarem";
+ if(six&&!novo)r.av.push("Em 6 GHz não há WPA2. Atenda os aparelhos antigos em outra rede, em 2,4 ou 5 GHz.");if(trans&&p!=="v")r.av.push("Marque a data de desligar o WPA2.");return r}
+
+/* ---------- 4. código ---------- */
+const AKM={1:["802.1X","e"],2:["Senha (PSK)","p2"],3:["802.1X, com troca rápida de AP (802.11r)","e"],4:["Senha (PSK), com troca rápida de AP (802.11r)","p2"],5:["802.1X, com SHA-256","e"],6:["Senha (PSK), com SHA-256","p2"],8:["SAE","p3"],9:["SAE, com troca rápida de AP (802.11r)","p3"],12:["802.1X, perfil de 192 bits","e"],13:["802.1X de 384 bits, com troca rápida de AP (802.11r)","e"],18:["OWE","o"],19:["Senha (PSK), com SHA-384 e troca rápida de AP","p2"],20:["Senha (PSK), com SHA-384","p2"],24:["SAE, versão nova","p3"],25:["SAE, versão nova, com troca rápida de AP","p3"]};
+const CIF={1:["WEP de 40 bits",0],2:["TKIP",0],4:["AES-CCMP de 128 bits",1],5:["WEP de 104 bits",0],8:["AES-GCMP de 128 bits",1],9:["AES-GCMP de 256 bits",1],10:["AES-CCMP de 256 bits",1]};
+const FIM={e:["ok","Modo Empresarial.","Confira também se o aparelho valida o certificado do servidor."],p3:["ok","WPA3 Pessoal.","Resiste ao teste de senhas fora de linha."],p2:["med","WPA2 Pessoal.","A cifra é boa; a força depende da senha. Se o AP e os aparelhos aceitarem, passe a WPA3."],o:["med","Rede aberta com cifra.","O ar está cifrado, mas ninguém provou quem é o AP."]};
+function codigo(t){const a=/akm\s*=\s*([0-9a-f]{2}[-:][0-9a-f]{2}[-:][0-9a-f]{2})[:\-](\d{1,3})/i.exec(t),c=/cipher\s*=\s*([0-9a-f]{2}[-:][0-9a-f]{2}[-:][0-9a-f]{2})[:\-](\d{1,3})/i.exec(t);return a||c?{a:a&&[a[1].toLowerCase().replace(/:/g,"-"),+a[2]],c:c&&[c[1].toLowerCase().replace(/:/g,"-"),+c[2]]}:null}
+const COD=["[ akm = 00-0f-ac:02, cipher = 00-0f-ac:04 ]","[ akm = 00-0f-ac:08, cipher = 00-0f-ac:04 ]","[ akm = 00-0f-ac:01, cipher = 00-0f-ac:04 ]","[ akm = 00-0f-ac:02, cipher = 00-0f-ac:02 ]"];
+
+/* ---------- 5. auditoria ---------- */
+function audita(t){const L=[];t.split(/\r?\n/).forEach(l=>{let m;if(m=/^\s*(?:Autentica\S*|Authentication)\s*:\s*(.+?)\s*$/i.exec(l))L.push({a:m[1],c:""});else if((m=/^\s*(?:Criptografia|Codifica\S*|Encryption)\s*:\s*(.+?)\s*$/i.exec(l))&&L.length&&!L[L.length-1].c)L[L.length-1].c=m[1]});return L}
+function julga(r){const a=r.a.toUpperCase(),c=r.c.toUpperCase();if(/OWE/.test(a))return["ok","Cifra sem senha. Não prova quem é o AP."];if(/^(ABERT|ABRIR|OPEN)/.test(a))return/WEP/.test(c)?["ruim","WEP: trate como rede aberta."]:["ruim","Sem cifra no ar. Use só com proteção da aplicação (TLS) ou VPN."];if(/WEP/.test(a)||/WEP/.test(c))return["ruim","WEP: trate como rede aberta."];
+ if(/TKIP/.test(c))return["ruim","Cifra TKIP: troque por AES."];if(/WPA3/.test(a))return["ok","Boa escolha."];if(/WPA2/.test(a))return/ENTER|EMPRES/.test(a)?["ok","Uma credencial por pessoa. Planeje o WPA3."]:["med","Depende da senha. Planeje o WPA3."];if(/WPA/.test(a))return["ruim","WPA antigo: substitua."];return["med","Tipo não reconhecido."]}
+const AUD=["Autenticação : WPA2-Personal\nCriptografia : CCMP\nAutenticação : WPA3-Personal\nCriptografia : CCMP\nAutenticação : WPA2-Personal\nCriptografia : CCMP\nAutenticação : WPA2-Personal\nCriptografia : CCMP","Autenticação : Aberta\nCriptografia : Nenhuma\nAutenticação : WPA2-Personal\nCriptografia : TKIP\nAutenticação : WPA2-Enterprise\nCriptografia : CCMP\nAutenticação : OWE\nCriptografia : CCMP"];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const q=QL[$("mM").value][$("mC").value];$("mOut").innerHTML=`<p style="margin:0"><span class="${q[0]}">${q[1]}</span> ${q[2]}</p>`};
+ ["mM","mC"].forEach(i=>$(i).onchange=R1);const QM=[["w2","col"],["w3","col"],["w2","grav"],["ow","falso"],["en","falso"],["ee","falso"]];
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const p=QM[+b.dataset.m];$("mM").value=p[0];$("mC").value=p[1];R1()});document.querySelector("[data-m]").click();
+ /* 2 */
+ const R2=()=>{const t=$("nT").value,n=num($("nL").value),v=num($("nV").value),o=$("nOut"),E=[],w=t==="w";
+  if(isNaN(n)||n%1||n<1||n>63)E.push("Tamanho: um número inteiro de 1 a 63.");else if(!w&&n<8)E.push("A senha do Wi-Fi tem de 8 a 63 caracteres.");else if(w&&n>12)E.push("Use até 12 palavras.");if(isNaN(v)||v<1||v>1e12)E.push("Tentativas por segundo: de 1 a 1 trilhão.");if(E.length){o.innerHTML=erro(E);return}
+  const lg=n*Math.log2(TP[t][1]),s=Math.pow(2,lg-1),f=s/v,on=s/10,a=f<31557600*10?["ruim","Fraca para WPA2."]:f<31557600*1000?["med","Razoável para WPA2."]:["ok","Forte."];
+  o.innerHTML=`<p style="margin:0"><span class="${a[0]}">${a[1]}</span> ${fmt(n,0)} ${TP[t][2]}, cerca de ${fmt(lg,0)} bits.</p><div class="tw"><table><tr><td>WPA2, teste fora de linha</td><td>${tempo(f)}</td></tr><tr><td>WPA3, falando com o AP (10 por segundo)</td><td>${tempo(on)}</td></tr></table></div>${!w&&n<15?`<p style="margin:6px 0 0">O NIST pede ao menos 15 caracteres quando a senha é a única prova.</p>`:""}${w&&n<4?`<p style="margin:6px 0 0">Poucas palavras: use quatro ou mais.</p>`:""}`};
+ ["nL","nV"].forEach(i=>$(i).oninput=R2);$("nT").onchange=R2;document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const p=SEN[+b.dataset.n];$("nT").value=p[1];$("nL").value=p[2];$("nV").value="1000000";R2()});document.querySelector("[data-n]").click();
+ /* 3 */
+ const R3=()=>{const r=escolhe($("gP").value,$("gA").value,$("gS").value==="1",$("gR").value==="1");
+  $("gOut").innerHTML=`<div class="tw"><table><tr><td>Segurança</td><td><b>${r.s}</b></td></tr><tr><td>Por quê</td><td>${r.por}</td></tr><tr><td>PMF</td><td>${r.pmf}</td></tr><tr><td>VLAN e acesso</td><td>${r.v}</td></tr></table></div><ul class="li">${r.av.map(x=>`<li>${x}</li>`).join("")}</ul>`};
+ ["gP","gA","gS","gR"].forEach(i=>$(i).onchange=R3);const ES=[["f","n","0","1"],["f","m","0","0"],["v","m","0","0"],["i","m","0","0"],["c","n","1","0"]];
+ document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const p=ES[+b.dataset.g];["gP","gA","gS","gR"].forEach((i,k)=>$(i).value=p[k]);R3()});document.querySelector("[data-g]").click();
+ /* 4 */
+ const R4=()=>{const r=codigo($("kI").value),o=$("kOut");if(!r){o.innerHTML=erro(["Não achei o código. Cole a linha com \"akm = …\" e \"cipher = …\"."]);return}
+  const O="00-0f-ac",V="00-50-f2";let h="",wpa=(r.a&&r.a[0]===V)||(r.c&&r.c[0]===V),fraca=false;const L=[];
+  const nm=(x,T)=>x[0]===O?(T[x[1]]?T[x[1]][0]:`código ${x[1]}, não listado aqui`):x[0]===V?(T===AKM?(x[1]===1?"802.1X, no WPA antigo":x[1]===2?"Senha, no WPA antigo":`código ${x[1]}, não listado aqui`):(T[x[1]]?T[x[1]][0]:`código ${x[1]}, não listado aqui`)):`definido por um fabricante (${esc(x[0])})`;
+  if(r.a)L.push(["Entrada (akm)",nm(r.a,AKM)]);if(r.c){L.push(["Cifra (cipher)",nm(r.c,CIF)]);const c=CIF[r.c[1]];fraca=(r.c[0]===O||r.c[0]===V)&&c&&!c[1]}
+  h=`<div class="tw"><table>${L.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join("")}</table></div>`;const f=r.a&&r.a[0]===O&&AKM[r.a[1]]?FIM[AKM[r.a[1]][1]]:null;
+  h+=`<p style="margin:6px 0 0">${fraca?`<span class="ruim">Cifra fraca.</span> Mude o AP para AES (CCMP).`:wpa?`<span class="ruim">WPA antigo.</span> Atualize para WPA2 ou WPA3.`:f?`<span class="${f[0]}">${f[1]}</span> ${f[2]}`:r.a?"Não dá para concluir: este código de entrada não está na lista.":"Cole também a parte <span class='mono'>akm</span> para uma conclusão."}</p>`;o.innerHTML=h};
+ $("kI").oninput=R4;document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{$("kI").value=COD[+b.dataset.k];R4()});document.querySelector("[data-k]").click();
+ /* 5 */
+ const R5=()=>{const L=audita($("uI").value),o=$("uOut");if(!L.length){o.innerHTML=erro(["Não achei linhas \"Autenticação : …\". Cole a saída do comando da aba Prática."]);return}const J=L.map(julga),n=k=>J.filter(j=>j[0]===k).length;
+  o.innerHTML=`<p style="margin:0"><b>${L.length} ${L.length===1?"rede":"redes"}:</b> <span class="ok">${n("ok")} bem</span>, <span class="med">${n("med")} a melhorar</span>, <span class="ruim">${n("ruim")} em risco</span>.</p><div class="tw"><table>${L.slice(0,60).map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.a)}</td><td>${esc(r.c)||"—"}</td><td><span class="${J[i][0]}">●</span> ${J[i][1]}</td></tr>`).join("")}</table></div>`};
+ $("uI").oninput=R5;document.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{$("uI").value=AUD[+b.dataset.u];R5()});document.querySelector("[data-u]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.5 — Segurança de redes sem fio (princípios)",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCNA v2.0 1.5; CCST 6.3 · Com a segurança lida num notebook com Windows 11",
+deck:window.DECK,
+mapa:{centro:["Segurança","do Wi-Fi"],ramos:[["Pessoal",["PSK no WPA2","SAE no WPA3","senha longa"]],["Empresarial",["802.1X","RADIUS","certificado"]],["No ar",["AES","PMF","OWE"]],["Protocolos",["WEP e WPA: não","WPA2","WPA3"]],["Públicos",["funcionários","visitantes","IoT"]],["Riscos",["AP falso","teste fora de linha","transição"]]]},
+anim:{html:`<div class="card"><h2>Quem consegue ler?</h2>
+<div class="form"><label for="mM">Segurança da rede</label>${op("mM",Object.entries(MD))}<label for="mC">Quem tenta</label>${op("mC",Object.entries(CU))}</div>
+${bt("m",["WPA2 e o colega","WPA3 e o colega","WPA2, gravado","OWE e AP falso","Empresarial sem conferir","Empresarial conferindo"])}<div class="reco" id="mOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">"Ler" é ver o conteúdo no ar. Sites com HTTPS têm a própria cifra por cima.</p></div>
+<div class="card"><h2>Quanto a senha aguenta?</h2>
+<div class="form"><label for="nT">Tipo, sempre por sorteio</label>${op("nT",Object.entries(TP).map(x=>[x[0],x[1][0]]))}<label for="nL">Tamanho (ou número de palavras)</label><input id="nL" inputmode="numeric" autocomplete="off"><label for="nV">Tentativas por segundo, fora de linha</label><input id="nV" inputmode="numeric" autocomplete="off"></div>
+${bt("n",SEN.map(p=>p[0]))}<div class="reco" id="nOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Tempo médio até acertar. As velocidades (1 milhão e 10 por segundo) são suposições para comparar. Senha inventada por pessoa cai muito antes. Palavras: lista de 7.776.</p></div>
+<div class="card"><h2>Qual segurança usar?</h2>
+<div class="form"><label for="gP">Para quem</label>${op("gP",[["f","funcionários"],["v","visitantes"],["i","câmeras e sensores (IoT)"],["c","casa"]])}<label for="gA">Aparelhos</label>${op("gA",[["n","todos aceitam WPA3 ou OWE"],["m","há antigos, ou não sei"]])}<label for="gS">Faixa de 6 GHz</label>${op("gS",[["0","não"],["1","sim"]])}<label for="gR">Servidor RADIUS</label>${op("gR",[["1","existe"],["0","não existe"]])}</div>
+${bt("g",["Empresa com RADIUS","Empresa sem RADIUS","Visitantes","IoT","Casa em 6 GHz"])}<div class="reco" id="gOut" aria-live="polite"></div></div>
+<div class="card"><h2>Ler o código do Windows</h2>
+<label class="rot" for="kI">Linha com "akm" e "cipher"</label><input id="kI" class="mono" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false">
+${bt("k",["Este notebook","WPA3","Empresarial","Cifra antiga"])}<div class="reco" id="kOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">A primeira linha foi lida em 18/12/2026. Códigos conferidos com as tabelas do Wireshark 4.6.</p></div>
+<div class="card"><h2>Auditar redes</h2>
+<label class="rot" for="uI">Linhas de autenticação e criptografia</label><textarea id="uI" class="cola" spellcheck="false"></textarea>
+${bt("u",["Lido em 18/12/2026","Exercício"])}<div class="reco" id="uOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Protocolos</h2><table><tr><td>WEP</td><td>não usar</td></tr><tr><td>WPA, TKIP</td><td>não usar</td></tr><tr><td>WPA2, AES</td><td>senha de 15 ou mais, ou 802.1X</td></tr><tr><td>WPA3</td><td>preferir</td></tr></table></div>
+<div class="card"><h2>Em 6 GHz</h2><table><tr><td>WPA3 Pessoal</td><td class="ok">sim</td></tr><tr><td>WPA3 Empresarial</td><td class="ok">sim</td></tr><tr><td>OWE</td><td class="ok">sim</td></tr><tr><td>WPA2, aberta sem cifra</td><td class="ruim">não</td></tr></table></div>
+<div class="card"><h2>O que não faz</h2><table><tr><td>Portal</td><td>não cifra</td></tr><tr><td>OWE</td><td>não prova quem é o AP</td></tr><tr><td>PMF</td><td>não impede AP falso nem interferência</td></tr><tr><td>Esconder o nome</td><td>não protege</td></tr><tr><td>Filtro de MAC</td><td>não protege</td></tr></table></div>`,
+sim:{titulo:"Simulação: decisões de segurança",intro:"Escolha a melhor resposta.",fim:"Pergunte sempre: quem entra, quem lê e se o AP é verdadeiro.",casos:[
+{p:"👋 Um funcionário foi desligado. A rede usa uma senha única.",o:["Trocar a senha de todos e planejar 802.1X","Filtrar o MAC do celular dele"],c:0,e:"O MAC pode ser trocado."},
+{p:"⚠️ O notebook avisa que o certificado do Wi-Fi da empresa é desconhecido.",o:["Não conectar e avisar a TI","Conectar mesmo assim"],c:0,e:"Pode ser um AP falso."},
+{p:"☕ Um café quer proteger os clientes sem distribuir senha.",o:["OWE","Portal numa rede aberta comum"],c:0,e:"O portal não cifra."},
+{p:"📷 Câmeras aceitam só WPA2.",o:["Rede e VLAN próprias, com senha longa","Baixar a rede CORP para WPA2"],c:0,e:"Não enfraqueça todos por causa de alguns."},
+{p:"🔑 Alguém sugere a senha Empresa2026.",o:["Sortear uma de 15 ou mais caracteres","Trocar o E por 3"],c:0,e:"Trocas previsíveis também estão nas listas."},
+{p:"💥 Vários clientes caem juntos, com sinal bom, sem registro no AP.",o:["Ver os alertas do AP e ligar o PMF","Aumentar a potência"],c:0,e:"Podem ser avisos forjados. Confirme antes de concluir."},
+{p:"📡 O AP novo de 6 GHz não aceita configurar WPA2.",o:["Normal: usar WPA3 ou OWE","Defeito: devolver"],c:0,e:"É regra da faixa."},
+{p:"🧓 Duas impressoras antigas impedem desligar o WPA2.",o:["Passá-las a uma rede isolada ou ao cabo","Manter a transição para sempre"],c:0,e:"Assim, a rede principal fica só com WPA3."}]},
+quiz:[
+{p:"A cifra recomendada no WPA2 é:",o:["AES (CCMP)","TKIP","RC4"],c:0,e:"O TKIP e o RC4 são da geração antiga."},
+{p:"O SAE impede:",o:["O teste de senhas fora de linha","Toda interferência","O uso de senhas"],c:0,e:"Cada palpite passa a exigir uma conversa com o AP."},
+{p:"Sigilo futuro significa que:",o:["Descobrir a senha não revela o tráfego gravado antes","A senha nunca expira","O AP guarda o tráfego"],c:0,e:"As chaves de cada conexão não saem só da senha."},
+{p:"No 802.1X do Wi-Fi, quem decide o acesso é:",o:["O servidor RADIUS","O AP","O switch"],c:0,e:"O AP é o porteiro: leva a credencial e obedece à resposta."},
+{p:"No EAP-TLS, o aparelho prova quem é com:",o:["Um certificado","O endereço MAC","O nome da rede"],c:0,e:"Não há senha para digitar nem para copiar."},
+{p:"O OWE oferece:",o:["Cifra sem autenticação","Autenticação sem cifra","Os dois"],c:0,e:"Ele cifra o ar, mas não prova quem é o AP."},
+{p:"O PMF protege:",o:["Avisos de desconexão","Beacons","O cabo até o AP"],c:0,e:"Vale depois que as chaves existem; os beacons ficam de fora."},
+{p:"Em 6 GHz, o WPA2:",o:["Não é permitido","É obrigatório","É opcional"],c:0,e:"Na faixa nova, só entram WPA3 e OWE."},
+{p:"Contra o AP falso, o que funciona é:",o:["Conferir o certificado do servidor","Esconder o SSID","Trocar o canal"],c:0,e:"O nome da rede qualquer um copia. A chave privada do certificado do servidor, não."},
+{p:"O modo de transição deve ser:",o:["Temporário","Permanente","Usado em 6 GHz"],c:0,e:"Enquanto o WPA2 é aceito, o ponto fraco dele continua lá."}],
+flash:[["PSK","Senha compartilhada."],["SAE","Prova da senha no WPA3 Pessoal."],["Fora de linha","Testar palpites sem falar com o AP."],["Sigilo futuro","O passado não é revelado pela senha de hoje."],["802.1X","Uma credencial por pessoa ou aparelho."],["RADIUS","Servidor que decide o acesso."],["EAP-TLS","Prova de identidade por certificado."],["OWE","Rede aberta com cifra."],["PMF","Quadros de gerência protegidos."],["CCMP","AES no WPA2 e no WPA3."],["TKIP","Cifra antiga: não usar."],["WPS","Conexão fácil: desligar."],["AP falso","Copia o nome da rede."],["Transição","WPA2 e WPA3 na mesma rede."],["akm 08","WPA3 Pessoal (SAE)."]],
+pratica:{aba:"Auditoria da segurança",html:`<div class="card"><h2>1. O que há em volta</h2>
+<p class="aviso">Só observe. Não tente entrar em redes de outras pessoas. Os comandos abaixo não mostram os nomes.</p>
+<ol class="passos"><li>Abra a lista de redes do Windows e espere alguns segundos.</li>
+<li>No PowerShell: <span class="mono">netsh wlan show networks | Select-String 'Autentica|Criptografia'</span></li>
+<li>Cole o resultado na ferramenta "Auditar redes" e anote quantas estão em risco.</li></ol>
+<details><summary>O que este PC mostrou (18/12/2026)</summary><p>Quatro redes: três em WPA2 Pessoal e uma em WPA3 Pessoal, todas com AES (CCMP). Nenhuma aberta, WEP ou TKIP.</p></details></div>
+<div class="card"><h2>2. A sua conexão</h2>
+<ol class="passos"><li><span class="mono">netsh wlan show interfaces | Select-String 'akm|Autentica|Criptografia'</span></li>
+<li>Leve a linha do <span class="mono">akm</span> à ferramenta "Ler o código do Windows".</li>
+<li>Veja o que a placa aceita: <span class="mono">netsh wlan show drivers | Select-String '802.11w|WPA|OWE'</span></li>
+<li>Responda: o que impede esta conexão de ser WPA3, a placa ou o AP?</li></ol>
+<details><summary>O que este PC mostrou</summary><p><span class="mono">akm 02</span> e <span class="mono">cipher 04</span>: WPA2 com senha e AES. A placa aceita WPA3, OWE e quadros de gerência protegidos. Logo, o limite está no roteador: ou ele não oferece WPA3, ou não está ativado. Não foi alterado nada nele.</p></details></div>
+<div class="card"><h2>3. Projete</h2>
+<p>Uma clínica tem 30 funcionários, 12 câmeras antigas, recepção com visitantes e um diretório de usuários. Defina redes, segurança, VLAN e acesso.</p>
+<details><summary>Gabarito</summary><div class="tw"><table><tr><th>Rede</th><th>Segurança</th><th>Acesso</th></tr><tr><td>CORP</td><td>Empresarial, 802.1X com RADIUS e certificado do servidor fixado</td><td>interno, por perfil</td></tr><tr><td>VISITANTES</td><td>OWE (em transição, se houver antigos) e portal</td><td>só Internet, isolados entre si</td></tr><tr><td>CAMERAS</td><td>WPA2 com AES e senha por aparelho ou longa e sorteada</td><td>só o gravador</td></tr></table></div></details>
+<h3>Critério de aprovação</h3><p>A contagem das redes por risco, a leitura do seu código com a resposta à pergunta do passo 2 e o projeto da clínica com uma justificativa por rede.</p></div>`}
+});
+</script>
+</body>
+</html>

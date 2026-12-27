@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.campo{display:grid;grid-template-columns:190px 1fr;gap:8px;align-items:center;margin:8px 0}.campo input[type=range]{width:100%}.campo input[type=number],.campo select{max-width:180px}
+.pilha{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:8px 0;background:var(--bd)}.pilha i{display:flex;align-items:center;justify-content:center;color:#fff;font:600 12px system-ui;font-style:normal;white-space:nowrap;overflow:hidden;min-width:2px}
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.num{font:600 22px system-ui}
+.graf{display:flex;align-items:flex-end;gap:1px;height:140px;border-bottom:2px solid var(--tx2);position:relative;margin-top:18px}.graf i{flex:1;background:var(--c3);min-height:1px}.graf i.cheio{background:var(--er)}
+.lim{position:absolute;left:0;right:0;border-top:2px dashed var(--er);font-size:11px;color:var(--er)}
+.trecho{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.trecho .card{text-align:center;transition:.2s}.trecho .card.gar{border-color:var(--er);box-shadow:0 0 0 3px var(--er) inset}
+.legenda{font-size:13px;color:var(--tx2)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const fx=(v,d=3)=>v.toLocaleString("pt-BR",{maximumFractionDigits:d});
+const tempo=s=>s<1e-3?fx(s*1e6,1)+" µs":fx(s*1e3,3)+" ms";
+function poisson(l){const L=Math.exp(-l);let k=0,p=1;do{k++;p*=Math.random()}while(p>L);return k-1}
+function initAnim(){const $=id=>document.getElementById(id);
+ /* atraso */
+ const ids=["aL","aR","aD","aN"];
+ const f=()=>{const L=+$("aL").value*8,R=+$("aR").value*1e6,d=+$("aD").value*1000,N=+$("aN").value;
+  const tr=L/R,pr=d/2e8,T=N*(tr+pr);const pt=tr/(tr+pr)*100;
+  $("aPilha").innerHTML=`<i style="width:${pt}%;background:var(--c4)">${pt>12?"transmissão":""}</i><i style="width:${100-pt}%;background:var(--c3)">${100-pt>12?"propagação":""}</i>`;
+  $("aConta").innerHTML=`Transmissão por enlace: ${fx(L,0)} bits ÷ ${fx(R/1e6)} Mb/s = <b>${tempo(tr)}</b><br>Propagação por enlace: ${fx(d/1000)} km ÷ (2 × 10⁸ m/s) = <b>${tempo(pr)}</b><br>Total com ${N} enlace${N>1?"s":""} (sem fila nem processamento): ${N} × (${tempo(tr)} + ${tempo(pr)}) = <span class="num">${tempo(T)}</span>`;
+  $("aLeit").textContent=pt>66?"Aqui domina a transmissão: aumentar a taxa do enlace ajuda.":pt<34?"Aqui domina a propagação: mais banda quase não muda o atraso. Só uma rota mais curta reduziria.":"Transmissão e propagação pesam parecido."};
+ ids.forEach(i=>$(i).oninput=f);
+ document.querySelectorAll("[data-ex]").forEach(b=>b.onclick=()=>{const v=b.dataset.ex.split(",");ids.forEach((i,k)=>$(i).value=v[k]);f()});f();
+ /* fila */
+ const A=$("qa"),G=$("qg");let tmr=null,q=0,hist=[],perd=0,cheg=0,ticks=0;const BUF=100,DT=.01,SERV=10e6/12000*DT;
+ const info=()=>{const a=+A.value,rho=a*12000/10e6;$("qaV").textContent=a;$("qRho").innerHTML=`Intensidade = ${a} × 12.000 ÷ 10.000.000 = <span class="num" style="color:${rho>=1?"var(--er)":rho>.8?"var(--c4)":"var(--c2)"}">${fx(rho,2)}</span> ${rho>=1?"→ chega mais do que sai: a fila cresce até o buffer encher, e há perda":rho>.8?"→ perto de 1: a fila cresce muito nos picos":rho>=.5?"→ fila moderada":"→ fila pequena"}`};
+ const tick=()=>{const a=+A.value;for(let s=0;s<3;s++){const c=poisson(a*DT);cheg+=c;q+=c;let pd=0;if(q>BUF){pd=Math.round(q-BUF);perd+=pd;q=BUF}const qv=q;q=Math.max(0,q-SERV);ticks++;
+  hist.push([qv,pd]);if(hist.length>150)hist.shift()}
+  G.innerHTML=`<div class="lim" style="bottom:100%">buffer cheio (${BUF} pacotes)</div>`+hist.map(v=>`<i class="${v[1]?"cheio":""}" style="height:${v[0]/BUF*100}%"></i>`).join("");
+  $("qInfo").innerHTML=`Fila agora: <b>${Math.round(q)}</b> pacotes → atraso de fila ≈ <b>${fx(q*12000/10e6*1000,1)} ms</b> · chegaram ${cheg} · perdidos <b style="color:${perd?"var(--er)":"inherit"}">${perd}</b> (${cheg?fx(perd/cheg*100,1):0}%)`};
+ A.oninput=()=>{info();q=0;hist=[];perd=0;cheg=0;ticks=0;G.innerHTML="";$("qInfo").textContent=""};info();
+ $("qPlay").onclick=()=>{if(tmr){clearInterval(tmr);tmr=null;$("qPlay").textContent="▶ Simular";return}tmr=setInterval(tick,60);$("qPlay").textContent="⏸ Pausar"};
+ /* gargalo */
+ const g=()=>{const v=[+$("g1").value,+$("g2").value,+$("g3").value],m=Math.min(...v);["g1","g2","g3"].forEach((i,k)=>{$(i+"V").textContent=fx(v[k],0)+" Mb/s";$("t"+(k+1)).classList.toggle("gar",v[k]===m)});
+  $("gRes").innerHTML=`Vazão fim a fim = mín(${v.map(x=>fx(x,0)).join("; ")}) = <span class="num">${fx(m,0)} Mb/s</span>. Gargalo: <b>${["o acesso do servidor","a fatia do núcleo","o acesso do cliente"].filter((_,k)=>v[k]===m).join(" e ")}</b>.`};
+ ["g1","g2","g3"].forEach(i=>$(i).oninput=g);
+ document.querySelectorAll("[data-gx]").forEach(b=>b.onclick=()=>{b.dataset.gx.split(",").forEach((x,k)=>$("g"+(k+1)).value=x);g()});g()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.5 — Desempenho: atraso, perda, vazão e banda",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Desempenho","da rede"],ramos:[["Atraso no nó",["processamento","fila","transmissão · propagação"]],["Transmissão",["L ÷ R","tamanho e taxa","120 µs: 1500 B a 100 Mb/s"]],["Propagação",["d ÷ s","s ≈ 2×10⁸ m/s","5 ms por 1.000 km"]],["Intensidade",["L·a ÷ R","perto de 1: fila","acima de 1: perda"]],["Vazão",["banda nominal","vazão medida","taxa útil (goodput)"]],["Gargalo",["trecho de menor taxa","mín(…)","onde investir"]],["Medição",["ping → RTT","speed test","iperf3"]],["Erros comuns",["bits × bytes","banda ≠ RTT","média esconde picos"]]]},
+anim:{html:`<div class="card"><h2>Calculadora: transmissão × propagação</h2><p class="muted">Ajuste os valores ou use um exemplo da aula. Fila e processamento ficam de fora.</p>
+<div class="row"><button class="chip" data-ex="1500,100,1000,1">Ex. 1.5.1: 100 Mb/s, 1.000 km</button><button class="chip" data-ex="1500,1,1,1">Enlace de 1 Mb/s</button><button class="chip" data-ex="1500,10,100,3">Ex. 1.5.2: 3 enlaces</button></div>
+<div class="campo"><label for="aL">Pacote (bytes)</label><input type="number" id="aL" value="1500" min="64" max="9000"></div>
+<div class="campo"><label for="aR">Taxa do enlace (Mb/s)</label><input type="number" id="aR" value="100" min="0.1" max="400000" step="any"></div>
+<div class="campo"><label for="aD">Distância por enlace (km)</label><input type="number" id="aD" value="1000" min="0" max="40000" step="any"></div>
+<div class="campo"><label for="aN">Número de enlaces</label><input type="number" id="aN" value="1" min="1" max="20"></div>
+<div class="pilha" id="aPilha"></div><p class="legenda"><span style="color:var(--c4)">■</span> transmissão · <span style="color:var(--c3)">■</span> propagação (proporção do total)</p><p id="aConta"></p><div class="reco" id="aLeit"></div></div>
+<div class="card"><h2>Simulação: a fila e a intensidade de tráfego</h2><p class="muted">Pacotes de 12.000 bits num enlace de 10 Mb/s (Exemplo 1.5.3), com chegadas aleatórias. Escolha a taxa de chegada e clique em Simular.</p>
+<div class="campo"><label for="qa">Chegada: <b id="qaV"></b> pacotes/s</label><input type="range" id="qa" min="100" max="1000" step="50" value="600"></div>
+<p id="qRho"></p><button class="btn" id="qPlay">▶ Simular</button><div class="graf" id="qg"></div><p id="qInfo"></p>
+<p class="legenda"><span style="color:var(--c3)">■</span> pacotes na fila · <span style="color:var(--er)">■</span> instante com perda (buffer cheio). Experimente 600 e 900 pacotes/s, os dois casos da aula, e depois 800. O buffer de 100 pacotes é um valor escolhido só para esta demonstração. Cada passo da simulação vale 10 ms.</p></div>
+<div class="card"><h2>Interativo: onde está o gargalo?</h2><p class="muted">Vazão fim a fim = o trecho de menor taxa. Use os casos do Exemplo 1.5.4 ou ajuste à vontade.</p>
+<div class="row"><button class="chip" data-gx="1000,500,100">Ex. 1.5.4: cliente a 100 Mb/s</button><button class="chip" data-gx="1000,500,1000">Cliente a 1 Gb/s</button><button class="chip" data-gx="10000,500,100">Servidor a 10 Gb/s</button></div>
+<div class="campo"><label for="g1">Acesso do servidor: <b id="g1V"></b></label><input type="range" id="g1" min="100" max="10000" step="100" value="1000"></div>
+<div class="campo"><label for="g2">Fatia do núcleo: <b id="g2V"></b></label><input type="range" id="g2" min="100" max="10000" step="100" value="500"></div>
+<div class="campo"><label for="g3">Acesso do cliente: <b id="g3V"></b></label><input type="range" id="g3" min="100" max="10000" step="100" value="100"></div>
+<div class="trecho"><div class="card" id="t1">🖥️<br>Servidor</div><div class="card" id="t2">🌐<br>Núcleo</div><div class="card" id="t3">💻<br>Cliente</div></div><p id="gRes"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>Os quatro componentes do atraso</h2><table><tr><th>Componente</th><th>Fórmula</th><th>Depende de</th><th>Ordem de grandeza</th></tr>
+<tr><td>Processamento</td><td>—</td><td>Verificar o cabeçalho e decidir a saída</td><td>Microssegundos</td></tr>
+<tr><td>Fila</td><td>—</td><td>Tráfego no momento; varia de pacote a pacote</td><td>De zero a centenas de ms</td></tr>
+<tr><td>Transmissão</td><td>L ÷ R</td><td>Tamanho do pacote e taxa do enlace</td><td>12 µs: 1500 B a 1 Gb/s</td></tr>
+<tr><td>Propagação</td><td>d ÷ s</td><td>Distância e meio (s ≈ 2 × 10⁸ m/s)</td><td>5 ms por 1.000 km</td></tr></table></div>
+<div class="card"><h2>Intensidade de tráfego: o termômetro da fila</h2><div class="pilha" style="height:40px"><i style="width:50%;background:var(--c2)">perto de 0: fila pequena</i><i style="width:30%;background:var(--c4)">perto de 1: fila cresce muito</i><i style="width:20%;background:var(--er)">&gt; 1: perda</i></div>
+<p>Exemplo 1.5.3 (12.000 bits, 10 Mb/s): 600 pacotes/s → <b>0,72</b>, fila moderada · 900 pacotes/s → <b>1,08</b>, a fila cresce sem limite e há perda.</p><p class="muted">NOC: utilização com picos perto de 100% e latência subindo nos mesmos horários indicam fila no enlace.</p></div>
+<div class="card"><h2>Da banda à taxa útil</h2><div class="pilha" style="height:40px"><i style="width:100%;background:var(--c7)">banda nominal (capacidade do enlace)</i></div><div class="pilha" style="height:40px"><i style="width:80%;background:var(--c3)">vazão medida numa transferência</i></div><div class="pilha" style="height:40px"><i style="width:70%;background:var(--c2)">taxa útil: só os dados da aplicação</i></div><p class="muted">Ilustração da ordem (banda ≥ vazão ≥ taxa útil); as larguras não são valores medidos.</p></div>
+<div class="card"><h2>Teste de velocidade × iperf3</h2><table><tr><th></th><th>Teste de velocidade</th><th>iperf3</th></tr><tr><td>Mede</td><td>Até um servidor do provedor do teste, pela Internet</td><td>Entre dois pontos que você escolhe</td></tr><tr><td>Bom para</td><td>Conferir o serviço contratado</td><td>Medir um trecho específico (WAN matriz–filial)</td></tr><tr><td>Limitação</td><td>Depende do servidor e do caminho</td><td>Exige <code>iperf3 -s</code> na outra ponta</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de desempenho",intro:"Escolha o diagnóstico ou a ação mais adequada.",fim:"Primeiro descubra qual componente domina; depois escolha a solução que atua nele.",casos:[
+{p:"🎫 A filial em outro continente reclama do RTT alto. Propõem trocar o enlace de 1 Gb/s por 10 Gb/s.",o:["Resolve: mais banda reduz o RTT","Quase não muda: numa rota continental, a propagação domina"],c:1,e:"Mais banda reduz a transmissão e a fila, não a propagação (Exemplo 1.5.1)."},
+{p:"🎫 O usuário diz: “contratei 100 mega e o download de um arquivo de 100 MB não leva 1 segundo”.",o:["O provedor está entregando menos","Confusão de bits e bytes: 100 MB = 800 Mb, pelo menos 8 s a 100 Mb/s"],c:1,e:"Rede em b/s, arquivos em bytes. 1 byte = 8 bits."},
+{p:"🎫 O speed test deu 500 Mb/s, mas o sistema da matriz, acessado pela WAN, está lento.",o:["Então a WAN está boa","Medir o trecho certo, entre matriz e filial, com iperf3"],c:1,e:"O teste de velocidade mediu outro caminho."},
+{p:"🎫 Gráfico do NOC: picos de utilização perto de 100% e a latência sobe nos mesmos horários.",o:["Fila no enlace: intensidade de tráfego perto de 1","Problema de propagação"],c:0,e:"É a intensidade de tráfego na prática."},
+{p:"🎫 Servidor a 1 Gb/s, fatia do núcleo de 500 Mb/s, cliente a 100 Mb/s. Querem aumentar o acesso do servidor para 10 Gb/s.",o:["A vazão vai a 10 Gb/s","Não muda nada: o gargalo é o acesso do cliente (100 Mb/s)"],c:1,e:"mín(10000; 500; 100) = 100 Mb/s (Exemplo 1.5.4)."},
+{p:"🎫 “O enlace roda a 80% de média; está ótimo, não precisa planejar nada.”",o:["Concordo","Cuidado: a média esconde picos acima de 1, que geram fila e perda"],c:1,e:"Planeje com folga."},
+{p:"🎫 Chegam 900 pacotes de 12.000 bits por segundo num enlace de 10 Mb/s.",o:["Intensidade 0,72: fila moderada","Intensidade 1,08: a fila cresce sem limite e há perda"],c:1,e:"900 × 12.000 = 10,8 Mb/s; 10,8 ÷ 10 = 1,08 (Exemplo 1.5.3)."}]},
+quiz:[
+{p:"Qual atraso depende só da distância e do meio?",o:["Transmissão","Propagação","Fila"],c:1,e:"d_prop = d ÷ s."},
+{p:"Transmissão de 1500 bytes a 100 Mb/s:",o:["12 µs","120 µs","1,2 ms"],c:1,e:"12.000 ÷ 100.000.000 = 120 µs."},
+{p:"Propagação em 1.000 km de fibra:",o:["0,5 ms","5 ms","50 ms"],c:1,e:"1.000.000 ÷ 2 × 10⁸ = 5 ms."},
+{p:"Qual componente varia de pacote a pacote, conforme o tráfego?",o:["Fila","Propagação","Transmissão"],c:0,e:"De zero a centenas de milissegundos."},
+{p:"A fórmula da intensidade de tráfego é:",o:["L·a ÷ R","R ÷ L","d ÷ s"],c:0,e:"L: bits por pacote; a: pacotes por segundo; R: taxa do enlace."},
+{p:"Intensidade acima de 1 significa:",o:["Fila pequena","A fila cresce sem limite e há perda","Enlace ocioso"],c:1,e:"Chega mais do que sai."},
+{p:"A taxa útil (goodput) é:",o:["A capacidade do enlace","A vazão só dos dados da aplicação, sem cabeçalhos e retransmissões","O RTT"],c:1,e:"Banda ≥ vazão ≥ taxa útil."},
+{p:"A vazão fim a fim é limitada por:",o:["O trecho de maior taxa","O trecho de menor taxa (gargalo)","A soma das taxas"],c:1,e:"Vazão = mín das taxas no caminho."},
+{p:"Exemplo 1.5.2 (3 enlaces de 10 Mb/s e 100 km, 1500 B):",o:["3,6 ms","5,1 ms","1,5 ms"],c:1,e:"3,6 ms de transmissão + 1,5 ms de propagação."},
+{p:"Para medir a WAN entre matriz e filial, use:",o:["Um teste de velocidade na Internet","iperf3 entre os dois pontos"],c:1,e:"O iperf3 mede entre dois pontos que você escolhe."}],
+flash:[["d_nó","d_proc + d_fila + d_trans + d_prop"],["d_trans","L ÷ R: tamanho do pacote em bits ÷ taxa do enlace."],["d_prop","d ÷ s, com s ≈ 2 × 10⁸ m/s em fibra e cobre: 5 ms por 1.000 km."],["Transmissão × propagação","Pôr os bits no enlace (tamanho e taxa) × atravessar o enlace (distância e meio)."],["Intensidade de tráfego","L·a ÷ R. Perto de 1: fila cresce muito. Acima de 1: perda."],["Banda","Capacidade nominal do enlace."],["Vazão","Quanto efetivamente passa, medido numa transferência."],["Taxa útil (goodput)","Vazão só dos dados da aplicação."],["Gargalo","O trecho de menor taxa no caminho; limita a vazão fim a fim."],["RTT","Tempo de ida e volta; é o que o ping mostra."],["Speed test × iperf3","Até um servidor do teste × entre dois pontos que você escolhe."],["Bits × bytes","Rede em b/s, arquivos em B; 1 byte = 8 bits."],["Piso de latência","A propagação na rota de fibra: nenhum aumento de capacidade baixa dele."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade: medir o RTT e a vazão da sua rede</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>não executado</b> nesta página. É uma atividade para você fazer e registrar.</p>
+<h3>Parte 1 — RTT com ping (Windows)</h3><ol>
+<li>Abra o Prompt de Comando e rode <code>ping</code> seguido do endereço do seu roteador (o gateway; veja com <code>ipconfig</code>).</li>
+<li>Rode <code>ping</code> para um site de um serviço que você usa.</li>
+<li>Compare os tempos (<i>tempo=</i>…). Qual componente explica a diferença entre os dois? Lembre: 5 ms de propagação por 1.000 km de fibra, e o RTT é ida e volta.</li></ol>
+<h3>Parte 2 — Teste de velocidade</h3><ol><li>Faça um teste de velocidade num site ou app de sua escolha e anote a vazão de descida e de subida.</li><li>Compare com o plano contratado. Lembre que o resultado depende do servidor do teste e do caminho até ele.</li></ol>
+<h3>Parte 3 (opcional) — iperf3 entre dois aparelhos seus</h3><ol><li>Se já tiver o iperf3 em dois aparelhos da sua rede, rode <code>iperf3 -s</code> num deles e <code>iperf3 -c &lt;IP do servidor&gt;</code> no outro.</li><li>Compare com o teste de velocidade: o iperf3 mediu o trecho da sua rede local; o teste, o caminho até a Internet.</li></ol>
+<p class="muted">Não instale nada só para esta atividade sem antes decidir que quer o programa. A Parte 3 é opcional.</p>
+<h3>Critérios de validação</h3><ul><li>Prints dos dois <code>ping</code>, com a explicação da diferença.</li><li>O resultado do teste de velocidade, com a observação de qual caminho ele mediu.</li><li>Se fez a Parte 3, o resultado do iperf3 e a comparação.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

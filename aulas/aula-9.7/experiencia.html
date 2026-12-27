@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+svg.gr{width:100%;height:auto;display:block;margin-top:6px}
+svg.gr text{font-size:11px;fill:currentColor}
+.leg{font-size:12.5px;margin-top:4px}.leg span{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const tempo=s=>s>=60?fmt(s/60,1)+" min":s>=1?fmt(s,2)+" s":fmt(s*1000,1)+" ms";
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+
+/* Gráfico de linhas simples: séries [{pts:[[x,y]],cor,tr}] */
+function grafico(series,rotX,rotY,linhaH){const xs=series.flatMap(s=>s.pts.map(p=>p[0])),ys=series.flatMap(s=>s.pts.map(p=>p[1])).concat(linhaH?[linhaH.y]:[]);
+ const x0=Math.min(...xs),x1=Math.max(...xs)||1,y1=Math.max(...ys)*1.08||1,W=600,H=210,L=44,B=26,T=8,R=10;
+ const X=x=>L+(x-x0)/((x1-x0)||1)*(W-L-R),Y=y=>H-B-y/y1*(H-B-T);
+ let s=`<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="${rotY} em função de ${rotX}"><line x1="${L}" y1="${H-B}" x2="${W-R}" y2="${H-B}" stroke="currentColor" opacity=".4"/><line x1="${L}" y1="${T}" x2="${L}" y2="${H-B}" stroke="currentColor" opacity=".4"/>`;
+ for(let k=0;k<=4;k++){const v=y1/1.08*k/4;s+=`<text x="${L-4}" y="${Y(v)+4}" text-anchor="end">${fmt(v,v<10?1:0)}</text>`}
+ s+=`<text x="${L}" y="${H-6}">${fmt(x0,1)}</text><text x="${W-R}" y="${H-6}" text-anchor="end">${fmt(x1,1)} ${rotX}</text>`;
+ if(linhaH)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(linhaH.y)}" y2="${Y(linhaH.y)}" stroke="${linhaH.cor}" stroke-dasharray="5 4"/>`;
+ for(const se of series)s+=`<polyline fill="none" stroke="${se.cor}" stroke-width="2" ${se.tr?'stroke-dasharray="6 3"':""} points="${se.pts.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ")}"/>`;
+ return s+"</svg>"}
+
+/* ---------- 1. Evolução da cwnd (Reno, RFC 5681, em MSS por RTT) ---------- */
+function reno(ss,iw,N,ev,rw){let c=iw,t=ss;const L=[];
+ for(let r=1;r<=N;r++){const e=ev[r]||null,fase=c<t?"partida lenta":"prevenção";L.push({r,c,t,ef:Math.min(c,rw),fase,e});
+  if(e==="dup"){t=Math.max(Math.floor(c/2),2);L[L.length-1].rec=t+3;c=t}
+  else if(e==="rto"){t=Math.max(Math.floor(c/2),2);c=1}
+  else c=c<t?Math.min(2*c,t):c+1}
+ return L}
+
+/* ---------- 2. Reno × CUBIC (RFC 9438: C = 0,4; β = 0,7) ---------- */
+function recupera(Wm,rtt){const C=0.4,b=0.7,a=3*(1-b)/(1+b),K=Math.cbrt(Wm*(1-b)/C);
+ const R=[],Cu=[];let wr=Wm/2,we=b*Wm,n=0,tR=null,tC=null,regEst=0,tot=0;const lim=2e6;
+ while((tR===null||tC===null)&&n<lim){const t=n*rtt,wc=C*Math.pow(t-K,3)+Wm,w=Math.max(wc,we);
+  R.push([t,Math.min(wr,Wm*1.3)]);Cu.push([t,Math.min(w,Wm*1.3)]);tot++;if(we>wc)regEst++;
+  if(tR===null&&wr>=Wm)tR=t;if(tC===null&&w>=Wm)tC=t;wr+=1;we+=a;n++}
+ return{K,tR,tC,R,Cu,est:regEst/tot}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const A=()=>{const o=$("cOut"),E=[],ss=int($("cS").value,2,100000),iw=int($("cI").value,1,100),N=int($("cN").value,1,200),rs=$("cW").value.trim(),rw=rs===""?Infinity:int(rs,1,1e6),M=int($("cM").value,1,65495),R=num($("cR").value,0.01,10000);
+  if(ss===null)E.push("ssthresh inicial: de 2 a 100.000 MSS.");if(iw===null)E.push("Janela inicial: de 1 a 100 MSS.");if(N===null)E.push("RTTs: de 1 a 200.");if(rw===null)E.push("rwnd: de 1 a 1.000.000 MSS, ou vazio.");if(M===null)E.push("MSS: de 1 a 65.495 bytes.");if(R===null)E.push("RTT: de 0,01 a 10.000 ms.");
+  const ev={};const es=$("cE").value.trim();if(es&&N!==null){for(const x of es.split(/[\s;,]+/)){const m=/^(\d+):(dup|rto)$/i.exec(x);if(!m||+m[1]<1||+m[1]>N){E.push(`Eventos: no formato RTT:dup ou RTT:rto, com RTT de 1 a ${N}, separados por espaço (ex.: 9:dup 15:rto).`);break}ev[+m[1]]=m[2].toLowerCase()}}
+  if(E.length){o.innerHTML=erro(E);return}
+  const L=reno(ss,iw,N,ev,rw),ultDup=[...L].reverse().find(l=>l.e==="dup");
+  const cap=rw<Infinity;
+  let h=grafico([{pts:L.map(l=>[l.r,l.c]),cor:"#2563eb"},...(cap?[{pts:L.map(l=>[l.r,l.ef]),cor:"#16a34a",tr:1}]:[])],"RTT","MSS",{y:ss,cor:"#d97706"});
+  h+=`<div class="leg"><span style="background:#2563eb"></span>cwnd<span style="background:#d97706"></span>ssthresh inicial${cap?'<span style="background:#16a34a"></span>janela efetiva (com a rwnd)':""}</div>`;
+  h+=`<div class="tw"><table><tr><th>RTT</th><th>cwnd</th><th>ssthresh</th>${cap?"<th>Efetiva</th>":""}<th>Fase</th><th>Evento no fim do RTT</th></tr>${L.map(l=>`<tr><td>${l.r}</td><td><b>${l.c}</b></td><td>${l.t>=100000?"—":l.t}</td>${cap?`<td>${l.ef}</td>`:""}<td>${l.fase}</td><td>${l.e==="dup"?`3 ACKs duplicados: ssthresh → ${Math.max(Math.floor(l.c/2),2)}; recuperação com cwnd = ${l.rec}`:l.e==="rto"?`temporizador: ssthresh → ${Math.max(Math.floor(l.c/2),2)}; cwnd → 1`:""}</td></tr>`).join("")}</table></div>`;
+  const ult=L[L.length-1],v=n=>n*M*8/(R/1000)/1e6;
+  h+=`<p style="margin:6px 0 0">No RTT ${ult.r}, a janela efetiva de ${ult.ef} MSS dá ${fmt(v(ult.ef))} Mb/s (${fmt(ult.ef,0)} × ${fmt(M,0)} B × 8 ÷ ${fmt(R/1000,5)} s).${ultDup?` <b>Dente de serra:</b> com perdas sempre em W = ${ultDup.c} MSS, a média é 0,75 × W ÷ RTT ≈ <b>${fmt(v(0.75*ultDup.c))} Mb/s</b>.`:""}</p>`;
+  o.innerHTML=h};
+ ["cS","cI","cN","cE","cW","cM","cR"].forEach(i=>$(i).oninput=A);
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const u=b.dataset.c.split("|");["cS","cI","cN","cE","cW","cM","cR"].forEach((i,k)=>$(i).value=u[k]);A()});
+ document.querySelector("[data-c]").click();
+ /* 2 */
+ const B=()=>{const o=$("kOut"),E=[],W=int($("kW").value,2,100000),R=num($("kR").value,0.1,2000);
+  if(W===null)E.push("Janela antes da perda: de 2 a 100.000 MSS.");if(R===null)E.push("RTT: de 0,1 a 2.000 ms.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=recupera(W,R/1000),tmax=Math.max(r.tR,r.tC),pas=Math.max(1,Math.ceil(r.R.length/300)),sel=a=>a.filter((p,i)=>i%pas===0||i===a.length-1);
+  o.innerHTML=grafico([{pts:sel(r.R),cor:"#dc2626"},{pts:sel(r.Cu),cor:"#2563eb"}],"s","MSS",{y:W,cor:"#d97706"})+
+  `<div class="leg"><span style="background:#dc2626"></span>Reno<span style="background:#2563eb"></span>CUBIC<span style="background:#d97706"></span>janela antes da perda</div>
+<div class="tw"><table><tr><th></th><th>Reno</th><th>CUBIC</th></tr>
+<tr><td>Janela logo depois da perda</td><td>${fmt(W/2,1)} MSS (50%)</td><td>${fmt(0.7*W,1)} MSS (70%)</td></tr>
+<tr><td>Crescimento</td><td>+1 MSS por RTT</td><td>curva cúbica do tempo; K = ${fmt(r.K,2)} s</td></tr>
+<tr><td>Tempo para voltar a ${fmt(W,0)} MSS</td><td><b>${tempo(r.tR)}</b> (${fmt(Math.round(r.tR/(R/1000)),0)} RTTs)</td><td><b>${tempo(r.tC)}</b> (${fmt(Math.round(r.tC/(R/1000)),0)} RTTs)</td></tr></table></div>
+<p style="margin:6px 0 0">${r.est>0.5?`<span class="med">Região compatível com o Reno:</span> neste caminho curto, a estimativa do Reno (W<sub>est</sub>) superou a curva cúbica em ${fmt(100*r.est,0)}% dos RTTs, e o CUBIC a usou. `:""}${r.tC<r.tR?`O CUBIC voltou <b>${fmt(r.tR/r.tC,1)} vezes</b> mais depressa que o Reno.`:`O CUBIC levou um pouco mais que o Reno para voltar, mas partiu de 70%, e não de 50%: perdeu menos banda no caminho.`}</p>`};
+ ["kW","kR"].forEach(i=>$(i).oninput=B);
+ document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const u=b.dataset.k.split("|");$("kW").value=u[0];$("kR").value=u[1];B()});
+ document.querySelector("[data-k]").click();
+ /* 3 */
+ const M=()=>{const o=$("mOut"),E=[],S=int($("mM").value,1,65495),R=num($("mR").value,0.01,10000),p=num($("mP").value,0.00001,50),bs=$("mB").value.trim(),Bd=bs===""?Infinity:num(bs,0.001,1e6);
+  if(S===null)E.push("MSS: de 1 a 65.495 bytes.");if(R===null)E.push("RTT: de 0,01 a 10.000 ms.");if(p===null)E.push("Perda: de 0,00001% a 50%.");if(Bd===null)E.push("Banda: de 0,001 a 1.000.000 Mb/s, ou vazio.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const pr=p/100,v=1.22*S*8/((R/1000)*Math.sqrt(pr))/1e6,pmax=Bd<Infinity?Math.pow(1.22*S*8/((R/1000)*Bd*1e6),2):null;
+  o.innerHTML=`<div class="tw"><table><tr><th>Item</th><th>Valor</th></tr>
+<tr><td>Mathis (Reno)</td><td>1,22 × ${fmt(S*8,0)} bits ÷ (${fmt(R/1000,5)} s × √${fmt(pr,7)}) = <b>${fmt(v)} Mb/s</b></td></tr>
+${Bd<Infinity?`<tr><td>Banda</td><td>${fmt(Bd)} Mb/s</td></tr><tr><td>Teto final</td><td><b>${fmt(Math.min(v,Bd))} Mb/s</b> (${v<Bd?"a perda limita":"a banda limita"})</td></tr><tr><td>Perda máxima para ocupar a banda</td><td>${pmax>=1?"qualquer":fmt(pmax*100,6)+"%"}</td></tr>`:""}</table></div>
+${$("mObs").dataset.t?`<p style="margin:6px 0 0">${$("mObs").dataset.t}</p>`:""}<p class="muted" style="margin:4px 0 0">Ordem de grandeza para o TCP clássico; o CUBIC e o BBR se comportam de outro modo.</p>`};
+ ["mM","mR","mP","mB"].forEach(i=>$(i).oninput=()=>{$("mObs").dataset.t="";M()});
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const u=b.dataset.m.split("|");["mM","mR","mP","mB"].forEach((i,k)=>$(i).value=u[k]);$("mObs").dataset.t=u[4]||"";M()});
+ document.querySelector("[data-m]").click();
+ /* 4 */
+ const Q=()=>{const o=$("qOut"),E=[],G=num($("qG").value,0.001,1e6),us=$("qU").value.trim(),U=us===""?0:num(us,0,1e6),ls=$("qC").value.trim().split(/[\s;,]+/).filter(Boolean);
+  if(G===null)E.push("Gargalo: de 0,001 a 1.000.000 Mb/s.");if(U===null)E.push("UDP: de 0 a 1.000.000 Mb/s, ou vazio.");
+  const C=ls.map(x=>int(x,1,100));if(!ls.length||ls.length>10||C.includes(null))E.push("Conexões: de 1 a 10 aplicações, cada uma com 1 a 100 conexões, separadas por espaço (ex.: 9 1).");
+  if(E.length){o.innerHTML=erro(E);return}
+  const uu=Math.min(U,G),resto=G-uu,tot=C.reduce((a,b)=>a+b,0),por=resto/tot;
+  o.innerHTML=`<div class="tw"><table><tr><th>Aplicação</th><th>Conexões</th><th>Fatia</th><th>% do gargalo</th></tr>${C.map((c,i)=>`<tr><td>TCP ${i+1}</td><td>${c}</td><td>${fmt(c*por)} Mb/s</td><td>${fmt(100*c*por/G,1)}%</td></tr>`).join("")}${U>0?`<tr><td>UDP</td><td>—</td><td>${fmt(uu)} Mb/s</td><td>${fmt(100*uu/G,1)}%</td></tr>`:""}</table></div>
+<p style="margin:6px 0 0">${U>=G?`<span class="ruim">O UDP ocupa o gargalo inteiro</span> e ${U>G?`ainda perde ${fmt(U-G)} Mb/s na fila`:"não deixa sobra"}: os TCP reduzem a cwnd a cada perda e ficam praticamente sem banda.`:U>0?`O UDP não reduz a taxa: os TCP dividem só o que sobra (${fmt(resto)} Mb/s), ${fmt(por)} Mb/s por conexão.`:`Cada conexão fica com ${fmt(por)} Mb/s; a aplicação com mais conexões leva mais.`}</p>`};
+ ["qG","qC","qU"].forEach(i=>$(i).oninput=Q);
+ document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const u=b.dataset.q.split("|");["qG","qC","qU"].forEach((i,k)=>$(i).value=u[k]);Q()});
+ document.querySelector("[data-q]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.7 — Controle de congestionamento",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · Além do CCNA; complementa a QoS do Módulo 6 · Conteúdo da aula, o Lab 9.3 medido num Ubuntu e as configurações TCP de um PC com Windows",
+deck:window.DECK,
+mapa:{centro:["Congestionamento"],ramos:[["Custos",["atraso de fila","retransmissões","banda desperdiçada"]],["cwnd",["mín(cwnd, rwnd)","só no remetente"]],["Reno",["partida lenta","prevenção","recuperação rápida","temporizador → 1"]],["Atuais",["CUBIC β 0,7","BBR","Vegas (histórico)"]],["ECN",["ECT","CE","ECE e CWR"]],["Limites",["equidade por fluxo","UDP sem controle","Mathis"]]]},
+anim:{html:`<div class="card"><h2>Evolução da cwnd</h2>
+<div class="form"><label for="cS">ssthresh inicial (MSS)</label><input id="cS" inputmode="numeric">
+<label for="cI">Janela inicial (MSS)</label><input id="cI" inputmode="numeric">
+<label for="cN">RTTs</label><input id="cN" inputmode="numeric">
+<label for="cE">Eventos</label><input id="cE" placeholder="ex.: 9:dup 15:rto">
+<label for="cW">rwnd (MSS)</label><input id="cW" inputmode="numeric" placeholder="vazio = sem limite">
+<label for="cM">MSS (bytes)</label><input id="cM" inputmode="numeric">
+<label for="cR">RTT (ms)</label><input id="cR" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-c="16|1|9|||1460|100">Exemplo 9.7.1</button><button class="btn sec" data-c="16|1|14|9:dup||1460|100">9.7.1 com ACKs duplicados</button><button class="btn sec" data-c="16|1|16|9:rto||1460|100">9.7.1 com temporizador</button><button class="btn sec" data-c="16|1|35|9:dup 20:dup 31:dup||1460|100">Dente de serra (9.7.2)</button><button class="btn sec" data-c="100000|10|8|||1448|50">Janela inicial 10</button><button class="btn sec" data-c="64|1|14||12|1460|100">Limitada pela rwnd</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo do TCP clássico (RFC 5681), em MSS e por RTT, como no Exemplo 9.7.1: na partida lenta, a cwnd dobra sem passar do ssthresh; acima dele, +1 por RTT. Um evento vale no fim do RTT indicado. ssthresh = metade da cwnd, no mínimo 2. "—" no ssthresh = ainda sem limite. Com a rwnd, a cwnd do modelo continua crescendo; o que vale para a vazão é a janela efetiva.</p></div>
+<div class="card"><h2>Reno × CUBIC depois de uma perda</h2>
+<div class="form"><label for="kW">Janela antes da perda (MSS)</label><input id="kW" inputmode="numeric">
+<label for="kR">RTT (ms)</label><input id="kR" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-k="100|1">LAN, 1 ms</button><button class="btn sec" data-k="100|50">100 MSS, 50 ms</button><button class="btn sec" data-k="1000|100">1.000 MSS, 100 ms</button><button class="btn sec" data-k="10000|100">10.000 MSS, 100 ms</button><button class="btn sec" data-k="5000|600">Satélite, 600 ms</button></div>
+<div class="reco" id="kOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">RFC 9438: C = 0,4, β = 0,7, W(t) = C·(t − K)³ + W<sub>máx</sub>, K = ∛(W<sub>máx</sub>·(1 − β) ÷ C), e a região compatível com o Reno (W<sub>est</sub> cresce 3·(1 − β) ÷ (1 + β) ≈ 0,53 MSS por RTT). Calculado RTT a RTT, sem novas perdas.</p></div>
+<div class="card"><h2>Perda e vazão</h2>
+<div class="form"><label for="mM">MSS (bytes)</label><input id="mM" inputmode="numeric">
+<label for="mR">RTT (ms)</label><input id="mR" inputmode="decimal">
+<label for="mP">Perda (%)</label><input id="mP" inputmode="decimal">
+<label for="mB">Banda (Mb/s)</label><input id="mB" inputmode="decimal" placeholder="vazio = sem limite"></div>
+<div class="ops" id="mObs"><button class="btn sec" data-m="1460|100|0,01|1000|">Exemplo 9.7.3</button><button class="btn sec" data-m="1448|50,3|0,1||Lab 9.3, cenário 4, medido: Reno 12,0 Mb/s; CUBIC 198 Mb/s.">Lab 9.3, 0,1%</button><button class="btn sec" data-m="1448|50,3|1||Lab 9.3, cenário 5, medido: Reno 4,4 Mb/s; CUBIC 28,5 Mb/s.">Lab 9.3, 1%</button><button class="btn sec" data-m="1460|1|0,1|1000|">LAN com 0,1%</button><button class="btn sec" data-m="1460|30|2|100|">Wi-Fi com 2%</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>
+<div class="card"><h2>Divisão do gargalo</h2>
+<div class="form"><label for="qG">Gargalo (Mb/s)</label><input id="qG" inputmode="decimal">
+<label for="qC">Conexões por aplicação TCP</label><input id="qC" placeholder="ex.: 9 1">
+<label for="qU">UDP sem controle (Mb/s)</label><input id="qU" inputmode="decimal" placeholder="vazio = nenhum"></div>
+<div class="ops"><button class="btn sec" data-q="100|9 1|">Exemplo 9.7.2</button><button class="btn sec" data-q="100|1 1 1|">Três iguais</button><button class="btn sec" data-q="100|16 1 1|">Gerenciador de download</button><button class="btn sec" data-q="100|1 1|60">UDP de 60 Mb/s</button><button class="btn sec" data-q="20|1|50">UDP acima do gargalo</button></div>
+<div class="reco" id="qOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo ideal: todas as conexões TCP com o mesmo RTT dividem por igual o que o UDP deixa. Na prática, RTTs diferentes e algoritmos diferentes desequilibram a divisão.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>TCP clássico (RFC 5681)</h2><table><tr><td>Partida lenta</td><td>+1 MSS por ACK (dobra por RTT)</td></tr><tr><td>Prevenção</td><td>≈ +1 MSS por RTT</td></tr><tr><td>Perda</td><td class="mono">ssthresh = máx(em voo ÷ 2, 2 MSS)</td></tr><tr><td>3 ACKs duplicados</td><td>cwnd = ssthresh + 3 MSS; depois ssthresh</td></tr><tr><td>Temporizador</td><td>cwnd = 1 segmento</td></tr><tr><td>Janela inicial</td><td>RFC 5681: 2 a 4 · RFC 6928: 10</td></tr></table></div>
+<div class="card"><h2>CUBIC (RFC 9438)</h2><table><tr><td>β</td><td>0,7 (cai para 70%)</td></tr><tr><td>C</td><td>0,4</td></tr><tr><td>Janela</td><td class="mono">C·(t − K)³ + W<sub>máx</sub></td></tr></table></div>
+<div class="card"><h2>ECN (RFC 3168)</h2><table><tr><td>00</td><td>não usa ECN</td></tr><tr><td>10 · 01</td><td>ECT</td></tr><tr><td>11</td><td>CE (congestionamento)</td></tr><tr><td>Linux</td><td><span class="mono">tcp_ecn = 2</span>: aceita, não pede</td></tr></table></div>
+<div class="card"><h2>Vazão</h2><table><tr><td>Janela efetiva</td><td class="mono">mín(cwnd, rwnd) ÷ RTT</td></tr><tr><td>Dente de serra</td><td class="mono">0,75·W ÷ RTT</td></tr><tr><td>Mathis</td><td class="mono">1,22·MSS ÷ (RTT·√p)</td></tr></table></div>`,
+sim:{titulo:"Simulação: congestionamento no dia a dia",intro:"Escolha a melhor resposta.",fim:"Congestionamento se resolve na fila e no remetente, não com mais conexões.",casos:[
+{p:"📞 A voz picota só quando o backup roda.",o:["O backup enche a fila: priorize a voz (QoS)","Aumentar o MSS do backup"],c:0,e:"Módulo 6."},
+{p:"🚀 Um acelerador abre 16 conexões e leva quase toda a banda.",o:["Limitar a taxa por aplicação","Desligar o ECN"],c:0,e:"A fatia é por conexão."},
+{p:"🛰️ Enlace longo com 0,01% de perda constante: o TCP não passa de 14 Mb/s.",o:["Eliminar a perda, depois avaliar o algoritmo","Abrir mais banda"],c:0,e:"Exemplo 9.7.3."},
+{p:"📉 Depois de um temporizador, a vazão despenca e volta aos poucos.",o:["cwnd voltou a 1: nova partida lenta","Janela do receptor zerou"],c:0,e:"RFC 5681."},
+{p:"🌊 Um fluxo UDP de vídeo não recua e os downloads TCP ficam lentos.",o:["O UDP não tem controle de congestionamento","Os TCP estão com erro"],c:0,e:"Lab 9.3: o UDP manteve 50 Mb/s com 1% de perda."},
+{p:"🏷️ Roteador com gerência ativa de fila e ECN nas pontas.",o:["Marca CE em vez de descartar","Descarta mais cedo sempre"],c:0,e:"RFC 3168."},
+{p:"🐧 Como ver o algoritmo em uso num Linux?",o:["sysctl net.ipv4.tcp_congestion_control","ip route"],c:0,e:"Vale para conexões novas."},
+{p:"⚖️ Depois de uma perda, o CUBIC fica com:",o:["70% da janela","50% da janela"],c:0,e:"β = 0,7."}]},
+quiz:[
+{p:"A cwnd protege:",o:["A rede","O receptor","O remetente"],c:0,e:"Quem protege o receptor é a rwnd."},
+{p:"Na partida lenta, a cwnd por RTT:",o:["Dobra","Cresce 1 MSS","Não muda"],c:0,e:"Cresce 1 MSS por ACK, o que dá o dobro por RTT."},
+{p:"Acima do ssthresh, a cwnd:",o:["Cresce ≈ 1 MSS por RTT","Dobra","Cai à metade"],c:0,e:"É a prevenção de congestionamento."},
+{p:"Com 3 ACKs duplicados (Reno), o ssthresh vira:",o:["Metade do que está em voo","1 MSS","O dobro"],c:0,e:"Com mínimo de 2 MSS (RFC 5681)."},
+{p:"Depois de um temporizador, a cwnd vai para:",o:["1 segmento","A metade","O ssthresh"],c:0,e:"E recomeça a partida lenta."},
+{p:"AIMD significa:",o:["Aumento aditivo, redução multiplicativa","Aumento e redução aditivos","Sem redução"],c:0,e:"Sobe 1 MSS por RTT e cai à metade: o dente de serra."},
+{p:"Algoritmo padrão do Linux:",o:["CUBIC","Vegas","Reno"],c:0,e:"RFC 9438. Na perda, cai para 70%."},
+{p:"Código ECN marcado pelo roteador congestionado:",o:["CE (11)","ECT (10)","00"],c:0,e:"ECT (10 ou 01) é a marca do remetente; 00 é um pacote sem ECN."},
+{p:"Vazão de Mathis com MSS 1460, RTT 100 ms e 0,01%:",o:["≈ 14,2 Mb/s","≈ 1 Gb/s","≈ 1,4 Mb/s"],c:0,e:"1,22 × 11.680 bits ÷ (0,1 s × 0,01)."},
+{p:"9 conexões contra 1 num gargalo de 100 Mb/s:",o:["≈ 90 e 10 Mb/s","50 e 50 Mb/s","100 e 0 Mb/s"],c:0,e:"A divisão é por conexão: 10 fatias de cerca de 10 Mb/s."}],
+flash:[["cwnd","Janela de congestionamento; só no remetente."],["Janela efetiva","mín(cwnd, rwnd)."],["Partida lenta","Dobra por RTT até o ssthresh."],["Prevenção","≈ +1 MSS por RTT."],["3 ACKs duplicados","ssthresh = metade; recuperação rápida."],["Temporizador","cwnd = 1 segmento."],["Janela inicial","RFC 6928: 10 segmentos."],["AIMD","Aumento aditivo, redução multiplicativa."],["Dente de serra","Média ≈ 0,75·W ÷ RTT."],["CUBIC","β 0,7; curva cúbica do tempo."],["BBR","Banda do gargalo e RTT mínimo."],["ECN","Marca CE em vez de descartar."],["ECE e CWR","Eco da marca e confirmação da redução."],["Mathis","1,22·MSS ÷ (RTT·√p)."],["Equidade","Por conexão; UDP não recua."]],
+pratica:{aba:"Lab 9.3 e seu PC",html:`<div class="card"><h2>Perda e UDP (Lab 9.3, cenários 4 e 5)</h2>
+<p class="aviso"><b>Medido:</b> Ubuntu 26.04.1 (núcleo 7.0), H1 10.1.1.10 e H2 10.1.1.20 em <i>network namespaces</i>, em 09/12/2026.</p>
+<ol class="passos"><li>No H2: <span class="mono">iperf3 -s</span>. No H1, com o <i>offload</i> desligado nos dois hosts: <span class="mono">sudo tc qdisc add dev eth0 root netem delay 50ms loss 0.1%</span>.</li>
+<li>Cenário 4: <span class="mono">iperf3 -c 10.1.1.20 -t 20</span>. Anote a vazão e a coluna <span class="mono">Retr</span>.</li>
+<li>Cenário 5: <span class="mono">sudo tc qdisc change dev eth0 root netem delay 50ms loss 1%</span> e repita.</li>
+<li>UDP no cenário 5: <span class="mono">iperf3 -c 10.1.1.20 -u -b 50M -t 10</span>. Anote a perda e o <i>jitter</i> do relatório do servidor.</li>
+<li>Compare os algoritmos: repita os cenários 4 e 5 com <span class="mono">-C reno</span> e <span class="mono">-C cubic</span>.</li>
+<li>Limpeza: <span class="mono">sudo tc qdisc del dev eth0 root</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Teste</th><th>Mathis (Reno)</th><th>Medido</th></tr>
+<tr><td>Cenário 4 (0,1%), padrão</td><td>≈ 8,9 Mb/s</td><td>67,1 Mb/s sem <i>offload</i>, 2754 retransmissões (139,7 com <i>offload</i>)</td></tr>
+<tr><td>Cenário 5 (1%), padrão</td><td>≈ 2,8 Mb/s</td><td>4,0 Mb/s sem <i>offload</i>, 94 retransmissões (3,3 com)</td></tr>
+<tr><td>Cenário 4, <span class="mono">-C reno</span> × <span class="mono">-C cubic</span></td><td>≈ 8,9 Mb/s</td><td>Reno <b>12,0</b>; CUBIC <b>198</b> Mb/s</td></tr>
+<tr><td>Cenário 5, <span class="mono">-C reno</span> × <span class="mono">-C cubic</span></td><td>≈ 2,8 Mb/s</td><td>Reno <b>4,4</b>; CUBIC <b>28,5</b> Mb/s</td></tr>
+<tr><td>UDP a 50 Mb/s, 1%</td><td>—</td><td>50,0 Mb/s; 447 de 43.163 perdidos (1%); <i>jitter</i> 0,075 ms</td></tr></table></div>
+<p style="margin:6px 0 0">A fórmula acompanha o Reno, e o CUBIC fica bem acima dela. A comparação entre algoritmos foi feita num ambiente limpo, com a fila de recepção do núcleo ampliada (<span class="mono">net.core.netdev_max_backlog=100000</span>), por isso difere das linhas "padrão". O UDP manteve a taxa mesmo com perda.</p></details></div>
+<div class="card"><h2>O algoritmo no seu PC</h2>
+<p class="aviso"><b>Lido (só leitura):</b> Windows 11, em 17/12/2026, com <span class="mono">Get-NetTCPSetting</span> e <span class="mono">netsh int tcp show global</span>.</p>
+<div class="tw"><table><tr><th>Perfil</th><th>CongestionProvider</th><th>EcnCapability</th></tr>
+<tr><td>Internet</td><td>CUBIC</td><td>Disabled</td></tr><tr><td>Datacenter</td><td>CUBIC</td><td>Disabled</td></tr><tr><td>Compat</td><td>NewReno</td><td>Disabled</td></tr></table></div>
+<p style="margin:6px 0 0">O <span class="mono">netsh</span> confirmou "Funcionalidade ECN: disabled" e "RTO Inicial: 1000", o 1 s da RFC 6298 visto na aula 9.6.</p>
+<details><summary>Desafio</summary><p>No PowerShell: <span class="mono">Get-NetTCPSetting | Select-Object SettingName, CongestionProvider, EcnCapability</span>. No Linux do laboratório: <span class="mono">sysctl net.ipv4.tcp_congestion_control net.ipv4.tcp_available_congestion_control net.ipv4.tcp_ecn</span>. Compare os dois sistemas e explique o que <span class="mono">tcp_ecn = 2</span> faz numa conexão com o PC Windows.</p></details>
+<h3>Critério de aprovação</h3><p>A tabela dos cenários 4 e 5 com a previsão de Mathis ao lado de cada medida; um parágrafo explicando por que o CUBIC fica acima da fórmula e o UDP não recua; e a comparação entre o algoritmo e o ECN do Linux e do Windows.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:260px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+.cam{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.cam span{border:1px solid currentColor;border-radius:8px;padding:4px 8px;font-size:13px}
+.cam b{font-size:12px;font-weight:600}
+ul.li{margin:6px 0 0;padding-left:20px}ul.li li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const vlan=s=>{s=String(s).trim();return/^\d{1,4}$/.test(s)&&+s>=1&&+s<=4094?+s:NaN};
+const MODO={l:"Modo local (comutação central)",f:"FlexConnect, comutação local",k:"FlexConnect, comutação central",a:"Autônomo"};
+
+/* ---------- 1. caminho ---------- */
+function caminho(m,vc,vg,wlc,seg){const tunel=m==="l"||m==="k",r={tunel};
+ r.etapas=tunel?[["Cliente","rádio"],["AP",`túnel CAPWAP, VLAN ${vg}`],["Switch",`túnel CAPWAP`],["WLC",`VLAN ${vc}`],["Rede",""]]:[["Cliente","rádio"],["AP",`${vc===vg?"sem etiqueta":"etiqueta"}, VLAN ${vc}`],["Switch",`VLAN ${vc}`],["Rede",""]];
+ r.mac=tunel?`na porta da <b>WLC</b>, VLAN ${vc}`:`na porta do <b>AP</b>, VLAN ${vc}`;
+ r.onde=tunel?`no trunk da <b>WLC</b>`:vc===vg?`como VLAN nativa do trunk do <b>AP</b>`:`no trunk do <b>AP</b>`;
+ if(wlc)r.q=["ok","Funcionando.","Todos os caminhos estão de pé."];
+ else if(m==="a")r.q=["ok","Continua.","O AP autônomo não depende de controladora."];
+ else if(m==="l")r.q=["ruim","Para.","Sem a WLC, o túnel não tem destino. A saída é o AP se registrar numa controladora secundária."];
+ else if(m==="k")r.q=["ruim","Esta rede para.","O AP fica independente, mas a saída desta rede era a WLC. Mude-a para comutação local se ela precisa sobreviver."];
+ else r.q=seg==="x"?["med","Continua para quem já está conectado.","Quem chega precisa do servidor RADIUS. Se ele fica do outro lado do link que caiu, não entra. Solução: um servidor acessível na filial."]:["ok","Continua.","O AP usa a última configuração e atende até clientes novos, pois a senha é conferida por ele."];
+ return r}
+
+/* ---------- 2. porta ---------- */
+const TODAS=()=>{const s=new Set();for(let i=1;i<=4094;i++)s.add(i);return s};
+function listaV(t){const s=new Set();for(const p of t.replace(/\s/g,"").split(",")){const m=/^(\d+)(?:-(\d+))?$/.exec(p);if(!m)return null;const a=+m[1],b=+(m[2]||m[1]);if(a<1||b>4094||a>b)return null;for(let i=a;i<=b;i++)s.add(i)}return s}
+function lePorta(t){const c={modo:null,acc:1,nat:1,al:null,pf:null,bg:false,poe:true,down:false,E:[],linhas:0};
+ t.split(/\r?\n/).forEach(l=>{l=l.trim().toLowerCase().replace(/^\S*\(config[^)]*\)#\s*/,"").replace(/\s+/g," ");if(!l||l==="!"||l.startsWith("interface"))return;let m;c.linhas++;
+  if(m=/^switchport mode (\S+)/.exec(l))c.modo=m[1];else if(m=/^switchport access vlan (\d+)$/.exec(l))c.acc=+m[1];else if(m=/^switchport trunk native vlan (\d+)$/.exec(l))c.nat=+m[1];
+  else if(m=/^switchport trunk allowed vlan (add |remove |except )?(.+)$/.exec(l)){const op=(m[1]||"").trim(),v=m[2];if(!op&&v==="all")c.al=null;else if(!op&&v==="none")c.al=new Set();else{const s=listaV(v);if(!s){c.E.push(`Lista de VLANs inválida: "${esc(v)}".`);return}
+    if(!op)c.al=s;else if(op==="except"){const x=TODAS();s.forEach(i=>x.delete(i));c.al=x}else{const b=c.al?new Set(c.al):TODAS();s.forEach(i=>op==="add"?b.add(i):b.delete(i));c.al=b}}}
+  else if(/^no spanning-tree portfast/.test(l))c.pf=null;else if(m=/^spanning-tree portfast( edge)?( trunk)?$/.exec(l))c.pf=m[2]?"trunk":"acesso";else if(/^spanning-tree bpduguard enable/.test(l))c.bg=true;else if(/^power inline never/.test(l))c.poe=false;else if(/^power inline/.test(l))c.poe=true;else if(l==="shutdown")c.down=true;else if(l==="no shutdown")c.down=false});
+ return c}
+function revisa(c,m,vg,V){const E=[],A=[],trunk=m==="f"||m==="a";
+ if(c.down)E.push("A porta está desligada (<span class='mono'>shutdown</span>).");if(!c.poe)E.push("O PoE está desligado: o AP só liga com fonte própria.");
+ if(!c.modo)A.push("O modo da porta não está definido. Declare <span class='mono'>switchport mode</span>.");
+ const md=c.modo||"?";
+ if(trunk){if(md==="access")E.push(`A porta é de acesso: só a VLAN ${c.acc} passa, e as outras redes ficam sem tráfego. Use trunk.`);
+  else{if(c.nat!==vg)E.push(`A VLAN nativa é ${c.nat}, e a gerência do AP é ${vg}. O AP não pega o endereço certo.`);
+   const f=[vg,...V].filter((v,i,a)=>a.indexOf(v)===i&&c.al&&!c.al.has(v));if(f.length)E.push(`Fora do trunk: VLAN ${f.join(", ")}.${f.some(v=>V.includes(v))?" Os clientes conectam e ficam sem endereço.":""}`);
+   if(!c.al)A.push("Todas as VLANs passam. Limite às necessárias.");else{const x=[...c.al].filter(v=>v!==vg&&!V.includes(v));if(x.length)A.push(`${x.length>1?`Sobram ${x.length} VLANs`:"Sobra 1 VLAN"} no trunk${x.length<=6?": "+x.join(", "):""}.`)}}}
+ else{if(md==="trunk"){if(c.nat!==vg)E.push(`É trunk com VLAN nativa ${c.nat}, mas o AP fala sem etiqueta na gerência (VLAN ${vg}).`);else if(c.al&&!c.al.has(vg))E.push(`A VLAN de gerência ${vg} não passa no trunk.`);else A.push("Funciona, mas o trunk é desnecessário: os dados vão no túnel. Use acesso.")}
+  else if(c.acc!==vg)E.push(`A porta está na VLAN ${c.acc}, e a gerência do AP é a ${vg}.`)}
+ const quer=md==="trunk"?"trunk":"acesso";
+ if(!c.pf)A.push("Falta o PortFast.");else if(quer==="trunk"&&c.pf!=="trunk")A.push("Em trunk, o PortFast só vale com a palavra <span class='mono'>trunk</span>.");
+ if(!c.bg)A.push("Sem BPDU guard nesta porta. Confira se ele está ativo no modo global.");return{E,A}}
+const PTA=[["FlexConnect certo","f","50","10,20","switchport mode trunk\nswitchport trunk native vlan 50\nswitchport trunk allowed vlan 10,20,50\nspanning-tree portfast trunk\nspanning-tree bpduguard enable\npower inline auto"],["Falta uma VLAN","f","50","10,90","switchport mode trunk\nswitchport trunk native vlan 50\nswitchport trunk allowed vlan 10,50\nspanning-tree portfast trunk\nspanning-tree bpduguard enable"],["Local certo","l","50","10,90","switchport mode access\nswitchport access vlan 50\nspanning-tree portfast\nspanning-tree bpduguard enable"],["Trunk \"por garantia\"","l","50","10,90","switchport mode trunk\nswitchport trunk native vlan 50\nspanning-tree portfast"],["FlexConnect em acesso","f","50","10,90","switchport mode access\nswitchport access vlan 50\nspanning-tree portfast"]];
+
+/* ---------- 3. opção 43 ---------- */
+const leIp=s=>{const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s.trim());return m&&m.slice(1).every(x=>+x<=255)?m.slice(1).map(Number):null};
+const h2=n=>n.toString(16).padStart(2,"0");
+function op43(t){t=t.trim();if(!t)return{E:["Digite um ou mais endereços, ou cole o hexadecimal."]};
+ const ps=t.split(/[\s,;]+/).filter(Boolean);
+ if(ps.some(p=>/^\d{1,3}(\.\d{1,3}){3}$/.test(p))){const I=ps.map(leIp),r=I.findIndex(x=>!x);if(r>=0)return{E:[`"${esc(ps[r])}" não é um endereço IPv4 válido.`]};if(I.length>16)return{E:["Use no máximo 16 controladoras."]};
+  const hx="f1"+h2(I.length*4)+I.map(i=>i.map(h2).join("")).join("");return{ips:I.map(i=>i.join(".")),hx}}
+ const hx=t.toLowerCase().replace(/^option 43 hex /,"").replace(/0x/g,"").replace(/[\s.:\-]/g,"");
+ if(!/^[0-9a-f]+$/.test(hx))return{E:["Não reconheci. Use endereços como 10.10.50.2 ou o hexadecimal, como f1040a0a3202."]};if(hx.length%2)return{E:["O hexadecimal tem número ímpar de dígitos: falta ou sobra um."]};
+ const b=hx.match(/../g).map(x=>parseInt(x,16));if(b[0]!==0xf1)return{E:[`O primeiro byte é ${h2(b[0])}. Para indicar a controladora, o tipo é f1.`]};if(b.length<6)return{E:["Está curto demais: faltam o tamanho ou o endereço."]};
+ const n=b.length-2;if(b[1]!==n)return{E:[`O tamanho declarado é ${b[1]}, mas há ${n} bytes de endereço. O correto seria ${n%4?"um múltiplo de 4":h2(n)}.`]};if(n%4)return{E:["O tamanho precisa ser múltiplo de 4: são 4 bytes por controladora."]};
+ const ips=[];for(let i=2;i<b.length;i+=4)ips.push(b.slice(i,i+4).join("."));return{ips,hx,lido:true}}
+
+/* ---------- 4. roaming ---------- */
+function troca(m,v1,v2,seg,ft){const igual=v1===v2,wlc=m==="l",R={};R.ip=igual||wlc;
+ R.txIp=igual?`Mesmo endereço: a VLAN é a mesma (${v1}).`:wlc?`Mesmo endereço: a WLC leva o tráfego de volta à VLAN ${v1} (ancoragem).`:`Endereço novo, da VLAN ${v2}.`;
+ R.con=R.ip?"As conexões continuam.":"As conexões TCP caem, e os aplicativos precisam reconectar.";
+ R.mac=wlc?"O MAC do cliente continua na porta da WLC.":`O MAC do cliente passa para a porta do AP novo, VLAN ${v2}.`;
+ R.t=seg==="p"?["ok","Em WPA2, só a troca de chaves com o AP novo. Em WPA3, em geral, também a prova da senha."]:ft?["ok","O 802.11r dispensa a nova consulta ao servidor."]:["med","Sem 802.11r nem chave em cache, o AP novo consulta o servidor de novo: risco para voz."];return R}
+
+/* ---------- 5. estados ---------- */
+const EST=["discovery","dtls setup","join","image data","configure","run"];
+const FAL=[["Procura a WLC e não recebe resposta útil.","Confira o endereço IP do AP, a opção 43, o DNS e a rota até a WLC. O firewall deve liberar UDP 5246 e 5247."],["Achou a WLC, mas o canal cifrado não abriu.","Confira a data e a hora da WLC, os certificados e se a UDP 5246 passa nos dois sentidos."],["O canal abriu, mas a entrada não se completou.","Leia o motivo no log da WLC. Candidatos: modelo não aceito por aquela versão, país diferente ou limite de APs."],["Está baixando o sistema.","Espere: ao terminar, o AP reinicia. Se repetir sempre, confira a versão na WLC e a qualidade do link."],["Entrou e está recebendo a configuração.","Se parar aqui, veja no log da WLC qual perfil foi aplicado."],["Registrado e funcionando.","Se não há sinal, o AP não recebeu redes ou o rádio está desligado na WLC."]];
+function estados(t){const L=[];t.split(/\r?\n/).forEach(l=>{const m=/capwap state:\s*(discovery|dtls setup|join|image data|configure|run)\b/i.exec(l);if(m)L.push(EST.indexOf(m[1].toLowerCase()))});return L}
+const LGS=[["Entrada completa","CAPWAP State: Discovery\nCAPWAP State: DTLS Setup\nCAPWAP State: Join\nCAPWAP State: Image Data\nCAPWAP State: Configure\nCAPWAP State: Run"],["Só procura","CAPWAP State: Discovery\nCAPWAP State: Discovery\nCAPWAP State: Discovery"],["Trava no DTLS","CAPWAP State: Discovery\nCAPWAP State: DTLS Setup\nCAPWAP State: Discovery\nCAPWAP State: DTLS Setup\nCAPWAP State: Discovery"],["Caiu depois de entrar","CAPWAP State: Discovery\nCAPWAP State: DTLS Setup\nCAPWAP State: Join\nCAPWAP State: Configure\nCAPWAP State: Run\nCAPWAP State: Discovery"]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const CAM=[["Modo local","l","10","50","1","p"],["FlexConnect na filial","f","90","50","1","p"],["Filial sem WLC","f","90","50","0","p"],["Sem WLC, com 802.1X","f","10","50","0","x"],["Modo local sem WLC","l","10","50","0","p"]];
+ const R1=()=>{const a=vlan($("pC").value),g=vlan($("pG").value),o=$("pOut"),E=[];if(isNaN(a))E.push("VLAN do cliente: de 1 a 4094.");if(isNaN(g))E.push("VLAN do AP: de 1 a 4094.");if(E.length){o.innerHTML=erro(E);return}
+  const r=caminho($("pM").value,a,g,$("pW").value==="1",$("pS").value);
+  o.innerHTML=`<div class="cam">${r.etapas.map(e=>`<span>${e[0]}</span>${e[1]?`<b>${e[1]} →</b>`:""}`).join("")}</div><p style="margin:8px 0 0">O MAC do cliente aparece ${r.mac}. A VLAN ${a} precisa existir ${r.onde}.</p><p style="margin:6px 0 0"><span class="${r.q[0]}">${r.q[1]}</span> ${r.q[2]}</p>`};
+ ["pC","pG"].forEach(i=>$(i).oninput=R1);["pM","pW","pS"].forEach(i=>$(i).onchange=R1);document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const p=CAM[+b.dataset.c];["pM","pC","pG","pW","pS"].forEach((i,k)=>$(i).value=p[k+1]);R1()});document.querySelector("[data-c]").click();
+ /* 2 */
+ const R2=()=>{const g=vlan($("tG").value),vs=$("tV").value.trim(),S=vs?listaV(vs):null,o=$("tOut"),E=[];if(isNaN(g))E.push("VLAN de gerência: de 1 a 4094.");if(!S)E.push("VLANs das redes: use números separados por vírgula, como 10,90.");const c=lePorta($("tI").value);if(!c.linhas)E.push("Cole a configuração da interface.");E.push(...c.E);if(E.length){o.innerHTML=erro(E);return}
+  const r=revisa(c,$("tM").value,g,[...S]);
+  o.innerHTML=(r.E.length?`<p style="margin:0"><span class="ruim">Corrija:</span></p><ul class="li">${r.E.map(x=>`<li>${x}</li>`).join("")}</ul>`:`<p style="margin:0"><span class="ok">A porta atende a este AP.</span></p>`)+(r.A.length?`<p style="margin:8px 0 0"><span class="med">Melhore:</span></p><ul class="li">${r.A.map(x=>`<li>${x}</li>`).join("")}</ul>`:"")};
+ ["tG","tV","tI"].forEach(i=>$(i).oninput=R2);$("tM").onchange=R2;document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const p=PTA[+b.dataset.t];["tM","tG","tV","tI"].forEach((i,k)=>$(i).value=p[k+1]);R2()});document.querySelector("[data-t]").click();
+ /* 3 */
+ const O43=["10.10.50.2","192.168.10.5, 192.168.10.20","f104.0a0a.3202","f1080a0a3202"];
+ const R3=()=>{const r=op43($("oI").value),o=$("oOut");if(r.E){o.innerHTML=erro(r.E);return}const pt=r.hx.match(/.{1,4}/g).join(".");
+  o.innerHTML=`<div class="tw"><table><tr><td>Tipo</td><td class="mono">f1</td></tr><tr><td>Tamanho</td><td class="mono">${r.hx.slice(2,4)}</td><td>${r.ips.length} × 4 = ${r.ips.length*4} bytes</td></tr>${r.ips.map((ip,i)=>`<tr><td>Controladora ${i+1}</td><td class="mono">${r.hx.substr(4+8*i,8)}</td><td>${ip}</td></tr>`).join("")}</table></div><p style="margin:8px 0 0">Cisco IOS: <span class="mono">option 43 hex ${pt}</span></p>${r.ips.length===1?`<p style="margin:6px 0 0">Packet Tracer 9.0.1: <span class="mono">option 43 ip ${r.ips[0]}</span></p>`:""}`};
+ $("oI").oninput=R3;document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{$("oI").value=O43[+b.dataset.o];R3()});document.querySelector("[data-o]").click();
+ /* 4 */
+ const ROA=[["Mesma VLAN","f","10","10","p","0"],["VLANs diferentes","f","10","20","p","0"],["Com WLC","l","10","20","p","0"],["Voz com 802.1X","l","10","10","x","0"],["Voz com 802.11r","l","10","10","x","1"]];
+ const R4=()=>{const a=vlan($("aA").value),b=vlan($("aB").value),o=$("aOut");if(isNaN(a)||isNaN(b)){o.innerHTML=erro(["VLANs: de 1 a 4094."]);return}const r=troca($("aM").value,a,b,$("aS").value,$("aF").value==="1");
+  o.innerHTML=`<p style="margin:0"><span class="${r.ip?"ok":"ruim"}">${r.txIp}</span> ${r.con}</p><p style="margin:6px 0 0">${r.mac}</p><p style="margin:6px 0 0"><b>Tempo:</b> <span class="${r.t[0]}">${r.t[1]}</span></p>`};
+ ["aA","aB"].forEach(i=>$(i).oninput=R4);["aM","aS","aF"].forEach(i=>$(i).onchange=R4);document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const p=ROA[+b.dataset.a];["aM","aA","aB","aS","aF"].forEach((i,k)=>$(i).value=p[k+1]);R4()});document.querySelector("[data-a]").click();
+ /* 5 */
+ const NOM=["Discovery","DTLS Setup","Join","Image Data","Configure","Run"];
+ const R5=()=>{const L=estados($("lI").value),o=$("lOut");if(!L.length){o.innerHTML=erro(["Não achei linhas \"CAPWAP State: …\". Cole a saída do console do AP."]);return}
+  const u=L[L.length-1],mx=Math.max(...L),voltas=L.filter(x=>x===0).length,caiu=mx===5&&u!==5,f=u===5?5:mx===3&&u<3?3:mx;
+  o.innerHTML=`<div class="cam">${NOM.map((n,i)=>`<span class="${i<=mx?"ok":"muted"}">${n}</span>`).join("")}</div><p style="margin:8px 0 0">`+(caiu?`<span class="ruim">Estava funcionando e caiu.</span> Agora está em ${NOM[u]}. Confira o link até a WLC, a própria WLC e a energia do AP.`:`<span class="${f===5?"ok":f===3?"med":"ruim"}">${FAL[f][0]}</span> ${FAL[f][1]}`)+`</p>${voltas>1?`<p style="margin:6px 0 0">Recomeçou ${voltas-1} ${voltas===2?"vez":"vezes"}.</p>`:""}`};
+ $("lI").oninput=R5;document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lI").value=LGS[+b.dataset.l][1];R5()});document.querySelector("[data-l]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.4 — Arquiteturas de WLAN corporativa",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCNA v2.0 2.2 e 5.3 · Com resultados de testes no Packet Tracer",
+deck:window.DECK,
+mapa:{centro:["Wi-Fi","corporativo"],ramos:[["Arquitetura",["autônomo","WLC","nuvem"]],["Registro",["opção 43","DTLS","Join"]],["CAPWAP",["controle 5246","dados 5247"]],["Dados",["central","local","tabela MAC"]],["Porta",["acesso","trunk","PoE e PortFast"]],["Mobilidade",["mesma VLAN","ancoragem","802.11r"]]]},
+anim:{html:`<div class="card"><h2>Por onde saem os dados?</h2>
+<div class="form"><label for="pM">Modo do AP</label>${op("pM",Object.entries(MODO))}<label for="pC">VLAN do cliente</label><input id="pC" inputmode="numeric" autocomplete="off"><label for="pG">VLAN de gerência do AP</label><input id="pG" inputmode="numeric" autocomplete="off"><label for="pW">WLC</label>${op("pW",[["1","no ar"],["0","fora do ar"]])}<label for="pS">Segurança</label>${op("pS",[["p","senha ou aberta"],["x","802.1X (RADIUS)"]])}</div>
+${bt("c",["Modo local","FlexConnect na filial","Filial sem WLC","Sem WLC, com 802.1X","Modo local sem WLC"])}<div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Revisar a porta do AP</h2>
+<div class="form"><label for="tM">Modo do AP</label>${op("tM",Object.entries(MODO))}<label for="tG">VLAN de gerência do AP</label><input id="tG" inputmode="numeric" autocomplete="off"><label for="tV">VLANs das redes Wi-Fi</label><input id="tV" autocomplete="off"></div>
+<label class="rot" for="tI">Configuração da interface</label><textarea id="tI" class="cola" spellcheck="false"></textarea>
+${bt("t",PTA.map(p=>esc(p[0])))}<div class="reco" id="tOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Use os comandos por extenso, como aparecem no <span class="mono">show running-config</span>.</p></div>
+<div class="card"><h2>Opção 43</h2>
+<label class="rot" for="oI">Endereços das controladoras ou hexadecimal</label><input id="oI" class="mono" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false">
+${bt("o",["Uma controladora","Duas","Ler hexadecimal","Com erro"])}<div class="reco" id="oOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Formato dos APs Cisco. Outros fabricantes usam o campo de outro modo.</p></div>
+<div class="card"><h2>Trocar de AP</h2>
+<div class="form"><label for="aM">Modo dos APs</label>${op("aM",[["l","modo local, mesma WLC"],["f","FlexConnect, comutação local"],["a","autônomos"]])}<label for="aA">VLAN no AP antigo</label><input id="aA" inputmode="numeric" autocomplete="off"><label for="aB">VLAN no AP novo</label><input id="aB" inputmode="numeric" autocomplete="off"><label for="aS">Segurança</label>${op("aS",[["p","senha ou aberta"],["x","802.1X (RADIUS)"]])}<label for="aF">802.11r</label>${op("aF",[["0","não"],["1","sim"]])}</div>
+${bt("a",["Mesma VLAN","VLANs diferentes","Com WLC","Voz com 802.1X","Voz com 802.11r"])}<div class="reco" id="aOut" aria-live="polite"></div></div>
+<div class="card"><h2>Onde o AP parou?</h2>
+<label class="rot" for="lI">Linhas do console do AP</label><textarea id="lI" class="cola" spellcheck="false"></textarea>
+${bt("l",LGS.map(p=>p[0]))}<div class="reco" id="lOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Sequências de exercício, com os nomes de estado que a Cisco documenta para os APs do Catalyst 9800.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>CAPWAP</h2><table><tr><td>Controle</td><td>UDP 5246</td><td>cifrado (DTLS)</td></tr><tr><td>Dados</td><td>UDP 5247</td><td>cifra opcional</td></tr></table></div>
+<div class="card"><h2>Modo e porta</h2><table><tr><th>Modo</th><th>Porta</th><th>MAC do cliente</th></tr><tr><td>Local</td><td>acesso</td><td>porta da WLC</td></tr><tr><td>FlexConnect, comutação local</td><td>trunk</td><td>porta do AP</td></tr><tr><td>Autônomo</td><td>trunk</td><td>porta do AP</td></tr></table></div>
+<div class="card"><h2>Sintoma e suspeito</h2><table><tr><td>AP sem luz</td><td>PoE, cabo</td></tr><tr><td>AP sem IP</td><td>VLAN da porta, DHCP</td></tr><tr><td>Preso em Discovery</td><td>opção 43, DNS, rota</td></tr><tr><td>Preso no DTLS</td><td>certificado, hora, firewall</td></tr><tr><td>Conecta e fica em 169.254</td><td>VLAN fora do trunk</td></tr></table></div>`,
+sim:{titulo:"Simulação: Wi-Fi corporativo",intro:"Escolha a melhor resposta.",fim:"Modo do AP primeiro; ele define a porta, o caminho e a queda.",casos:[
+{p:"🏥 120 farmácias com 2 APs cada. O link com a matriz cai com frequência.",o:["Nuvem ou FlexConnect com comutação local","Modo local com a WLC na matriz"],c:0,e:"O Wi-Fi da loja não pode depender do link."},
+{p:"🔌 AP em modo local. Como configurar a porta?",o:["Acesso, VLAN de gerência dos APs","Trunk com todas as VLANs"],c:0,e:"Os dados vão no túnel."},
+{p:"📵 FlexConnect: a rede CORP funciona; VISITANTES conecta e fica em 169.254.",o:["Ver se a VLAN de visitantes passa no trunk do AP","Trocar a senha"],c:0,e:"Rádio e associação já funcionaram."},
+{p:"🛰️ APs da nova sub-rede não acham a WLC; os da sub-rede dela, sim.",o:["Configurar a opção 43 ou o DNS","Trocar os APs"],c:0,e:"O broadcast não passa pelo roteador."},
+{p:"🧱 O AP acha a WLC e trava em DTLS Setup. Há um firewall no meio.",o:["Conferir a UDP 5246 nos dois sentidos e os certificados","Aumentar a potência"],c:0,e:"O rádio ainda nem entrou em cena."},
+{p:"🔎 O MAC do notebook aparece na porta da WLC, e não na do AP.",o:["Normal na comutação central","Erro na tabela do switch"],c:0,e:"O quadro sai do túnel na WLC."},
+{p:"📞 A voz corta ao andar; a rede usa 802.1X.",o:["Testar 802.11r com os telefones","Criar uma VLAN por andar"],c:0,e:"VLAN por andar pioraria. Teste antes: aparelhos antigos podem não aceitar."},
+{p:"♻️ Um AP novo reiniciou sozinho 5 minutos depois de ligado.",o:["Esperar e ver se baixou nova versão","Devolver o AP"],c:0,e:"Reiniciar depois de baixar a imagem é normal."}]},
+quiz:[
+{p:"Porta do CAPWAP para controle:",o:["UDP 5246","UDP 5247","TCP 443"],c:0,e:"A 5247 é a dos dados dos clientes."},
+{p:"No modo local, os dados dos clientes:",o:["Vão em túnel até a WLC","Saem direto no switch","Passam pela nuvem"],c:0,e:"Por isso a porta do AP só precisa de uma VLAN."},
+{p:"Um AP autônomo com 3 SSIDs em 3 VLANs usa porta:",o:["Trunk","De acesso","Roteada"],c:0,e:"Ele entrega cada rede ao switch com a etiqueta da VLAN."},
+{p:"Na opção 43, f1 é:",o:["O tipo","O tamanho","O endereço"],c:0,e:"Depois vêm o tamanho e os endereços."},
+{p:"O tamanho para duas controladoras é:",o:["08","02","04"],c:0,e:"São 4 bytes por endereço IPv4."},
+{p:"No trunk de um FlexConnect, a gerência do AP vai:",o:["Na VLAN nativa","Na VLAN dos visitantes","No túnel"],c:0,e:"Ela segue sem etiqueta; as redes dos SSIDs vão etiquetadas."},
+{p:"Roaming na mesma VLAN:",o:["Mantém o IP","Troca o IP","Exige novo DHCP"],c:0,e:"O switch só reaprende a porta do cliente."},
+{p:"A ancoragem serve para:",o:["Manter o IP entre VLANs diferentes","Fixar o AP no teto","Escolher o canal"],c:0,e:"O tráfego volta em túnel à VLAN original."},
+{p:"Na gerência em nuvem, os dados dos usuários:",o:["Não passam pela nuvem","Passam todos pela nuvem","Ficam gravados no AP"],c:0,e:"Só a configuração e o monitoramento passam por lá."},
+{p:"O RRM ajusta:",o:["Canais e potência","Senhas","Endereços IP"],c:0,e:"A WLC usa o que cada AP ouve dos vizinhos."}],
+flash:[["WLC","Controladora dos APs leves."],["AP leve","Depende da controladora."],["CAPWAP","Protocolo entre o AP e a WLC."],["UDP 5246","CAPWAP, controle."],["UDP 5247","CAPWAP, dados."],["DTLS","TLS adaptado ao UDP."],["Modo local","Comutação central, pelo túnel."],["FlexConnect","Pode entregar os dados no switch local."],["Standalone","FlexConnect sem contato com a WLC."],["Opção 43","O DHCP conta onde está a WLC."],["Ancoragem","Volta o tráfego à VLAN original."],["802.11r","Troca de AP sem nova consulta 802.1X."],["RRM","Ajuste automático de canal e potência."],["Porta do modo local","Acesso, VLAN de gerência."],["Monitor","Modo de AP que só escuta."]]
+});
+</script>
+</body>
+</html>

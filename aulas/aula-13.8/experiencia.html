@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.cks label{display:block;margin:4px 0;font-size:14px}
+.barra{display:inline-block;height:10px;background:var(--pri,#2563eb);border-radius:3px;vertical-align:middle}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=s=>/^\d{1,5}(\.\d{1,3})?$/.test(String(s).trim().replace(",","."))?+String(s).trim().replace(",","."):NaN;
+
+/* ---------- 1. ordem ---------- */
+const ET=["Entrar na rede (Wi-Fi e 802.1X)","Pedir endereço (DHCP)","Achar o MAC do gateway (ARP)","Resolver o nome (DNS)","Atravessar a rede interna (VLAN, rotas)","Sair para a Internet (NAT)","Abrir a conexão (TCP)","Fechar o cadeado (TLS)","Pedir a página (HTTP)"];
+const EMB=[4,7,1,8,0,5,3,6,2];
+
+/* ---------- 2. até o primeiro byte ---------- */
+function ttfb(res,aut,cache,rtt,ver,srv){const dns=cache?res:res+aut,L=[["DNS",dns]];if(ver==="quic"){L.push(["QUIC + TLS (um aperto só)",rtt])}else{L.push(["TCP",rtt]);L.push([ver==="t12"?"TLS 1.2 (duas idas e voltas)":"TLS 1.3",ver==="t12"?2*rtt:rtt])}L.push(["HTTP até o 1º byte",rtt+srv]);return L}
+
+/* ---------- 3. leitor do curl ---------- */
+function curl(t){const v={};for(const m of t.matchAll(/\b(dns|tcp|tls|ttfb|total)=(\d+(?:\.\d+)?)/g))v[m[1]]=+m[2];const f=["dns","tcp","tls","ttfb"].filter(k=>!(k in v));if(f.length)return{erro:"Faltam: "+f.join(", ")+". Use o comando da prática."};const semTLS=v.tls===0;const tls=semTLS?v.tcp:v.tls;if(!(v.dns<=v.tcp&&v.tcp<=tls&&tls<=v.ttfb))return{erro:"Os tempos do curl se somam: cada um deve ser maior ou igual ao anterior."};const L=[["DNS",v.dns],["TCP",v.tcp-v.dns],[semTLS?"TLS (não houve: http://)":"TLS",tls-v.tcp],["HTTP até o 1º byte",v.ttfb-tls]].map(([n,s])=>[n,Math.round(s*10000)/10]);return{L}}
+
+/* ---------- 4. dividir ao meio ---------- */
+const TE=["Tem endereço válido (não 169.254)","Ping ao gateway responde","Ping ao IP do servidor responde","nslookup devolve o endereço do site","Test-NetConnection &lt;IP&gt; -Port 443 abre","A página abre no navegador"];
+const DG=[["Etapas 1 e 2: entrar na rede e pedir endereço. Vá de baixo para cima.","ipconfig /all; filtro dhcp"],["Etapa 3 ou a rede local: ARP, VLAN, gateway.","arp -a; filtro arp"],["Etapas 5 e 6: caminho interno, NAT ou saída.","tracert &lt;IP&gt;; show ip nat translations"],["Etapa 4: DNS. O caminho funciona, o nome não.","nslookup www.example.com &lt;outro resolvedor&gt;"],["Etapa 7: a porta não abre. Firewall ou servidor fora.","filtro tcp.flags.syn == 1: SYN sem resposta ou RST"],["Etapas 8 e 9: cadeado ou página. Erro de certificado, proxy ou código 4xx/5xx.","curl.exe -v https://www.example.com"]];
+function divide(p){const q=[...p],N=[];if(!q[2]&&q[4]){q[2]=true;N.push("O ping ao servidor falhou, mas a porta 443 abriu: muitos servidores bloqueiam o ping. O caminho está bom.")}const f=q.indexOf(false);if(f<0)return{f:-1,N};if(q.slice(f+1).some(Boolean))N.push("Um teste mais acima passou depois de um que falhou. Confira se o teste que falhou foi feito do jeito certo.");return{f,N}}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");
+ $("oC").onclick=()=>{const v=EMB.map((_,i)=>$("o"+i).value);if(v.some(x=>!x)){$("oOut").innerHTML=er(["Numere todas as etapas."]);return}if(new Set(v).size<9){$("oOut").innerHTML=er(["Cada número só pode aparecer uma vez."]);return}let a=0;const R=EMB.map((e,i)=>{const c=+v[i]===e+1;if(c)a++;return`<li><span class="${c?"ok":"ruim"}">${c?"✓":"✗"}</span> ${esc(ET[e])}: ${e+1}ª${c?"":` (você pôs ${v[i]}ª)`}</li>`});$("oOut").innerHTML=`<p style="margin:0">${a} de 9 no lugar.</p><ul class="lis">${R.join("")}</ul>`};
+ const R2=()=>{const r=num($("tR").value),a=num($("tA").value),t=num($("tT").value),s=num($("tS").value),E=[];if(!(r>=0&&r<=5000))E.push("Resolvedor: de 0 a 5000 ms.");if(!(a>=0&&a<=5000))E.push("Autoritativo: de 0 a 5000 ms.");if(!(t>0&&t<=5000))E.push("RTT: de 1 a 5000 ms.");if(!(s>=0&&s<=5000))E.push("Servidor: de 0 a 5000 ms.");if(E.length){$("tOut").innerHTML=er(E);return}const L=ttfb(r,a,$("tC").checked,t,$("tV").value,s),tot=L.reduce((x,y)=>x+y[1],0),mx=Math.max(...L.map(x=>x[1]));$("tOut").innerHTML=`<table><tr><th>Etapa</th><th>ms</th><th></th></tr>${L.map(([n,v])=>`<tr><td>${n}</td><td>${Math.round(v*10)/10}</td><td><span class="barra" style="width:${mx?Math.max(2,Math.round(v/mx*120)):2}px"></span></td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${Math.round(tot*10)/10}</b></td><td></td></tr></table>`};["tR","tA","tT","tS"].forEach(i=>$(i).oninput=R2);["tC","tV"].forEach(i=>$(i).onchange=R2);
+ const PT=[["2","30","40","0",false,"t13"],["2","30","40","0",false,"t12"],["2","30","40","0",false,"quic"],["2","30","40","0",true,"t13"]];document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const p=PT[+b.dataset.t];["tR","tA","tT","tS"].forEach((i,k)=>$(i).value=p[k]);$("tC").checked=p[4];$("tV").value=p[5];R2()});document.querySelector("[data-t]").click();
+ const R3=()=>{const t=$("cB").value;if(t.length>2000){$("cOut").innerHTML=er(["Use até 2.000 caracteres."]);return}const r=curl(t);if(r.erro){$("cOut").innerHTML=er([r.erro]);return}const mx=Math.max(...r.L.map(x=>x[1])),lent=r.L.reduce((a,b)=>b[1]>a[1]?b:a);$("cOut").innerHTML=`<table><tr><th>Etapa</th><th>ms</th><th></th></tr>${r.L.map(([n,v])=>`<tr><td>${n}</td><td>${v}</td><td><span class="barra" style="width:${mx?Math.max(2,Math.round(v/mx*120)):2}px"></span></td></tr>`).join("")}</table><p style="margin:6px 0 0">Mais lenta: <b>${lent[0]}</b>.${r.L[0][1]<1?" O DNS veio do cache.":""}</p>`};$("cB").oninput=R3;
+ const PC=["dns=0.014999 tcp=0.037729 tls=0.073819 ttfb=0.107031 total=0.107115","dns=0.010322 tcp=0.146464 tls=0.292609 ttfb=0.442783 total=0.442971","dns=0.002 tcp=0.150 tls=0.120 ttfb=0.300","dns=0.010"];document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cB").value=PC[+b.dataset.c];R3()});document.querySelector("[data-c]").click();
+ const R4=()=>{const p=TE.map((_,i)=>$("d"+i).checked),{f,N}=divide(p);$("dOut").innerHTML=(f<0?`<p style="margin:0"><span class="ok">O caminho todo funciona.</span> Se está lento, meça a linha do tempo.</p>`:`<p style="margin:0"><span class="ruim">Procure aqui:</span> ${DG[f][0]}</p><p style="margin:4px 0 0">Próximo teste: <code>${DG[f][1]}</code></p>`)+N.map(x=>`<p style="margin:4px 0 0"><span class="med">●</span> ${x}</p>`).join("")};TE.forEach((_,i)=>$("d"+i).onchange=R4);
+ const PD=[[1,1,1,0,0,0],[1,1,0,1,1,1],[1,1,1,1,1,0],[0,0,0,0,0,0]];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{TE.forEach((_,i)=>$("d"+i).checked=!!PD[+b.dataset.d][i]);R4()});document.querySelector("[data-d]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" inputmode="decimal">`;
+const ck=(id,t)=>`<label><input type="checkbox" id="${id}"> ${t}</label>`;
+const rc=id=>`<div class="reco" id="${id}" aria-live="polite"></div>`;
+const PY=`import socket, ssl, sys, time
+
+def mede(host):
+    t0 = time.perf_counter()
+    ip = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]  # DNS
+    t1 = time.perf_counter()
+    s = socket.create_connection((ip, 443), timeout=10)                               # TCP
+    t2 = time.perf_counter()
+    ctx = ssl.create_default_context()
+    t = ctx.wrap_socket(s, server_hostname=host)                                      # TLS
+    t3 = time.perf_counter()
+    t.sendall(("GET / HTTP/1.1\\r\\nHost: " + host + "\\r\\nConnection: close\\r\\n\\r\\n").encode())
+    primeira = t.recv(1024)                                                          # HTTP
+    t4 = time.perf_counter()
+    versao = t.version()
+    t.close()
+    linha = primeira.split(b"\\r\\n")[0].decode(errors="replace")
+    return [("DNS", t1 - t0), ("TCP", t2 - t1), ("TLS " + versao[-3:], t3 - t2), ("HTTP até o 1º byte", t4 - t3)], linha
+
+if __name__ == "__main__":
+    host = sys.argv[1] if len(sys.argv) > 1 else "www.example.com"
+    for vez in (1, 2):
+        try:
+            etapas, linha = mede(host)
+        except socket.gaierror:
+            sys.exit("DNS: não achei o nome " + host)
+        except (OSError, ssl.SSLError) as e:
+            sys.exit("falhou: " + str(e))
+        total = sum(d for _, d in etapas)
+        print(f"Vez {vez} — {host} — resposta: {linha}")
+        for nome, d in etapas:
+            print(f"  {nome:20} {d * 1000:7.1f} ms  {'#' * max(1, round(d / total * 30))}")
+        print(f"  {'total':20} {total * 1000:7.1f} ms; mais lenta: {max(etapas, key=lambda e: e[1])[0]}")`,OUT=`Vez 1 — www.example.com — resposta: HTTP/1.1 200 OK
+  DNS                     14.4 ms  ##
+  TCP                     19.9 ms  ###
+  TLS 1.3                 42.3 ms  #######
+  HTTP até o 1º byte     116.4 ms  ##################
+  total                  193.1 ms; mais lenta: HTTP até o 1º byte
+Vez 2 — www.example.com — resposta: HTTP/1.1 200 OK
+  DNS                      0.7 ms  #
+  TCP                     44.4 ms  #######
+  TLS 1.3                 45.5 ms  #######
+  HTTP até o 1º byte      93.0 ms  ###############
+  total                  183.5 ms; mais lenta: HTTP até o 1º byte`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.8 — Integração: um dia na vida de uma requisição Web",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 1.6 e 2.4 · CCST 5.1 a 5.3",
+deck:window.DECK,
+mapa:{centro:["Um pedido Web",""],ramos:[["Entrar",["802.11","802.1X","DHCP"]],["Local",["ARP / ND","VLAN","gateway"]],["Nome",["DNS","cache"]],["Caminho",["rotas","ACL","NAT"]],["Conexão",["TCP","TLS 1.3","QUIC"]],["Página",["HTTP","servidor","proxy"]]]},
+anim:{html:`<div class="card"><h2>Ponha em ordem</h2><div class="form">${EMB.map((e,i)=>`<label for="o${i}">${ET[e]}</label><select id="o${i}"><option value="">nº</option>${ET.map((_,k)=>`<option>${k+1}</option>`).join("")}</select>`).join("")}</div><div class="ops"><button class="btn" id="oC">Conferir</button></div>${rc("oOut")}</div>
+<div class="card"><h2>Até o primeiro byte</h2><div class="form">${ci("tR","Resolvedor interno (ms)")}${ci("tA","Servidor autoritativo (ms)")}${ci("tT","RTT até o site (ms)")}${ci("tS","Trabalho do servidor (ms)")}<label for="tV">Versão</label><select id="tV"><option value="t13">TCP + TLS 1.3</option><option value="t12">TCP + TLS 1.2</option><option value="quic">QUIC + HTTP/3</option></select></div><div class="cks">${ck("tC","Nome já está no cache do resolvedor")}</div>${bt("t",["TLS 1.3","TLS 1.2","QUIC","Com cache"])}${rc("tOut")}</div>
+<div class="card"><h2>Leia o curl</h2><label class="mar" for="cB">Linha do <code>curl.exe -w</code> da prática</label><textarea id="cB" class="mono larg" rows="2" spellcheck="false"></textarea>${bt("c",["Medida comum","Medida lenta","Fora de ordem","Incompleta"])}${rc("cOut")}</div>
+<div class="card"><h2>Dividir ao meio</h2><p>Marque os testes que <b>funcionaram</b>:</p><div class="cks">${TE.map((t,i)=>ck("d"+i,t)).join("")}</div>${bt("d",["DNS fora","Ping bloqueado","Só a página","Nada funciona"])}${rc("dOut")}</div>`,init:initAnim},
+info:`<div class="card"><h2>O roteiro do chamado "não abre"</h2><table><tr><th>Teste</th><th>Se falhar, olhe</th></tr><tr><td><code>ipconfig /all</code></td><td>DHCP, Wi-Fi</td></tr><tr><td><code>ping</code> ao gateway</td><td>ARP, VLAN</td></tr><tr><td><code>ping</code> ao IP do servidor</td><td>rotas, NAT, saída</td></tr><tr><td><code>nslookup</code></td><td>DNS</td></tr><tr><td><code>Test-NetConnection -Port 443</code></td><td>firewall, servidor</td></tr><tr><td><code>curl.exe -v</code></td><td>TLS, proxy, HTTP</td></tr></table></div>
+<div class="card"><h2>Idas e voltas até o primeiro byte</h2><table><tr><th>Versão</th><th>Depois do DNS</th></tr><tr><td>TCP + TLS 1.2</td><td>4 RTT</td></tr><tr><td>TCP + TLS 1.3</td><td>3 RTT</td></tr><tr><td>QUIC + HTTP/3</td><td>2 RTT</td></tr></table><p>Mais o trabalho do servidor, que a conta da teoria deixa de fora.</p></div>
+<div class="card"><h2>Medido num PC com Windows 11</h2><p>Pedido HTTPS a <code>www.example.com</code>, em 21/12/2026, com o <code>etapas.py</code> da prática:</p><table><tr><th>Etapa</th><th>1ª vez</th><th>2ª vez</th></tr><tr><td>DNS</td><td>14,4 ms</td><td>0,7 ms (cache)</td></tr><tr><td>TCP</td><td>19,9 ms</td><td>44,4 ms</td></tr><tr><td>TLS 1.3</td><td>42,3 ms</td><td>45,5 ms</td></tr><tr><td>HTTP até o 1º byte</td><td>116,4 ms</td><td>93,0 ms</td></tr></table><p>Na 2ª vez, o TLS 1.3 levou quase o mesmo que o TCP; na 1ª, o dobro. A causa da espera do HTTP não foi medida: pode ser o servidor, a rede ou o próprio programa. Com o <code>curl</code>, no mesmo dia, ela ficou perto de 30 ms na maioria das vezes.</p></div>
+<div class="card"><h2>Quando o filtro não mostra a etapa</h2><ul class="lis"><li>Sem DHCP: o <code>renew</code> veio antes da captura.</li><li>Sem DNS: o navegador usa DNS sobre HTTPS; teste com <code>nslookup</code>.</li><li>Sem ClientHello do TLS: foi HTTP/3; acrescente <code>quic</code> ao filtro.</li></ul></div>`,
+sim:{titulo:"Simulação: a fila de chamados",intro:"Por onde você começa?",fim:"Você seguiu o pedido etapa por etapa.",casos:[
+{p:"💻 O notebook mostra 169.254.20.7.",o:["DHCP e entrada na rede","Servidor do site"],c:0,e:"169.254 é o Windows sem resposta do DHCP."},
+{p:"🌐 Por IP o site abre; pelo nome, não.",o:["DNS","NAT"],c:0,e:"O caminho funciona; o nome não."},
+{p:"🏢 Os sites internos abrem; os externos, não.",o:["NAT ou saída para a Internet","Cabo do notebook"],c:0,e:"Dentro funciona, fora não."},
+{p:"🚫 A porta 443 responde com RST.",o:["Firewall ou serviço recusando","DHCP"],c:0,e:"RST é recusa ativa."},
+{p:"🔒 Erro de certificado só na rede da empresa.",o:["Proxy com inspeção de TLS","Cabo de rede"],c:0,e:"A etapa 8 passa pelo proxy."},
+{p:"🐢 \"Está lento\", diz o usuário.",o:["Medir a linha do tempo","Reiniciar o roteador"],c:0,e:"Primeiro, onde o tempo vai."},
+{p:"📦 Páginas pequenas abrem; downloads grandes travam.",o:["MTU, com ping DF","DNS"],c:0,e:"O pacote grande não passa."},
+{p:"🧱 O ping ao servidor falha, mas a porta 443 abre.",o:["O caminho está bom; o ping é bloqueado","A rota caiu"],c:0,e:"A porta provou o caminho."}]},
+quiz:[
+{p:"Qual vem primeiro num pedido Web?",o:["DHCP","DNS","TLS"],c:0,e:"Sem endereço, nada mais funciona."},
+{p:"Para que serve o ARP neste caminho?",o:["Achar o MAC do gateway","Achar o IP do site","Cifrar a página"],c:0,e:"O site está fora da rede, então o quadro vai para o gateway."},
+{p:"Um endereço 169.254.x.x indica:",o:["O DHCP não respondeu","O DNS falhou","O site caiu"],c:0,e:"O Windows escolheu esse endereço por falta de resposta."},
+{p:"Quantas idas e voltas o TLS 1.3 gasta?",o:["Uma","Duas","Nenhuma"],c:0,e:"O TLS 1.2 gastava duas."},
+{p:"O QUIC junta:",o:["Conexão e cadeado","DNS e DHCP","ARP e NAT"],c:0,e:"Por isso, economiza uma ida e volta."},
+{p:"Se o UDP 443 é bloqueado, o navegador:",o:["Volta ao TCP","Desiste","Usa a porta 80"],c:0,e:"Fica um pouco mais lento, mas funciona."},
+{p:"\"Dentro funciona, fora não\" aponta para:",o:["NAT ou saída","Wi-Fi","DHCP"],c:0,e:"A rede interna já se provou boa."},
+{p:"Dividir ao meio começa por:",o:["Ping ao IP do servidor","Trocar o cabo","Abrir a página"],c:0,e:"Se responder, o caminho está bom, e você olha acima."},
+{p:"A conta das idas e voltas é um piso porque deixa de fora:",o:["O trabalho do servidor","A tradução do nome","A abertura do TCP"],c:0,e:"O nome, o TCP e o TLS já estão na conta."},
+{p:"Por que medir uma linha do tempo, e não só a média?",o:["Mostra qual etapa demorou","Fica mais curta","Dispensa a captura"],c:0,e:"A média diz quanto demorou, mas não onde."}],
+flash:[["Um dia na vida","Seguir um pedido do começo ao fim."],["DORA","Discover, Offer, Request, Ack."],["169.254","Sem resposta do DHCP."],["ARP do gateway","O MAC da saída da rede."],["DNS","Nome vira número; UDP 53."],["Cache","Resposta guardada; quase instantânea."],["NAT","Privado vira público na saída."],["RTT","Uma ida e volta."],["TCP","SYN, SYN-ACK, ACK: um RTT."],["TLS 1.3","Cadeado em um RTT."],["QUIC","Conexão e cadeado juntos, UDP 443."],["TTFB","Tempo até o primeiro byte."],["De baixo para cima","Sinais físicos, sem endereço."],["De cima para baixo","Só uma aplicação falha."],["Dividir ao meio","Começar pelo ping ao IP do servidor."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Meça um pedido</h2>
+<ol class="passos"><li>Salve o programa como <code>etapas.py</code>:</li></ol><pre class="mono">${esc(PY)}</pre>
+<ol class="passos" start="2"><li>Rode <code>python etapas.py</code>.</li></ol>
+<p><b>Resultado esperado</b> (os números mudam a cada rede; este foi o nosso):</p><pre class="mono">${esc(OUT)}</pre>
+<p>Confira: na teoria, o TCP e o TLS 1.3 gastam uma ida e volta cada. O TLS pode demorar mais, porque inclui o trabalho de cifra e de certificado. Na segunda vez, o DNS cai para perto de zero, por causa do cache.</p></div>
+<div class="card"><h2>2. Confira com o curl</h2><ol class="passos"><li>No PowerShell, rode:</li></ol><pre class="mono">curl.exe -s -o NUL -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\\n" https://www.example.com/</pre><ol class="passos" start="2"><li>Cole a linha no "Leia o curl", na aba Animação.</li></ol><p><b>Resultado esperado:</b> uma linha como <code>dns=0.007343 tcp=0.037853 tls=0.073848 ttfb=0.102435 total=0.102510</code>. Os tempos do curl se somam: cada um é contado desde o início.</p></div>
+<div class="card"><h2>3. No papel</h2><p>a) Resolvedor a 3 ms, autoritativo a 25 ms, servidor a 60 ms de RTT, TLS 1.3, cache vazio. Quanto até o primeiro byte? E com QUIC? b) Na captura do Exemplo 13.8.2 do módulo, o DNS levou 1503 ms. Qual a hipótese e o teste? c) O ping ao servidor falha, mas <code>Test-NetConnection -Port 443</code> abre. A rota caiu?</p>
+<details><summary>Gabarito</summary><p>a) 3 + 25 + 60 + 60 + 60 = 208 ms; com QUIC, 3 + 25 + 60 + 60 = 148 ms. b) O primeiro resolvedor não responde e o cliente espera antes de tentar o segundo; teste com <code>nslookup</code> apontando para cada resolvedor e compare os tempos. c) Não: a porta abriu, então o caminho funciona; o ping é que está bloqueado.</p></details>
+<h3>Critério de aprovação</h3><p>A linha do tempo com as quatro etapas, a etapa mais lenta apontada com uma hipótese, e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

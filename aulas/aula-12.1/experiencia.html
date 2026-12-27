@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.mar{display:block;font-size:14px;margin:6px 0}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+ul.lis{margin:6px 0 0;padding-left:20px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=s=>{s=String(s).trim().replace(",",".");return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const fmt=x=>(+x.toFixed(1)).toLocaleString("pt-BR");
+
+/* ---------- 1. risco ---------- */
+const NV=["","baixa","média","alta"],CT=[["n","Nenhum",0,0],["p","Preventivo: dificulta o ataque",1,0],["d","Detectivo: avisa cedo",0,1],["c","Corretivo: recupera rápido",0,1],["pc","Preventivo e corretivo",1,1]];
+const faixa=x=>x>=6?["ruim","alto"]:x>=3?["med","médio"]:["ok","baixo"];
+function risco(p,i,c){const k=CT.find(x=>x[0]===c),p2=Math.max(1,p-k[2]),i2=Math.max(1,i-k[3]);return{a:p*i,b:p2*i2,p2,i2}}
+
+/* ---------- 2. fila ---------- */
+const cvss=x=>x===0?"nenhuma":x<4?"baixa":x<7?"média":x<9?"alta":"crítica";
+function fila(c,e,k,x){if(c===0)return[5,"Rotina","A nota indica que não há impacto."];
+ if(k&&x)return[1,"Agora","Já é explorada, e o equipamento está exposto. Corrija ou isole imediatamente."];
+ if(k)return[2,"Nesta semana","Já é explorada. Dentro da rede, o atacante que entrar também pode usá-la."];
+ if(x&&(c>=9||e>=10))return[2,"Nesta semana","Exposta, e grave ou provável. Não espere que ela entre no catálogo."];
+ if(x||c>=9||e>=10)return[3,"Próxima janela","Há um fator de peso. Agende e acompanhe."];
+ if(c>=7)return[4,"Planejada","Grave, mas sem sinal de exploração nem exposição."];return[5,"Rotina","Corrija no ciclo normal."]}
+
+/* ---------- 3. política ---------- */
+function audita(o){const R=[],a=(v,t)=>R.push([v,t]),min=o.mfa?8:15;
+ a(o.min>=min,o.min>=min?`Mínimo de ${o.min}: atende ${o.mfa?"8, com outro fator":"15, como fator único"}.`:`Mínimo de ${o.min}: deveria ser ${min}${o.mfa?", com outro fator":", pois a senha é o único fator"}.`);
+ a(o.max>=64,o.max>=64?`Máximo de ${o.max}: aceita frases longas.`:`Máximo de ${o.max}: o recomendado é aceitar pelo menos 64.`);
+ a(!o.comp,o.comp?"Retire a exigência de maiúscula, número e símbolo.":"Sem regra de composição.");
+ a(!o.troca,o.troca?"Retire a troca por calendário. Exija a troca quando houver sinal de vazamento.":"Sem troca por calendário.");
+ a(o.lista,o.lista?"Recusa senhas comuns e vazadas.":"Falta comparar com uma lista de senhas comuns e vazadas.");
+ a(o.ger,o.ger?"Permite gerenciador de senhas.":"Libere o gerenciador de senhas e o preenchimento automático.");
+ a(o.lim,o.lim?"Limita tentativas seguidas.":"Falta limitar tentativas: a norma fala em, no máximo, 100 falhas seguidas.");return R}
+const PP=[[8,20,0,1,1,0,0,1],[15,64,0,0,0,1,1,1],[8,128,1,0,0,1,1,1]];
+
+/* ---------- 4. MFA ---------- */
+const ME={s:"Só senha",m:"Senha e SMS",a:"Senha e código do aplicativo",p:"Senha e aviso \"aprovar\"",f:"Chave de acesso ou chave física"};
+const AT={v:"Senha vazada em outro site",g:"Página falsa que repassa tudo na hora",c:"Muitos avisos até a pessoa aprovar",t:"Número do celular transferido para outro chip",r:"Programa malicioso no computador já conectado"};
+function mfa(m,a){if(a==="r")return["ruim","Nenhum método resolve sozinho.","O atacante aproveita a sessão já aberta. Proteja o computador e reduza o tempo da sessão."];
+ if(a==="v")return m==="s"?["ruim","Cai.","A senha reutilizada abre a porta."]:m==="f"?["ok","Resiste.","Não há senha para reutilizar."]:["ok","Resiste.","Falta o segundo fator. Ainda assim, troque a senha."];
+ if(a==="g")return m==="f"?["ok","Resiste.","A credencial só funciona no site em que foi criada."]:["ruim","Cai.",m==="s"?"A senha vai direto para o atacante.":m==="p"?"A página usa a senha, e a pessoa aprova o aviso, achando que é o próprio acesso.":"A pessoa digita o código na página falsa, e ele é usado em segundos."];
+ if(a==="c")return m==="p"?["ruim","Pode cair.","Basta uma aprovação por cansaço. Use avisos que peçam um número mostrado na tela e limite os pedidos."]:["ok","Não se aplica.","Este método não envia avisos para aprovar."];
+ return m==="m"?["ruim","Cai, se a senha já foi roubada.","O SMS chega ao chip do atacante."]:m==="s"?["med","Não faz diferença.","A senha sozinha já era a proteção mais fraca."]:["ok","Resiste.","O segredo está no aparelho, e não no número. Confira se o SMS não ficou ativo como recuperação."]}
+
+/* ---------- 5. camadas ---------- */
+const CA=[["Treinamento e canal para relatar",0,"A pessoa reconhece a mensagem e relata."],["MFA resistente a phishing",1,"A senha roubada não abre a conta."],["Segmentação com ACL",2,"A conta invadida não alcança o servidor."],["Alertas de logs lidos por alguém",3,"O ataque é percebido e contido."],["Backup isolado e testado",4,"Os dados voltam sem pagar resgate."]];
+const ET=["E-mail falso chega e pede a senha","Atacante usa a senha","Atacante procura o servidor","Atacante começa a criptografar os dados","A empresa para"];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const R1=()=>{const p=+$("rP").value,i=+$("rI").value,r=risco(p,i,$("rC").value),a=faixa(r.a),b=faixa(r.b);$("rOut").innerHTML=`<p style="margin:0">Antes: ${p} × ${i} = ${r.a}, <span class="${a[0]}">risco ${a[1]}</span>.</p><p style="margin:6px 0 0">Depois: ${r.p2} × ${r.i2} = ${r.b}, <span class="${b[0]}">risco ${b[1]}</span>.</p><p style="margin:6px 0 0">${r.a===r.b?($("rC").value==="n"?"Sem controle, nada muda. Se for aceitar o risco, registre quem decidiu e quando será revisto.":"Este controle não muda a nota. Escolha um que aja no outro lado da conta."):"O que sobra é o risco residual. Ele também precisa de um responsável."}</p>`};
+ ["rP","rI","rC"].forEach(i=>$(i).onchange=R1);const PR=[["3","3","p"],["1","3","c"],["3","1","p"],["2","3","pc"]];document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const p=PR[+b.dataset.a];["rP","rI","rC"].forEach((x,k)=>$(x).value=p[k]);R1()});document.querySelector("[data-a]").click();
+ const R2=()=>{const c=num($("fC").value),e=num($("fE").value),o=$("fOut"),E=[];if(isNaN(c)||c>10||+c.toFixed(1)!==c)E.push("CVSS: de 0 a 10, com até uma casa decimal.");if(isNaN(e)||e>100)E.push("EPSS: de 0 a 100%.");if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=fila(c,e,$("fK").checked,$("fX").checked);o.innerHTML=`<p style="margin:0"><span class="${r[0]<3?"ruim":r[0]<4?"med":"ok"}">Prioridade ${r[0]}: ${r[1]}.</span> ${r[2]}</p><p class="muted" style="margin:6px 0 0">CVSS ${fmt(c)}: gravidade ${cvss(c)}.</p>`};
+ ["fC","fE"].forEach(i=>$(i).oninput=R2);["fK","fX"].forEach(i=>$(i).onchange=R2);const PF=[["9,8","0,1",0,0],["7,5","60",1,1],["5,3","0,2",0,1],["8,1","0,5",0,0]];document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const p=PF[+b.dataset.b];$("fC").value=p[0];$("fE").value=p[1];$("fK").checked=!!p[2];$("fX").checked=!!p[3];R2()});document.querySelector("[data-b]").click();
+ const PK=["pMfa","pComp","pTroca","pLista","pGer","pLim"];
+ const R3=()=>{const a=num($("pMin").value),b=num($("pMax").value),o=$("pOut"),E=[];if(isNaN(a)||a%1||a<1||a>256)E.push("Mínimo: um número inteiro de 1 a 256.");if(isNaN(b)||b%1||b<1||b>1024)E.push("Máximo: um número inteiro de 1 a 1.024.");if(!E.length&&a>b)E.push("O mínimo é maior que o máximo.");if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const v=PK.map(i=>$(i).checked),R=audita({min:a,max:b,mfa:v[0],comp:v[1],troca:v[2],lista:v[3],ger:v[4],lim:v[5]}),n=R.filter(x=>x[0]).length;o.innerHTML=`<p style="margin:0"><b>${n} de 7 pontos atendidos</b></p><ul class="lis">${R.map(x=>`<li><span class="${x[0]?"ok":"ruim"}">${x[0]?"Sim.":"Não."}</span> ${x[1]}</li>`).join("")}</ul>`};
+ ["pMin","pMax"].forEach(i=>$(i).oninput=R3);PK.forEach(i=>$(i).onchange=R3);document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const p=PP[+b.dataset.c];$("pMin").value=p[0];$("pMax").value=p[1];PK.forEach((i,k)=>$(i).checked=!!p[k+2]);R3()});document.querySelector("[data-c]").click();
+ const R4=()=>{const r=mfa($("mM").value,$("mA").value);$("mOut").innerHTML=`<p style="margin:0"><span class="${r[0]}">${r[1]}</span> ${r[2]}</p>`};["mM","mA"].forEach(i=>$(i).onchange=R4);$("mM").value="a";$("mA").value="g";R4();
+ const R5=()=>{const L=CA.filter((c,k)=>$("k"+k).checked),o=$("kOut");if(!L.length){o.innerHTML=`<p style="margin:0"><span class="ruim">Nada segura o ataque.</span> ${ET.join(" → ")}.</p>`;return}
+  o.innerHTML=`<p style="margin:0">Primeira barreira, em "${ET[L[0][1]]}": <b>${L[0][0]}</b>. ${L[0][2]}</p><p style="margin:6px 0 0">${L[1]?`<span class="ok">Se ela falhar:</span> ${L[1][0]}. ${L[1][2]}`:`<span class="ruim">Se ela falhar, não há outra.</span>`}</p>${L.some(c=>c[1]===4)?"":`<p style="margin:6px 0 0"><span class="med">Sem backup isolado,</span> não há como recuperar se todas falharem.</p>`}`};
+ CA.forEach((c,k)=>$("k"+k).onchange=R5);const PL=[[1,0,0,0,0],[0,1,0,0,1],[1,1,1,1,1],[0,0,0,0,0]];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{PL[+b.dataset.d].forEach((v,k)=>$("k"+k).checked=!!v);R5()});document.querySelector("[data-d]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.1 — Fundamentos e programa de segurança",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCST 6.2 · Base do domínio 4.0 do CCNA v2.0",
+deck:window.DECK,
+mapa:{centro:["Programa de","segurança"],ramos:[["Entender",["ativo","vulnerabilidade","ameaça"]],["Priorizar",["chance × impacto","CVSS, KEV, EPSS","exposição"]],["Controlar",["preventivo","detectivo","corretivo"]],["Princípios",["camadas","menor privilégio","negar por padrão"]],["Identidade",["sei, tenho, sou","senha longa","chave de acesso"]],["Manter",["responsável","prazo","teste"]]]},
+anim:{html:`<div class="card"><h2>Matriz de risco</h2>
+<div class="form"><label for="rP">Probabilidade</label>${op("rP",[1,2,3].map(n=>[n,n+": "+NV[n]]))}<label for="rI">Impacto</label>${op("rI",[[1,"1: baixo"],[2,"2: médio"],[3,"3: alto"]])}<label for="rC">Controle</label>${op("rC",CT.map(x=>[x[0],x[1]]))}</div>
+${bt("a",["Telnet na internet","Incêndio na sala","Spam comum","Ransomware"])}<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Escala didática: cada controle baixa um nível. As notas dos exemplos são ilustrativas; as suas dependem da empresa.</p></div>
+<div class="card"><h2>Fila de correções</h2>
+<div class="form"><label for="fC">Nota CVSS</label><input id="fC" inputmode="decimal" autocomplete="off"><label for="fE">EPSS (%)</label><input id="fE" inputmode="decimal" autocomplete="off"></div>
+${ck("fK","Está no catálogo KEV (já explorada)")}${ck("fX","Equipamento exposto à internet")}
+${bt("b",["Crítica e isolada","Explorada e exposta","Média e exposta","Alta e interna"])}<div class="reco" id="fOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Falhas fictícias. Os prazos e o corte de 10% do EPSS são didáticos. O impacto no seu negócio também conta.</p></div>
+<div class="card"><h2>Auditor de senhas</h2>
+<div class="form"><label for="pMin">Tamanho mínimo</label><input id="pMin" inputmode="numeric" autocomplete="off"><label for="pMax">Tamanho máximo</label><input id="pMax" inputmode="numeric" autocomplete="off"></div>
+${ck("pMfa","Há um segundo fator")}${ck("pComp","Exige maiúscula, número e símbolo")}${ck("pTroca","Exige troca a cada 90 dias")}${ck("pLista","Recusa senhas comuns e vazadas")}${ck("pGer","Permite gerenciador de senhas")}${ck("pLim","Limita tentativas seguidas")}
+${bt("c",["Política antiga","NIST, só senha","NIST, com MFA"])}<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Referência: NIST SP 800-63B-4. Contratos e normas do setor podem exigir regras diferentes. Não digite aqui nenhuma senha real.</p></div>
+<div class="card"><h2>O MFA aguenta?</h2>
+<div class="form"><label for="mM">Método</label>${op("mM",Object.entries(ME))}<label for="mA">Ataque</label>${op("mA",Object.entries(AT))}</div><div class="reco" id="mOut" aria-live="polite"></div></div>
+<div class="card"><h2>Camadas</h2>
+<p>O ataque começa com um e-mail falso. Que controles existem?</p>
+${CA.map((c,k)=>ck("k"+k,c[0])).join("")}
+${bt("d",["Só treinamento","MFA e backup","Tudo","Nada"])}<div class="reco" id="kOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Nota CVSS 4.0</h2><table><tr><td>0,1 a 3,9</td><td>baixa</td></tr><tr><td>4,0 a 6,9</td><td>média</td></tr><tr><td>7,0 a 8,9</td><td>alta</td></tr><tr><td>9,0 a 10,0</td><td>crítica</td></tr></table></div>
+<div class="card"><h2>Três fontes, três perguntas</h2><table><tr><td>CVSS</td><td>Quanto é grave?</td></tr><tr><td>KEV</td><td>Já exploram?</td></tr><tr><td>EPSS</td><td>Vão explorar em 30 dias?</td></tr></table></div>
+<div class="card"><h2>O que fazer com o risco</h2><table><tr><td>Reduzir</td><td>aplicar um controle</td></tr><tr><td>Transferir</td><td>seguro, contrato</td></tr><tr><td>Evitar</td><td>desligar o que o causa</td></tr><tr><td>Aceitar</td><td>com assinatura e data</td></tr></table></div>`,
+sim:{titulo:"Simulação: você decide",intro:"Escolha a melhor decisão.",fim:"Entender, priorizar, controlar e conferir.",casos:[
+{p:"🧾 Orçamento curto. O diretor quer comprar um firewall novo.",o:["Listar antes os ativos e os riscos","Comprar o modelo mais caro"],c:0,e:"Talvez o maior risco seja outro, como um backup que não existe."},
+{p:"📋 Uma 9,8 num equipamento isolado e uma 7,5 já explorada, no roteador de borda.",o:["Corrigir primeiro a 7,5","Corrigir primeiro a 9,8"],c:0,e:"Exploração e exposição pesam mais que a nota."},
+{p:"🔑 Os usuários trocam a senha a cada 30 dias e anotam em papel.",o:["Acabar com a troca por calendário e exigir senha longa","Trocar a cada 15 dias"],c:0,e:"A troca forçada produz senhas previsíveis."},
+{p:"📲 \"Recebi dez avisos de acesso. Aprovei para parar.\"",o:["Trocar a senha e encerrar as sessões agora","Desligar os avisos"],c:0,e:"Alguém já tem a senha e pode ter entrado."},
+{p:"🚪 Uma pessoa com uniforme pede para entrar na sala de equipamentos.",o:["Confirmar com quem a chamou e acompanhar","Abrir, pois ela tem uniforme"],c:0,e:"Uniforme não é autenticação."},
+{p:"💾 O backup fica num disco sempre ligado ao servidor.",o:["Manter uma cópia isolada e testar a volta","Comprar um disco maior"],c:0,e:"O que atinge o servidor atinge o disco ligado a ele."},
+{p:"🔐 O sistema pede senha e, depois, o nome do primeiro animal.",o:["É um fator só: adotar outro tipo","É MFA: está bom"],c:0,e:"As duas coisas são algo que se sabe."},
+{p:"✍️ Uma falha não tem correção, e a máquina é essencial.",o:["Isolar, monitorar e registrar o risco aceito","Deixar como está"],c:0,e:"O controle compensa, e a decisão fica com dono e data."}]},
+quiz:[
+{p:"Telnet habilitado é:",o:["Uma vulnerabilidade","Uma ameaça","Um ativo"],c:0,e:"É uma fraqueza do equipamento, mesmo que ninguém a use."},
+{p:"Risco combina:",o:["Probabilidade e impacto","Preço e prazo","Senha e usuário"],c:0,e:"A mesma falha pesa mais quando o estrago é maior."},
+{p:"IDS e leitura de logs são controles:",o:["Detectivos","Corretivos","Físicos"],c:0,e:"Eles avisam que algo aconteceu; não impedem nem consertam."},
+{p:"Restaurar um backup é um controle:",o:["Corretivo","Preventivo","Administrativo, apenas"],c:0,e:"Ele age depois do estrago, para voltar ao funcionamento."},
+{p:"Dar a cada um só o acesso necessário é:",o:["Menor privilégio","Defesa em profundidade","Não repúdio"],c:0,e:"Quem recebe pouco acesso perde pouco se for enganado."},
+{p:"Como fator único, o NIST pede senha com, no mínimo:",o:["15 caracteres","8 caracteres","6 caracteres"],c:0,e:"O mínimo de 8 vale só quando há outro fator."},
+{p:"Senha e PIN somam:",o:["Um fator","Dois fatores","Três fatores"],c:0,e:"Os dois são coisas que você sabe."},
+{p:"Qual resiste a uma página falsa?",o:["Chave de acesso (FIDO2)","Código por SMS","Código do aplicativo"],c:0,e:"A credencial só funciona no site em que foi criada. Um código pode ser repassado."},
+{p:"A nota CVSS mede:",o:["Gravidade","Probabilidade em 30 dias","Custo da correção"],c:0,e:"A chance em 30 dias é estimada pelo EPSS."},
+{p:"Que função do CSF cuida da volta ao funcionamento?",o:["Recuperar","Detectar","Governar"],c:0,e:"É a última das seis: voltar a operar depois do incidente."}],
+flash:[["Ativo","O que tem valor."],["Vulnerabilidade","A fraqueza."],["Ameaça","Quem ou o que pode explorá-la."],["Risco residual","O que sobra depois do controle."],["Controle detectivo","Percebe o que aconteceu."],["Defesa em profundidade","Camadas que não caem juntas."],["Menor privilégio","Só o acesso necessário."],["Confiança zero","Estar na rede não basta."],["MFA","Fatores de tipos diferentes."],["FIDO2","Credencial presa ao site verdadeiro."],["CVE","O identificador da falha."],["CVSS","A gravidade, de 0 a 10."],["KEV","Falhas já exploradas."],["EPSS","Chance de exploração em 30 dias."],["CSF 2.0","Seis funções, de governar a recuperar."]],
+pratica:{aba:"Registro de riscos",html:`<div class="card"><h2>1. O seu registro de riscos</h2>
+<p>Use a sua casa ou o seu laboratório. Não use a empresa sem autorização.</p>
+<ol class="passos"><li>Liste cinco ativos. Exemplos: roteador, e-mail principal, fotos, notebook, celular.</li><li>Para cada um, escreva uma vulnerabilidade e uma ameaça.</li><li>Dê notas de 1 a 3 na "Matriz de risco".</li><li>Para os dois maiores, defina controle, responsável e prazo.</li><li>Escolha um risco para aceitar e anote a data de revisão.</li></ol>
+<p class="aviso">Guarde a lista em local seguro: ela é um mapa das suas fraquezas.</p></div>
+<div class="card"><h2>2. Como está o seu computador</h2>
+<p>No PowerShell, dois comandos que só leem:</p>
+<ol class="passos"><li><code>net accounts</code>: mostra as regras para senhas locais.</li><li><code>Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5</code>: mostra as atualizações recentes.</li></ol>
+<p>Compare a política com o "Auditor de senhas". Há atualização de segurança no último mês?</p>
+<details><summary>O que este PC mostrou (18/12/2026)</summary><p>Tamanho mínimo 0, validade de 42 dias e bloqueio de 10 minutos após 10 falhas. A validade só vale para contas locais em que a senha expira. Havia atualização de segurança de 9 dias antes.</p></details></div>
+<div class="card"><h2>3. Audite a filial</h2>
+<p>O roteador aceita Telnet pela internet, com a senha "filial123", a mesma em dez filiais. Ninguém lê os logs. O backup da configuração é de 2023.</p>
+<p>a) Quais são as vulnerabilidades? b) Classifique três controles que você aplicaria. c) O que faria hoje? d) Que função do CSF está mais abandonada?</p>
+<details><summary>Gabarito</summary><p>a) Telnet, exposição à internet, senha fraca e repetida, logs sem leitura e backup antigo. b) Por exemplo: SSH e ACL (preventivos), alerta de acesso (detectivo), backup atual e testado (corretivo). c) Fechar o acesso pela internet e trocar a senha nas dez filiais, pois ela pode já ter sido descoberta; depois, procurar sinais de invasão. d) Detectar e recuperar: ninguém perceberia o ataque, e a volta seria com dados antigos.</p></details>
+<h3>Critério de aprovação</h3><p>Cinco ativos registrados, dois riscos com responsável e prazo, um risco aceito com data e a auditoria da filial com a ação imediata justificada.</p></div>`}
+});
+</script>
+</body>
+</html>

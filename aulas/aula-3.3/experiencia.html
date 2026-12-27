@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops input,.ops select,.cfg input,.cfg select{font:inherit;padding:3px 5px;border-radius:6px}
+.cfg{display:flex;flex-wrap:wrap;gap:10px}.cfg>div{flex:1;min-width:230px;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:8px 10px;font-size:14px}
+.cfg label{display:block;margin:4px 0}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:3em}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- simulador: gateway das VLANs 10 e 20 (endereçamento do Lab 3.1; saídas ilustrativas) ---------- */
+let modo="roas",R,L;
+const ROAS0=()=>({fis:true,trunk:true,a10:true,a20:true,s10:{num:10,enc:10},s20:{num:20,enc:20},gwA:"10.10.10.1",gwB:"10.10.20.1"});
+const L30=()=>({iprt:true,v10:true,v20:true,sh10:false,sh20:false,pA:true,pB:true,gwA:"10.10.10.1",gwB:"10.10.20.1",rot:true,def:true,volta:true});
+const DEF={roas:{ok:["Tudo certo",r=>r],fis:["Física em shutdown",r=>{r.fis=false}],enc:["encapsulation digitado errado",r=>{r.s10.enc=11}],all:["VLAN 20 fora do trunk",r=>{r.a20=false}],num:["Subinterface .100 com dot1Q 10",r=>{r.s10.num=100}],gw:["Gateway errado no PC-B",r=>{r.gwB="10.10.20.254"}]},
+ l3:{ok:["Tudo certo",l=>l],iprt:["Sem ip routing",l=>{l.iprt=false}],sh:["SVI 20 em shutdown",l=>{l.sh20=true}],v20:["VLAN 20 não criada",l=>{l.v20=false}],pB:["Nenhuma porta ativa na VLAN 20",l=>{l.pB=false}],def:["Sem rota padrão",l=>{l.def=false}],volta:["Sem rota de volta na borda",l=>{l.volta=false}],rot:["Porta 24 sem no switchport",l=>{l.rot=false}]}};
+function roasGw(v){const s=v===10?R.s10:R.s20;
+ if(!R.trunk)return[false,"A porta do switch ligada ao R1 não está em trunk: os quadros chegam sem etiqueta e não casam com nenhuma subinterface."];
+ if(!(v===10?R.a10:R.a20))return[false,`A VLAN ${v} não está na lista permitida do trunk para o R1: os quadros dela nunca chegam à subinterface.`];
+ if(!R.fis)return[false,"A interface física g0/0 está em shutdown: as subinterfaces herdam o estado e ficam down."];
+ if(s.enc!==v)return[false,`A subinterface com o IP 10.10.${v}.1 tem encapsulation dot1Q ${s.enc}: ela atende a VLAN ${s.enc}, não a ${v}.`];
+ return[true,`Chega à g0/0.${s.num} (dot1Q ${v}).`]}
+function sviEst(v){const ex=v===10?L.v10:L.v20,sh=v===10?L.sh10:L.sh20,p=v===10?L.pA:L.pB;
+ if(sh)return["administratively down","down",`A SVI ${v} está em shutdown.`];
+ if(!ex)return["down","down",`A VLAN ${v} não existe no switch.`];
+ if(!p)return["up","down",`Não há nenhuma porta ativa na VLAN ${v}.`];
+ return["up","up",""]}
+function l3Gw(v){const p=v===10?L.pA:L.pB;if(!p){const e=sviEst(v);return[false,`O PC da VLAN ${v} está desligado. Era a única porta ativa da VLAN, e a SVI ${v} ficou ${e[0]}/${e[1]}.`]}const e=sviEst(v);return e[1]==="up"?[true,`A SVI ${v} está up/up.`]:[false,`A SVI ${v} está ${e[0]}/${e[1]}: ${e[2]}`]}
+function testes(){const cfg=modo==="roas"?R:L,gw=modo==="roas"?roasGw:l3Gw,T=[];
+ const g10=gw(10);T.push(["PC-A → 10.10.10.1 (o próprio gateway)",...g10]);
+ let r2;const g20=gw(20);
+ if(!g10[0])r2=[false,"Nem o gateway da VLAN 10 responde."];
+ else if(cfg.gwA!=="10.10.10.1")r2=[false,`O PC-A usa ${cfg.gwA} como gateway: esse endereço não é o do gateway da VLAN 10.`];
+ else if(modo==="l3"&&!L.iprt)r2=[false,"Sem ip routing, o switch não roteia entre as SVIs: cada VLAN alcança o próprio gateway, mas não a outra."];
+ else if(!g20[0])r2=[false,"O lado da VLAN 20 falha: "+g20[1]];
+ else if(cfg.gwB!=="10.10.20.1")r2=[false,`A ida chega ao PC-B, mas a resposta não volta: o PC-B usa ${cfg.gwB} como gateway, endereço que não existe na rede.`];
+ else r2=[true,modo==="roas"?"Sobe o trunk com VID 10, o R1 roteia e desce com VID 20.":"O DSW1 roteia entre as SVIs em hardware."];
+ T.push(["PC-A → PC-B (10.10.20.12)",...r2]);
+ if(modo==="l3"){let r3;
+  if(!g10[0]||L.gwA!=="10.10.10.1")r3=[false,"O PC-A não chega nem ao gateway certo."];
+  else if(!L.iprt)r3=[false,"Sem ip routing, o switch não roteia para nenhuma outra rede."];
+  else if(!L.rot)r3=[false,"A Gi1/0/24 continua de camada 2 (sem no switchport): não há interface 10.0.0.1 para chegar ao R-BORDA."];
+  else if(!L.def)r3=[false,"O DSW1 não tem rota para 203.0.113.10: sem a rota padrão, o pacote é descartado."];
+  else if(!L.volta)r3=[false,"A ida chega, mas o R-BORDA não tem rota para 10.10.10.0/24 via 10.0.0.1: a resposta não volta."];
+  else r3=[true,"DSW1 → rota padrão → R-BORDA → Internet, e a volta pelo 10.0.0.1."];
+  T.push(["PC-A → 203.0.113.10 (fora da rede)",...r3])}
+ return T}
+function saida(){if(modo==="roas"){const st=R.fis?["up","up"]:["administratively down","down"],sb=R.fis?["up","up"]:["down","down"];const ln=(n,ip,s)=>`${n.padEnd(23)}${ip.padEnd(16)}YES ${ip==="unassigned"?"unset ":"manual"} ${s[0].padEnd(22)}${s[1]}`;
+  return["R1# show ip interface brief","Interface              IP-Address      OK? Method Status                Protocol",ln("GigabitEthernet0/0","unassigned",st),ln(`GigabitEthernet0/0.${R.s10.num}`,"10.10.10.1",sb),ln(`GigabitEthernet0/0.${R.s20.num}`,"10.10.20.1",sb),"",`R1# show running-config | section 0/0.`,` interface GigabitEthernet0/0.${R.s10.num}`,`  encapsulation dot1Q ${R.s10.enc}`,`  ip address 10.10.10.1 255.255.255.0`,` interface GigabitEthernet0/0.${R.s20.num}`,`  encapsulation dot1Q ${R.s20.enc}`,`  ip address 10.10.20.1 255.255.255.0`].join("\n")}
+ const ln=(n,ip,s)=>`${n.padEnd(23)}${ip.padEnd(16)}YES ${ip==="unassigned"?"unset ":"manual"} ${s[0].padEnd(22)}${s[1]}`;
+ return["DSW1# show ip interface brief","Interface              IP-Address      OK? Method Status                Protocol",ln("Vlan10","10.10.10.1",sviEst(10)),ln("Vlan20","10.10.20.1",sviEst(20)),ln("GigabitEthernet1/0/24",L.rot?"10.0.0.1":"unassigned",["up","up"]),"","DSW1# show ip route | begin Gateway",L.iprt?(L.def&&L.rot?"Gateway of last resort is 10.0.0.2 to network 0.0.0.0":"Gateway of last resort is not set"):"(sem ip routing: o switch não tem tabela de roteamento IP; usa só o ip default-gateway)",...(L.iprt?[...(L.def&&L.rot?["S*    0.0.0.0/0 [1/0] via 10.0.0.2"]:[]),...(sviEst(10)[1]==="up"?["C     10.10.10.0/24 is directly connected, Vlan10"]:[]),...(sviEst(20)[1]==="up"?["C     10.10.20.0/24 is directly connected, Vlan20"]:[]),...(L.rot?["C     10.0.0.0/30 is directly connected, GigabitEthernet1/0/24"]:[])]:[])].join("\n")}
+function initAnim(){const $=id=>document.getElementById(id);
+ const cb=(id,t)=>`<label><input type="checkbox" id="${id}"> ${t}</label>`,gw=(id,t)=>`<label>${t} <select id="${id}"><option>10.10.10.1</option><option>10.10.20.1</option><option>10.10.20.254</option><option>10.10.10.254</option></select></label>`;
+ const painel=()=>modo==="roas"?`<div><b>SW1</b> (porta Gi0/2 para o R1)${cb("c_trunk","switchport mode trunk")}${cb("c_a10","VLAN 10 permitida no trunk")}${cb("c_a20","VLAN 20 permitida no trunk")}${gw("c_gwA","Gateway do PC-A (VLAN 10)")}${gw("c_gwB","Gateway do PC-B (VLAN 20)")}</div>
+<div><b>R1</b>${cb("c_fis","interface g0/0: no shutdown")}<label>Subinterface g0/0.<input type="number" id="c_n10" min="1" max="4094" style="width:70px"> · encapsulation dot1Q <input type="number" id="c_e10" min="1" max="4094" style="width:70px"> · 10.10.10.1/24</label><label>Subinterface g0/0.<input type="number" id="c_n20" min="1" max="4094" style="width:70px"> · encapsulation dot1Q <input type="number" id="c_e20" min="1" max="4094" style="width:70px"> · 10.10.20.1/24</label></div>`
+ :`<div><b>DSW1</b> (switch de camada 3)${cb("c_iprt","ip routing")}${cb("c_v10","vlan 10 criada")}${cb("c_v20","vlan 20 criada")}${cb("c_sh10","interface vlan 10: shutdown")}${cb("c_sh20","interface vlan 20: shutdown")}${cb("c_pA","PC-A ligado (porta da VLAN 10 up)")}${cb("c_pB","PC-B ligado (porta da VLAN 20 up)")}${gw("c_gwA","Gateway do PC-A")}${gw("c_gwB","Gateway do PC-B")}</div>
+<div><b>Saída para a Internet</b>${cb("c_rot","Gi1/0/24: no switchport + 10.0.0.1/30")}${cb("c_def","DSW1: ip route 0.0.0.0 0.0.0.0 10.0.0.2")}${cb("c_volta","R-BORDA: rotas para 10.10.10.0/24 e 10.10.20.0/24 via 10.0.0.1")}</div>`;
+ const MAPA={roas:{c_trunk:"trunk",c_a10:"a10",c_a20:"a20",c_fis:"fis",c_gwA:"gwA",c_gwB:"gwB"},l3:{c_iprt:"iprt",c_v10:"v10",c_v20:"v20",c_sh10:"sh10",c_sh20:"sh20",c_pA:"pA",c_pB:"pB",c_gwA:"gwA",c_gwB:"gwB",c_rot:"rot",c_def:"def",c_volta:"volta"}};
+ const montar=()=>{$("cfg").innerHTML=painel();const o=modo==="roas"?R:L;
+  for(const[id,k]of Object.entries(MAPA[modo])){const e=$(id);if(e.type==="checkbox")e.checked=o[k];else e.value=o[k];e.onchange=()=>{o[k]=e.type==="checkbox"?e.checked:e.value;atual()}}
+  if(modo==="roas"){[["c_n10","s10","num"],["c_e10","s10","enc"],["c_n20","s20","num"],["c_e20","s20","enc"]].forEach(([id,s,k])=>{$(id).value=R[s][k];$(id).onchange=()=>{const n=parseInt($(id).value,10),out=s==="s10"?R.s20:R.s10;
+   if(!(n>=1&&n<=4094)){$("msg").textContent="Use um número de 1 a 4094.";$(id).value=R[s][k];return}
+   if(k==="enc"&&n===out.enc){$("msg").textContent=`R1(config-subif)# encapsulation dot1Q ${n}\n% Configuration of multiple subinterfaces of the same main interface\n  with the same VID (${n}) is not permitted.`;$(id).value=R[s][k];return}
+   if(k==="num"&&n===out.num){$("msg").textContent=`A subinterface g0/0.${n} já existe: o comando entraria nela.`;$(id).value=R[s][k];return}
+   R[s][k]=n;$("msg").textContent="";atual()}})}atual()};
+ const desenha=()=>{const t=testes(),okAll=t.every(x=>x[1]);
+  $("top").innerHTML=modo==="roas"?`<svg viewBox="0 0 600 150" width="100%" role="img" aria-label="PC-A e PC-B no SW1, que se liga ao R1 por um trunk"><rect x="250" y="10" width="100" height="36" rx="8" fill="none" stroke="currentColor"/><text x="300" y="33" text-anchor="middle" font-weight="700">R1</text><rect x="250" y="88" width="100" height="36" rx="8" fill="none" stroke="currentColor"/><text x="300" y="111" text-anchor="middle" font-weight="700">SW1</text><line x1="300" y1="46" x2="300" y2="88" stroke="${R.trunk&&R.fis?"#16a34a":"#dc2626"}" stroke-width="5"/><text x="310" y="70">trunk (g0/0.${R.s10.num}: ${R.s10.enc} · g0/0.${R.s20.num}: ${R.s20.enc})</text><line x1="130" y1="106" x2="250" y2="106" stroke="#2563eb" stroke-width="3"/><line x1="350" y1="106" x2="470" y2="106" stroke="#d97706" stroke-width="3"/><rect x="60" y="92" width="70" height="28" rx="6" fill="#2563eb" fill-opacity=".15" stroke="#2563eb"/><text x="95" y="111" text-anchor="middle">PC-A</text><text x="95" y="140" text-anchor="middle" font-size="11">VLAN 10 · .11</text><rect x="470" y="92" width="70" height="28" rx="6" fill="#d97706" fill-opacity=".15" stroke="#d97706"/><text x="505" y="111" text-anchor="middle">PC-B</text><text x="505" y="140" text-anchor="middle" font-size="11">VLAN 20 · .12</text></svg>`
+  :`<svg viewBox="0 0 600 150" width="100%" role="img" aria-label="PC-A e PC-B no DSW1, que se liga ao R-BORDA por uma porta roteada"><rect x="250" y="10" width="100" height="36" rx="8" fill="none" stroke="currentColor"/><text x="300" y="33" text-anchor="middle" font-weight="700">R-BORDA</text><text x="360" y="22" font-size="11">→ Internet 203.0.113.10</text><rect x="235" y="88" width="130" height="36" rx="8" fill="none" stroke="currentColor"/><text x="300" y="104" text-anchor="middle" font-weight="700">DSW1</text><text x="300" y="118" text-anchor="middle" font-size="10">Vlan10 ${sviEst(10)[1]} · Vlan20 ${sviEst(20)[1]}</text><line x1="300" y1="46" x2="300" y2="88" stroke="${L.rot?"#16a34a":"#94a3b8"}" stroke-width="4" ${L.rot?"":'stroke-dasharray="5 4"'}/><text x="310" y="70">${L.rot?"porta roteada 10.0.0.1/30 ↔ .2":"Gi1/0/24 ainda de camada 2"}</text><line x1="130" y1="106" x2="235" y2="106" stroke="#2563eb" stroke-width="3" ${L.pA?"":'stroke-dasharray="4 4"'}/><line x1="365" y1="106" x2="470" y2="106" stroke="#d97706" stroke-width="3" ${L.pB?"":'stroke-dasharray="4 4"'}/><rect x="60" y="92" width="70" height="28" rx="6" fill="#2563eb" fill-opacity=".15" stroke="#2563eb"/><text x="95" y="111" text-anchor="middle">PC-A</text><text x="95" y="140" text-anchor="middle" font-size="11">VLAN 10 · .11</text><rect x="470" y="92" width="70" height="28" rx="6" fill="#d97706" fill-opacity=".15" stroke="#d97706"/><text x="505" y="111" text-anchor="middle">PC-B</text><text x="505" y="140" text-anchor="middle" font-size="11">VLAN 20 · .12</text></svg>`;
+  $("tab").innerHTML="<tr><th>Teste</th><th>Resultado</th></tr>"+t.map(([n,ok,m])=>`<tr><td>${n}</td><td><span class="${ok?"ok":"ruim"}">${ok?"Responde":"Falha"}</span> — ${m}</td></tr>`).join("");
+  $("out").textContent=saida()};
+ const atual=desenha;
+ const defeitos=()=>{$("def").innerHTML=Object.entries(DEF[modo]).map(([k,v])=>`<button class="btn sec" data-d="${k}">${v[0]}</button>`).join("");
+  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{if(modo==="roas"){R=ROAS0();DEF.roas[b.dataset.d][1](R)}else{L=L30();DEF.l3[b.dataset.d][1](L)}$("msg").textContent="";document.querySelectorAll("[data-d]").forEach(y=>y.classList.toggle("sec",y!==b));montar()})};
+ document.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{modo=b.dataset.modo;document.querySelectorAll("[data-modo]").forEach(y=>y.classList.toggle("sec",y!==b));defeitos();montar()});
+ R=ROAS0();L=L30();defeitos();montar();
+ /* ---------- caminho do quadro (Exemplo 3.3.1) ---------- */
+ const P=[[95,"sem etiqueta","Chega à porta de acesso do PC-A, sem etiqueta. Destino: o MAC do R1 (o gateway).",0],[300,"VID 10 ↑","Sobe o trunk com a etiqueta VID 10.",1],[300,"roteando","O R1 recebe na subinterface .10, consulta a tabela e escolhe a .20.",1],[300,"VID 20 ↓","Desce o trunk com a etiqueta VID 20.",2],[505,"sem etiqueta","Sai sem etiqueta na porta de acesso do PC-B.",2]];let pi=-1;
+ const passo=()=>{const p=P[pi];const y=pi===2?28:pi===1||pi===3?67:106;
+  $("cam").innerHTML=`<svg viewBox="0 0 600 130" width="100%" role="img" aria-label="Caminho do quadro do PC-A ao PC-B pelo R1"><rect x="250" y="10" width="100" height="36" rx="8" fill="none" stroke="currentColor"/><text x="300" y="33" text-anchor="middle">R1</text><rect x="250" y="88" width="100" height="36" rx="8" fill="none" stroke="currentColor"/><text x="300" y="111" text-anchor="middle">SW1</text><line x1="300" y1="46" x2="300" y2="88" stroke="currentColor" stroke-width="3"/><line x1="130" y1="106" x2="250" y2="106" stroke="#2563eb" stroke-width="3"/><line x1="350" y1="106" x2="470" y2="106" stroke="#d97706" stroke-width="3"/><text x="95" y="111" text-anchor="middle">PC-A</text><text x="505" y="111" text-anchor="middle">PC-B</text>${p?`<rect x="${p[0]-45}" y="${y-12}" width="90" height="22" rx="5" fill="#16a34a"/><text x="${p[0]}" y="${y+3}" text-anchor="middle" fill="#fff">${p[1]}</text>`:""}</svg>`;
+  $("camTxt").innerHTML=p?`<b>Passo ${pi+1} de 5.</b> ${p[2]} <span class="muted">Travessias do trunk até aqui: ${p[3]}.</span>`:"Clique em Avançar."};
+ $("cAv").onclick=()=>{pi=Math.min(pi+1,4);passo()};$("cVo").onclick=()=>{pi=Math.max(pi-1,-1);passo()};passo();
+ /* ---------- calculadora (Exemplo 3.3.2) ---------- */
+ const calc=()=>{const a=+$("kA").value,b=+$("kB").value,l=+$("kL").value;
+  if(!(a>=0&&b>=0&&l>0)){$("kOut").textContent="Digite valores positivos.";return}
+  const s=a+b,u=Math.round(s/l*100);$("kOut").innerHTML=`Cada sentido do trunk carrega ${a} + ${b} = <b>${s} Mb/s</b> em ${l} Mb/s: <b class="${u>100?"ruim":u>70?"":"ok"}">${u}%</b>. `+(u>100?"Satura: fila e perda. Saídas: switch de camada 3 ou EtherChannel até o roteador (aula 3.6).":u>70?"Perto do limite: picos vão gerar fila.":"Cabe com folga.")};
+ ["kA","kB","kL"].forEach(id=>$(id).oninput=calc);calc()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.3 — Roteamento entre VLANs: roteador com subinterfaces e SVI",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Fey e Gauer, 3. ed.)",
+deck:window.DECK,
+mapa:{centro:["Roteamento entre VLANs","um gateway por VLAN"],ramos:[["Por quê",["VLAN = rede IP","regra do gateway","camada 3"]],["Subinterfaces",["uma física + trunk","encapsulation dot1Q","número é rótulo","física: no shutdown"]],["SVI",["ip routing","interface vlan","roteia em hardware"]],["SVI up/up",["VLAN existe","porta ativa","sem shutdown"]],["Porta roteada",["no switchport","IP próprio","rota padrão + volta"]],["Escolha",["filial: subinterfaces","campus: SVI","tráfego alto: SVI ou EtherChannel"]],["Erros comuns",["sem ip routing","VLAN fora do trunk","encapsulation errado","rota só de ida"]]]},
+anim:{html:`<div class="card"><h2>Simulador: o gateway das VLANs 10 e 20</h2>
+<p class="muted">Endereçamento dos exemplos da aula (PC-A 10.10.10.11, PC-B 10.10.20.12). Na solução com switch de camada 3, a saída para a Internet (R-BORDA, 10.0.0.0/30 e 203.0.113.10, faixa de documentação) é ilustrativa. Saídas ilustrativas.</p>
+<div class="ops"><b>Solução:</b><button class="btn" data-modo="roas">Roteador com subinterfaces</button><button class="btn sec" data-modo="l3">Switch de camada 3 (SVI)</button></div>
+<div class="ops" id="def"></div>
+<div id="top"></div>
+<div class="cfg" id="cfg"></div>
+<div class="term" id="msg" aria-live="polite" style="min-height:1.5em;margin-top:8px"></div>
+<table class="res" id="tab" aria-live="polite"></table>
+<div class="term" id="out" style="margin-top:8px"></div></div>
+<div class="card"><h2>O caminho do quadro (Exemplo 3.3.1)</h2><div id="cam"></div><div class="ops"><button class="btn sec" id="cVo">◀ Voltar</button><button class="btn" id="cAv">Avançar ▶</button></div><p class="reco" id="camTxt" aria-live="polite"></p></div>
+<div class="card"><h2>O trunk do roteador aguenta? (Exemplo 3.3.2)</h2><div class="ops">VLAN 10 → 20 <input id="kA" type="number" value="600" min="0" style="width:80px" aria-label="Tráfego da VLAN 10 para a 20 em Mb/s"> Mb/s · VLAN 20 → 10 <input id="kB" type="number" value="600" min="0" style="width:80px" aria-label="Tráfego da VLAN 20 para a 10 em Mb/s"> Mb/s · trunk <input id="kL" type="number" value="1000" min="1" style="width:80px" aria-label="Velocidade do trunk em Mb/s"> Mb/s</div><p class="reco" id="kOut" aria-live="polite"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>As duas configurações lado a lado</h2><table><tr><th>Roteador com subinterfaces</th><th>Switch de camada 3</th></tr><tr><td><code>interface g0/0</code><br><code>&nbsp;no shutdown</code></td><td><code>ip routing</code></td></tr><tr><td><code>interface g0/0.10</code><br><code>&nbsp;encapsulation dot1Q 10</code><br><code>&nbsp;ip address 10.10.10.1 255.255.255.0</code></td><td><code>interface vlan 10</code><br><code>&nbsp;ip address 10.10.10.1 255.255.255.0</code><br><code>&nbsp;no shutdown</code></td></tr><tr><td>No switch: a porta para o R1 em trunk, com as VLANs permitidas</td><td>Para fora: <code>no switchport</code> + IP na porta roteada, rota padrão, e a volta no roteador de borda</td></tr></table></div>
+<div class="card"><h2>Estados da SVI</h2><table><tr><th>Situação</th><th>show ip interface brief</th></tr><tr><td>Tudo certo</td><td>up / up</td></tr><tr><td>Sem porta ativa na VLAN</td><td>up / down</td></tr><tr><td>VLAN não existe</td><td>down / down</td></tr><tr><td>SVI em shutdown</td><td>administratively down / down</td></tr></table><p class="muted">Estados usados no simulador. As plataformas de laboratório variam: no Packet Tracer, a SVI sem portas ativas fica up/down, e o IOL L2 do EVE-NG a manteve up (Apêndice E.36 do curso).</p></div>
+<div class="card"><h2>Por onde começar o diagnóstico</h2><table><tr><th>O PC alcança…</th><th>Se não, olhe</th></tr><tr><td>o próprio gateway</td><td>VLAN da porta, trunk, SVI ou subinterface</td></tr><tr><td>o PC da outra VLAN</td><td>gateway dos dois PCs, <code>ip routing</code>, encapsulation</td></tr><tr><td>uma rede de fora</td><td>porta roteada, rota padrão, rota de volta</td></tr></table></div>`,
+sim:{titulo:"Simulação: gateway das VLANs",intro:"Escolha a resposta certa.",fim:"Primeiro o próprio gateway; depois o roteamento; depois o caminho de volta.",casos:[
+{p:"🔀 Num switch de camada 3, cada VLAN pinga o próprio gateway, mas não a outra VLAN.",o:["Falta ip routing","Falta criar as VLANs"],c:0,e:"As SVIs estão up; o roteamento está desligado."},
+{p:"🏷️ A subinterface g0/0.30 tem encapsulation dot1Q 3.",o:["Ela atende a VLAN 3, não a 30","Funciona: o número .30 manda"],c:0,e:"Quem define a VLAN é o encapsulation."},
+{p:"📉 Interface vlan 20 up/down.",o:["Nenhuma porta ativa na VLAN 20","A SVI está em shutdown"],c:0,e:"Shutdown seria administratively down."},
+{p:"🌐 Os PCs saem para a Internet, mas não recebem as respostas.",o:["Falta a rota de volta no roteador de borda","Falta ip routing"],c:0,e:"Rota só de ida."},
+{p:"🚚 O trunk para o roteador vive saturado com tráfego entre VLANs.",o:["Switch de camada 3 ou EtherChannel","Trocar o cabo"],c:0,e:"O trunk é atravessado duas vezes."},
+{p:"🖥️ Switch de camada 2 com SVI de gerência não responde a quem está em outra rede.",o:["Falta ip default-gateway","Falta ip routing"],c:0,e:"Switch de camada 2 não roteia."},
+{p:"🧱 Todas as subinterfaces estão down.",o:["A física está em shutdown","Falta encapsulation"],c:0,e:"As subinterfaces herdam o estado da física."},
+{p:"🚫 PC da VLAN 30 não alcança o gateway no R1; a subinterface está certa.",o:["A VLAN 30 não está permitida no trunk","O PC precisa de etiqueta"],c:0,e:"Os quadros nunca chegam à subinterface."}]},
+quiz:[
+{p:"Por que VLANs diferentes precisam de roteamento?",o:["Cada VLAN é uma rede IP separada","Porque o cabo é diferente","Por causa do STP"],c:0,e:"Domínios de broadcast e redes distintas."},
+{p:"No roteador com subinterfaces, quem define a VLAN:",o:["O número da subinterface","encapsulation dot1Q","O IP"],c:1,e:"O número é rótulo."},
+{p:"A porta do switch ligada ao roteador com subinterfaces é:",o:["Acesso","Trunk","Roteada"],c:1,e:"Carrega várias VLANs."},
+{p:"Comando que liga o roteamento num switch de camada 3:",o:["ip routing","router on","no switchport"],c:0,e:"Sem ele, as SVIs não roteiam entre si."},
+{p:"Qual não é condição para a SVI ficar up/up?",o:["VLAN existe","Porta ativa na VLAN","ip routing ligado"],c:2,e:"Sem ip routing a SVI fica up, só não roteia."},
+{p:"SVI em shutdown aparece como:",o:["up/down","administratively down/down","down/up"],c:1,e:"O IOS separa o desligamento feito por alguém da queda por falta de porta ou de VLAN."},
+{p:"no switchport faz a porta:",o:["Virar trunk","Virar porta roteada","Ser desligada"],c:1,e:"Interface de camada 3 com IP próprio."},
+{p:"Quantas vezes o quadro entre VLANs atravessa o trunk do roteador?",o:["Uma","Duas","Nenhuma"],c:1,e:"Uma em cada sentido."},
+{p:"Switch de camada 2 com SVI de gerência precisa de:",o:["ip default-gateway","ip routing","encapsulation dot1Q"],c:0,e:"Ele não roteia."},
+{p:"Uso típico do switch de camada 3 com SVIs:",o:["Filial pequena","Campus, distribuição e núcleo","Só laboratório"],c:1,e:"Roteamento em hardware."}],
+flash:[["Router-on-a-stick","Uma interface física em trunk, uma subinterface por VLAN."],["encapsulation dot1Q 10","Liga a subinterface à VLAN 10."],["Número da subinterface","Só um rótulo."],["SVI","interface vlan N: gateway da VLAN no switch."],["ip routing","Liga o roteamento no switch de camada 3."],["SVI up/up","VLAN existe + porta ativa + sem shutdown."],["Porta roteada","no switchport + IP."],["Trunk do roteador","Atravessado duas vezes."],["Rota de volta","O roteador de borda precisa das redes das VLANs."],["ip default-gateway","Switch de camada 2: para a gerência."],["FHRP","Redundância do gateway (Módulo 7)."]],
+pratica:{aba:"Atividades práticas",html:`<div class="card"><h2>Atividade 1: roteador com subinterfaces</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. São os passos 3 a 6 do Lab 3.1 do curso: trunk SW1 Gi0/2 → R1, subinterfaces .10, .30 e .99, SVIs de gerência e testes. Packet Tracer (2911 + 2960) ou EVE-NG (IOSv + IOSvL2).</p>
+<ol><li>Configure o trunk para o R1 com nativa 999 e as VLANs 10, 30 e 99 permitidas.</li><li>No R1, configure a <code>g0/0</code> com <code>no shutdown</code> e as três subinterfaces.</li><li>Teste PC1 → PC2 (mesma VLAN), PC1 → PRN2 (VLANs diferentes) e PC1 → SW2 (gerência).</li><li>Troque o <code>encapsulation</code> da .30 por um número errado, registre o que falha e desfaça.</li></ol></div>
+<div class="card"><h2>Atividade 2: switch de camada 3</h2><p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b>. É o Lab 3.2 do curso (switch de camada 3 com SVIs e porta roteada). Packet Tracer (3650-24PS, depois de instalar a fonte AC-POWER-SUPPLY na aba Physical) ou EVE-NG (IOSvL2).</p>
+<ol><li>Ligue o <code>ip routing</code>, crie as SVIs das VLANs e confira o <code>show ip interface brief</code>.</li><li>Use <code>shutdown</code> na SVI 30, faça um ping do PC1 ao PRN1 e registre a resposta. Religue. (O caso “sem porta ativa” nem sempre aparece nos simuladores: veja a nota E.36.)</li><li>Configure a porta roteada para o roteador de borda, a rota padrão no switch e as rotas de volta no roteador.</li><li>Tire a rota de volta e registre o sintoma.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Pings entre VLANs nas duas soluções.</li><li>Os estados da SVI registrados e explicados.</li><li>O sintoma da rota só de ida descrito.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.escala{position:relative;height:300px;border-radius:12px;background:var(--pri2);overflow:hidden}
+.anel{position:absolute;left:50%;top:50%;border:2px solid var(--pri);border-radius:50%;transform:translate(-50%,-50%);transition:all .5s;opacity:.25}
+.anel.on{opacity:1;background:rgba(31,95,191,.08)}.anel span{position:absolute;top:6px;left:50%;transform:translateX(-50%);font:600 12px system-ui;color:var(--pri)}
+.caminho{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin:10px 0}.trecho{flex:1 1 130px;border:2px solid var(--bd);border-radius:10px;padding:10px;cursor:pointer;background:var(--card);color:var(--tx);font:inherit;text-align:center}
+.trecho.on{border-color:var(--pri);background:var(--pri2)}.trecho small{display:block;color:var(--tx2)}
+.seta{align-self:center;color:var(--tx2)}
+.msgs{position:relative;height:250px;border:1px solid var(--bd);border-radius:10px;margin:10px 0;overflow:hidden}
+.no{position:absolute;top:10px;width:90px;text-align:center;font-weight:600}.no::after{content:"";position:absolute;left:44px;top:28px;width:2px;height:200px;background:var(--bd)}
+.msg{position:absolute;height:26px;line-height:26px;font-size:12px;text-align:center;border-radius:6px;color:#fff;background:var(--c3);transition:opacity .4s}
+.msg.x{background:var(--er)}
+.resp{display:grid;grid-template-columns:minmax(44px,120px) repeat(3,minmax(0,1fr));gap:4px;font-size:13px}.resp div{padding:8px;border-radius:6px;text-align:center}
+.voce{background:var(--c4);color:#fff}.prov{background:var(--c3);color:#fff}.cab{font-weight:600}
+.topo{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.topo .card{margin:0;text-align:center}.topo svg{width:120px;height:80px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const ESC=[["PAN","Rede pessoal","Alguns metros","Fone Bluetooth ligado ao celular",50],["LAN","Rede local","Um andar, um prédio","Rede cabeada de um escritório",95],["WLAN","Rede local sem fio","Um andar, um prédio","Wi-Fi do escritório",95],["CAN","Rede de campus","Vários prédios próximos","Universidade, fábrica, hospital",150],["MAN","Rede metropolitana","Uma cidade","Anel de fibra que liga as unidades de uma prefeitura",210],["WAN","Rede de longa distância","Cidades, países","Ligação entre matriz e filiais",270]];
+const TR=[["💻","Dispositivo","o computador ou celular do usuário","Organização (suporte ao usuário)","Só um usuário reclama: comece pelo dispositivo, pelo cabo ou pelo Wi-Fi dele."],
+["🏢","Rede local","switches, Wi-Fi e cabos da organização","Organização","Um andar inteiro sem acesso: o problema tende a estar num ponto comum da rede local, como o switch do andar."],
+["🔌","Enlace de saída","o acesso à Internet contratado","Organização e o provedor de Internet que vende o acesso","“Na nuvem, a rede não é problema meu” é um erro: o acesso até o provedor continua sendo responsabilidade da organização."],
+["🌐","Internet","o caminho pelos provedores interligados","Provedores de Internet (ISPs)","A Internet é de melhor esforço: não garante atraso nem banda. Um caminho congestionado deixa tudo lento."],
+["☁️","Serviço em nuvem","a aplicação no provedor de nuvem","Provedor de nuvem (e, em IaaS, você também)","Todos os usuários de um serviço em nuvem reclamam, e os outros serviços funcionam: suspeite do próprio serviço."]];
+const CENA={normal:{t:"Normal: os dois lados usam o mesmo formato, trocam as mensagens na ordem esperada e reagem igual aos eventos. A vizinhança se forma.",m:[[0,"Olá →",0],[1,"← Olá",0],[0,"Parâmetros →",0],[1,"← Confirmo",0]]},
+formato:{t:"Formato: um lado está com um parâmetro de área diferente. As mensagens chegam, mas não “batem”: o outro lado as recusa.",m:[[0,"Olá (área 0) →",0],[1,"← Olá (área 1)",1],[0,"recusa: área diferente",1]]},
+ordem:{t:"Ordem: um filtro descarta uma das mensagens. Uma etapa da negociação nunca acontece, e a sequência para no meio.",m:[[0,"Olá →",0],[1,"← Olá",0],[0,"Parâmetros → ✗ descartada",1]]},
+acoes:{t:"Ações: tempos de espera diferentes. Um lado considera o outro ausente cedo demais.",m:[[0,"Olá →",0],[0,"(espera curta) desisto",1],[1,"← Olá (tarde demais)",1]]}};
+function initAnim(){const E=document.getElementById("esc"),T=document.getElementById("escTxt"),C=document.getElementById("escChips");
+ E.innerHTML=ESC.filter(e=>e[0]!=="WLAN").map(e=>`<div class="anel" data-s="${e[0]}" style="width:${(e[4]/270*96).toFixed(1)}%;aspect-ratio:2.1"><span>${e[0]}</span></div>`).join("");
+ C.innerHTML=ESC.map((e,i)=>`<button class="chip" data-i="${i}">${e[0]}</button>`).join("");
+ const sel=i=>{const e=ESC[i];C.querySelectorAll(".chip").forEach((c,j)=>c.classList.toggle("on",i===j));const alvo=e[0]==="WLAN"?"LAN":e[0];
+  E.querySelectorAll(".anel").forEach(a=>a.classList.toggle("on",a.dataset.s===alvo));T.innerHTML=`<b>${e[0]} — ${e[1]}</b> · alcance típico: ${e[2][0].toLowerCase()+e[2].slice(1)} · exemplo: ${e[3][0].toLowerCase()+e[3].slice(1)}.${e[0]==="WLAN"?" (Mesmo alcance da LAN, mas sem fio.)":""}`};
+ C.onclick=ev=>{const b=ev.target.closest(".chip");if(b)sel(+b.dataset.i)};sel(0);
+ const P=document.getElementById("cam"),PT=document.getElementById("camTxt");
+ P.innerHTML=TR.map((t,i)=>(i?'<span class="seta">→</span>':"")+`<button class="trecho" data-i="${i}"><div style="font-size:24px">${t[0]}</div>${t[1]}<small>${t[2]}</small></button>`).join("");
+ const ps=i=>{P.querySelectorAll(".trecho").forEach((b,j)=>b.classList.toggle("on",i===j));const t=TR[i];PT.innerHTML=`<p><b>Quem atua:</b> ${t[3]}.</p><p>${t[4]}</p>`};
+ P.onclick=ev=>{const b=ev.target.closest(".trecho");if(b)ps(+b.dataset.i)};ps(0);
+ const M=document.getElementById("msgs"),MT=document.getElementById("msgTxt"),MC=document.getElementById("msgChips");let tm=[];
+ const roda=k=>{tm.forEach(clearTimeout);tm=[];MC.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c.dataset.k===k));
+  M.innerHTML=`<div class="no" style="left:8%">R1</div><div class="no" style="right:8%">R2</div>`;MT.textContent="";const W=M.clientWidth,x1=W*.08+45,x2=W*.92-45;
+  CENA[k].m.forEach((m,i)=>tm.push(setTimeout(()=>{const d=document.createElement("div");d.className="msg"+(m[2]?" x":"");d.textContent=m[1];d.style.top=(45+i*45)+"px";d.style.left=(x1+10)+"px";d.style.width=(x2-x1-20)+"px";d.style.opacity=0;M.appendChild(d);requestAnimationFrame(()=>d.style.opacity=1)},700*i+200)));
+  tm.push(setTimeout(()=>MT.textContent=CENA[k].t,700*CENA[k].m.length+200))};
+ MC.innerHTML=[["normal","Normal"],["formato","Formato diferente"],["ordem","Mensagem descartada"],["acoes","Temporizador diferente"]].map(c=>`<button class="chip" data-k="${c[0]}">${c[1]}</button>`).join("");
+ MC.onclick=ev=>{const b=ev.target.closest(".chip");if(b)roda(b.dataset.k)};if(M.clientWidth)roda("normal");else{const ob=new ResizeObserver(()=>{if(M.clientWidth){ob.disconnect();if(!tm.length)roda("normal")}});ob.observe(M)}}
+const icone=t=>{const n=(x,y)=>`<circle cx="${x}" cy="${y}" r="7" fill="var(--pri)"/>`,l=(a,b,c,d)=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="var(--tx2)" stroke-width="2"/>`;
+ if(t==="estrela")return l(60,40,20,12)+l(60,40,100,12)+l(60,40,20,68)+l(60,40,100,68)+n(60,40)+n(20,12)+n(100,12)+n(20,68)+n(100,68);
+ if(t==="estendida")return l(60,15,30,40)+l(60,15,90,40)+l(30,40,12,70)+l(30,40,45,70)+l(90,40,75,70)+l(90,40,108,70)+n(60,15)+n(30,40)+n(90,40)+n(12,70)+n(45,70)+n(75,70)+n(108,70);
+ if(t==="malha")return l(20,20,100,20)+l(20,20,20,65)+l(20,20,100,65)+l(100,20,100,65)+l(100,20,20,65)+l(20,65,100,65)+n(20,20)+n(100,20)+n(20,65)+n(100,65);
+ if(t==="p2p")return l(20,40,100,40)+n(20,40)+n(100,40);
+ return `<circle cx="60" cy="40" r="28" fill="none" stroke="var(--tx2)" stroke-width="2"/>`+n(60,12)+n(88,40)+n(60,68)+n(32,40)};
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.1 — A Internet, os protocolos e os tipos de rede",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Internet","e tipos de rede"],ramos:[["Componentes",["sistemas finais","enlaces","comutadores de pacotes"]],["Serviço",["entrega a aplicações","sockets","melhor esforço"]],["Protocolo",["formato","ordem","ações"]],["Padronização",["IETF: RFCs","IEEE: 802","ITU-T · 3GPP · ISO"]],["Abrangência",["PAN · LAN · WLAN","CAN · MAN","WAN"]],["Topologia",["física × lógica","estrela (a mais comum)","malha · ponto a ponto"]],["Nuvem",["IaaS · PaaS · SaaS","pública · privada","híbrida · comunitária"]],["Diagnóstico",["onde está o problema?","quem atua","método da Aula 1.8"]]]},
+anim:{html:`<div class="card"><h2>Animação: do pessoal ao mundial</h2><p class="muted">Escolha um tipo de rede e veja o alcance crescer.</p><div id="escChips"></div><div class="escala" id="esc" style="margin-top:8px"></div><p id="escTxt"></p></div>
+<div class="card"><h2>Animação: um protocolo funcionando — e falhando</h2><p class="muted">Dois roteadores tentando formar vizinhança (Exemplo 1.1.1). Escolha o cenário.</p><div id="msgChips"></div><div class="msgs" id="msgs"></div><p id="msgTxt" style="min-height:48px"></p></div>
+<div class="card"><h2>Interativo: o caminho até um serviço em nuvem</h2><p class="muted">Um “sistema lento” pode estar em qualquer trecho. Clique em cada um para ver quem atua.</p><div class="caminho" id="cam"></div><div id="camTxt"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Topologias: como é e onde aparece hoje</h2><div class="topo">${[["estrela","Estrela","Rede local com switch: a mais comum"],["estendida","Estrela estendida","Campus com switches de acesso, distribuição e núcleo"],["malha","Malha","Núcleo de provedores, WAN com redundância"],["p2p","Ponto a ponto","Enlace entre dois roteadores"],["anel","Anel","Anéis de fibra em redes metropolitanas"]].map(t=>`<div class="card"><svg viewBox="0 0 120 80">${icone(t[0])}</svg><h3>${t[1]}</h3><p class="muted" style="margin:0">${t[2]}</p></div>`).join("")}</div></div>
+<div class="card"><h2>Local ou nuvem: quem cuida de quê</h2><p class="muted">Segundo a aula (definições do NIST SP 800-145). <span style="color:var(--c4)">■</span> você · <span style="color:var(--c3)">■</span> provedor</p>
+<div class="resp"><div class="cab"></div><div class="cab">Aplicação</div><div class="cab">Sistema operacional e plataforma</div><div class="cab">Máquinas, redes e hardware</div>
+<div class="cab">Local</div><div class="voce">você</div><div class="voce">você</div><div class="voce">você</div>
+<div class="cab">IaaS</div><div class="voce">você</div><div class="voce">você</div><div class="prov">provedor</div>
+<div class="cab">PaaS</div><div class="voce">você</div><div class="prov">provedor</div><div class="prov">provedor</div>
+<div class="cab">SaaS</div><div class="prov">provedor (você só usa)</div><div class="prov">provedor</div><div class="prov">provedor</div></div>
+<p class="muted">Em qualquer modelo, o acesso da organização até o provedor continua sendo dela.</p></div>
+<div class="card"><h2>Quem padroniza</h2><div class="ig">${[["IETF","Protocolos da Internet: IP, TCP, UDP, DNS, HTTP, OSPF, BGP","RFCs, gratuitas"],["IEEE","Ethernet (802.3), VLANs (802.1Q), Wi-Fi (802.11)","Normas 802"],["ITU-T","Acesso DSL, fibra PON, desempenho de redes IP","Recomendações das séries G e Y"],["3GPP","Redes celulares 4G e 5G","Especificações técnicas (TS)"],["ISO/IEC","O modelo de referência OSI","ISO/IEC 7498-1"]].map(o=>`<div class="card"><h3>${o[0]}</h3><p style="margin:4px 0">${o[1]}</p><p class="muted" style="margin:0">${o[2]}</p></div>`).join("")}</div></div>`,
+sim:{titulo:"Simulação: chamados no help desk",intro:"Leia o chamado e escolha a resposta mais adequada. Classificar a abrangência já aponta onde investigar.",fim:"Classificar o chamado é o primeiro passo do método de troubleshooting da Aula 1.8.",casos:[
+{p:"🎫 “Só o meu computador está sem acesso. Os colegas ao lado trabalham normalmente.”",o:["Começar pelo dispositivo do usuário: cabo, Wi-Fi, configuração","Abrir chamado com o provedor de Internet","Reiniciar o servidor em nuvem"],c:0,e:"Um usuário só aponta para algo dele: dispositivo, cabo ou ponto de rede. Os colegas funcionando mostram que a parte comum a todos provavelmente está bem."},
+{p:"🎫 “O andar inteiro está sem rede. Os outros andares funcionam.”",o:["Problema do provedor de nuvem","Um ponto comum da rede local daquele andar, como o switch","O computador de cada usuário"],c:1,e:"Todos de um andar e só eles: procure o que eles têm em comum na rede local."},
+{p:"🎫 “Todos os usuários reclamam que o webmail (SaaS) está lento. Os outros sites abrem normalmente.”",o:["A rede local","O próprio serviço em nuvem","O cabo de um usuário"],c:1,e:"Se os outros serviços usam o mesmo acesso e funcionam, a suspeita recai sobre o próprio serviço."},
+{p:"🎫 “A empresa contratou um servidor em nuvem e diz: ‘agora a rede não é mais problema nosso’.”",o:["Está certo: na nuvem tudo é do provedor","Está errado: o acesso até o provedor continua sendo da organização"],c:1,e:"Erro comum citado na aula: o caminho até a nuvem passa pela rede local e pelo enlace de saída da organização."},
+{p:"🎫 “Precisamos ligar a matriz em São Paulo às filiais em outros estados.” Que tipo de rede é essa?",o:["LAN","MAN","WAN"],c:2,e:"Ligação entre cidades e estados: rede de longa distância (WAN)."},
+{p:"🎫 “A prefeitura quer ligar suas unidades pela cidade com um anel de fibra.” Que tipo de rede é essa?",o:["CAN","MAN","PAN"],c:1,e:"Abrange uma cidade: rede metropolitana (MAN). O anel de fibra é um exemplo da aula."},
+{p:"🎫 “Dois roteadores no mesmo enlace não formam vizinhança. Um lado está com a área 0 e o outro com a área 1.” Qual elemento do protocolo diverge?",o:["Formato","Ordem","Ações"],c:0,e:"O campo da área traz valores diferentes nos dois lados. O formato inclui os campos e o que os valores significam (Exemplo 1.1.1)."}]},
+quiz:[
+{p:"Um protocolo define três coisas. Quais?",o:["Velocidade, cabo e porta","Formato, ordem e ações","IP, MAC e porta","Hardware, software e rede"],c:1,e:"Formato das mensagens, ordem da troca e ações ao enviar, receber ou em eventos."},
+{p:"Qual organização padroniza os protocolos da Internet, em documentos chamados RFC?",o:["IEEE","ITU-T","IETF","3GPP"],c:2,e:"O IETF padroniza os protocolos da Internet. Os documentos, chamados RFC, são gratuitos."},
+{p:"O Wi-Fi (802.11) é padronizado por:",o:["IETF","IEEE","ISO/IEC","3GPP"],c:1,e:"O IEEE cuida das redes locais e sem fio: 802.3, 802.1Q, 802.11."},
+{p:"A rede de uma universidade com vários prédios próximos é uma:",o:["PAN","MAN","CAN","WAN"],c:2,e:"Vários prédios próximos: rede de campus (CAN)."},
+{p:"Qual é a topologia mais comum numa rede local hoje?",o:["Barramento","Anel","Estrela","Malha completa"],c:2,e:"Rede local com switch: estrela."},
+{p:"No modelo IaaS, quem cuida do sistema operacional?",o:["O provedor","Você","Ninguém","O fabricante do hardware"],c:1,e:"Em IaaS você recebe máquinas virtuais e redes e cuida do sistema operacional para cima."},
+{p:"Um webmail usado pronto pelo navegador é um exemplo de:",o:["IaaS","PaaS","SaaS","On-premises"],c:2,e:"Aplicação pronta: software como serviço (SaaS)."},
+{p:"“Melhor esforço” significa que o IP:",o:["Garante entrega e ordem","Tenta entregar, mas não garante entrega, ordem, atraso nem banda","Só entrega para servidores","Reserva banda para cada aplicação"],c:1,e:"As garantias vêm de outras camadas (TCP) ou de mecanismos extras (QoS)."},
+{p:"A Web e a Internet são a mesma coisa?",o:["Sim","Não: a Web (HTTP) é uma das aplicações que usam a Internet"],c:1,e:"E-mail, DNS, voz e vídeo também usam a Internet."},
+{p:"Uma rede em estrela física pode ter várias redes lógicas?",o:["Não, física e lógica são iguais","Sim, por exemplo separadas por VLANs"],c:1,e:"Topologia física é como está ligado; lógica é como os dados circulam (VLANs, Módulo 3)."}],
+flash:[["O que é a Internet, pelos componentes?","Sistemas finais ligados por enlaces e comutadores de pacotes, organizados em provedores interligados: uma rede de redes."],["O que é a Internet, pelo serviço?","Uma infraestrutura que entrega dados a aplicações distribuídas, que usam os sockets."],["Os três elementos de um protocolo?","Formato, ordem e ações."],["IETF padroniza…","Protocolos da Internet (IP, TCP, UDP, DNS, HTTP, OSPF, BGP), em RFCs."],["IEEE padroniza…","Ethernet (802.3), VLANs (802.1Q) e Wi-Fi (802.11)."],["ITU-T padroniza…","Telecomunicações: DSL, fibra PON, desempenho de redes IP (séries G e Y)."],["3GPP padroniza…","Redes celulares 4G e 5G."],["PAN","Rede pessoal, alguns metros: fone Bluetooth no celular."],["CAN","Rede de campus: vários prédios próximos."],["MAN","Rede metropolitana: uma cidade."],["WAN","Rede de longa distância: cidades e países."],["Topologia física × lógica","Física: como está ligado. Lógica: como os dados circulam."],["IaaS · PaaS · SaaS","IaaS: você cuida do SO para cima. PaaS: você entrega a aplicação. SaaS: você usa a aplicação pronta."],["Melhor esforço","O IP tenta entregar, mas não garante entrega, ordem, atraso nem banda."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade: mapeie a sua própria rede</h2>
+<p>Esta aula é conceitual e não tem configuração de equipamento. A prática é aplicar os conceitos à rede que você usa todos os dias, em casa ou no trabalho. Não precisa de nenhum programa.</p>
+<h3>Objetivo</h3><p>Descrever uma rede real pelos seus componentes, pela abrangência, pela topologia e pelos serviços, como se fosse abrir um chamado.</p>
+<h3>Passos</h3><ol>
+<li><b>Sistemas finais:</b> liste os aparelhos que usam a rede (computadores, celulares, TV, câmeras, impressora).</li>
+<li><b>Comutadores:</b> identifique o roteador e, se houver, switches e pontos de Wi-Fi.</li>
+<li><b>Abrangência:</b> classifique: é uma LAN, uma WLAN ou as duas? Existe algo de PAN (fone, relógio)?</li>
+<li><b>Topologia física:</b> desenhe à mão ou no draw.io como os aparelhos se ligam ao roteador. Que topologia é?</li>
+<li><b>Serviços:</b> escolha 5 serviços que você usa (e-mail, streaming, armazenamento, um sistema do trabalho…). Para cada um: é local ou em nuvem? Se nuvem, é SaaS?</li>
+<li><b>Caminho:</b> para um desses serviços, liste os trechos até ele (dispositivo → rede local → enlace de saída → Internet → serviço) e quem atua em cada trecho.</li></ol>
+<h3>Resultado esperado</h3><ul><li>Uma lista de aparelhos e equipamentos.</li><li>Um desenho com a topologia (o mais provável numa casa é uma estrela em torno do roteador).</li><li>Uma tabela com 5 serviços classificados.</li><li>Um caminho com os responsáveis de cada trecho.</li></ul>
+<h3>Critérios de validação</h3><ul><li>Cada aparelho foi classificado como sistema final ou comutador.</li><li>A topologia desenhada bate com a ligação real.</li><li>Nenhum serviço SaaS foi classificado como “local”.</li><li>O enlace de saída aparece como responsabilidade da organização (ou sua, em casa) junto com o provedor que vende o acesso.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

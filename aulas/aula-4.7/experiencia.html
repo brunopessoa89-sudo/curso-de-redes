@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.cmd{font:13px ui-monospace,Consolas,monospace;background:#0b1220;color:#e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-all}
+.rt{width:100%;border-collapse:collapse;font-size:13px}.rt td,.rt th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.rt tr.at td{background:rgba(59,130,246,.18)}.rt tr.fut td{opacity:.35}.rt tr.erro td{background:rgba(239,68,68,.15)}
+.pkt{border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px}
+.pkt .t{font-weight:700;font-size:15px}
+.campos{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font:12px ui-monospace,Consolas,monospace;margin-top:6px}
+.campos span:nth-child(odd){opacity:.7}
+.campos .mud{background:#fde68a;color:#0b1220;border-radius:3px;padding:0 3px}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades ---------- */
+function parseIP(s){const p=String(s).trim().split(".");if(p.length!==4)return null;const o=p.map(x=>/^\d{1,3}$/.test(x)?+x:NaN);return o.every(x=>x>=0&&x<=255)?o:null}
+const n32=o=>((o[0]*256+o[1])*256+o[2])*256+o[3];
+const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join(".");
+const tam=p=>2**(32-p);const rede=(n,p)=>Math.floor(n/tam(p))*tam(p);
+const mascara=p=>ip(p===0?0:(2**32-tam(p)));
+function parseCIDR(s){const m=String(s).trim().match(/^([\d.]+)\s*\/\s*(\d{1,2})$/);if(!m)return null;const o=parseIP(m[1]),p=+m[2];return o&&p>=8&&p<=30?{n:n32(o),p}:null}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=n=>n.toLocaleString("pt-BR");
+
+/* ---------- DORA passo a passo ---------- */
+/* cada passo: [mensagem, de, para, IP origem → destino, portas, campos {nome:valor}, nota, estado] estado: ""|"erro" */
+const BC="255.255.255.255";
+const CEN={
+local:{x:"Servidor na mesma rede (R1 = servidor)",topo:"[PC] ── SW ── R1 (10.10.10.1, servidor DHCP)",p:[
+["Discover","PC","todos na VLAN","0.0.0.0 → "+BC,"UDP 68 → 67",{ciaddr:"0.0.0.0",giaddr:"0.0.0.0","chaddr (MAC do PC)":"0000.5e00.530a"},"O PC ainda não tem endereço: origem 0.0.0.0. O broadcast chega ao R1, que está na mesma rede."],
+["Offer","R1","PC","10.10.10.1 → 10.10.10.21 (ou broadcast)","UDP 67 → 68",{yiaddr:"10.10.10.21","opção 3 (gateway)":"10.10.10.1","opção 6 (DNS)":"10.10.99.10","opção 51 (concessão)":"86.400 s (1 dia)"},"O R1 testou 10.10.10.21 com um ping antes; ninguém respondeu. As exclusões .1–.20 ficaram fora."],
+["Request","PC","todos na VLAN","0.0.0.0 → "+BC,"UDP 68 → 67",{ciaddr:"0.0.0.0","opção 50 (endereço pedido)":"10.10.10.21","opção 54 (servidor)":"10.10.10.1"},"Ainda em broadcast e ainda com origem 0.0.0.0: o PC só usa o endereço depois do ACK."],
+["ACK","R1","PC","10.10.10.1 → 10.10.10.21 (ou broadcast)","UDP 67 → 68",{yiaddr:"10.10.10.21","concessão":"1 dia: T1 = 12 h, T2 = 21 h"},"Pronto: o PC confere com ARP que ninguém usa o endereço e passa a usá-lo."]]},
+relay:{x:"Com relay (Exemplo 4.7.1)",topo:"[PC] ── VLAN 10 ── R2 (10.10.10.1, helper) ── … ── servidor 10.10.99.10",p:[
+["Discover","PC","todos na VLAN 10","0.0.0.0 → "+BC,"UDP 68 → 67",{giaddr:"0.0.0.0"},"O broadcast chega ao R2, o gateway da VLAN 10. Sem o relay, pararia aqui."],
+["Discover repassado","R2 (relay)","servidor","10.10.10.1 → 10.10.99.10 (unicast)","UDP, para a porta 67 do servidor",{giaddr:"10.10.10.1 ← preenchido pelo relay"},"O R2 põe no giaddr o endereço da interface onde o pedido chegou e manda em unicast. Agora o pedido atravessa roteadores normalmente."],
+["Offer","servidor","R2 (giaddr)","10.10.99.10 → 10.10.10.1","UDP, para a porta 67 do relay",{yiaddr:"10.10.10.21","giaddr":"10.10.10.1"},"O servidor escolheu o conjunto 10.10.10.0/24 porque o giaddr está nele, e responde ao giaddr: precisa de rota até 10.10.10.1."],
+["Offer entregue","R2","PC","10.10.10.1 → "+BC+" (ou 10.10.10.21)","UDP 67 → 68",{yiaddr:"10.10.10.21"},"O relay devolve a resposta na VLAN 10."],
+["Request","PC","todos → R2 → servidor","0.0.0.0 → "+BC+"; depois 10.10.10.1 → 10.10.99.10","UDP 68 → 67",{"opção 50":"10.10.10.21","opção 54":"10.10.99.10",giaddr:"10.10.10.1"},"O mesmo caminho do Discover: broadcast na VLAN, unicast pelo relay."],
+["ACK","servidor → R2 → PC","PC","10.10.99.10 → 10.10.10.1; depois na VLAN 10","UDP, para a porta 67 do relay; depois 67 → 68 até o PC",{yiaddr:"10.10.10.21"},"Concessão confirmada. No relay, debug ip dhcp server packet mostraria \"setting giaddr\", \"BOOTREQUEST … forwarded\" e \"broadcasting BOOTREPLY\" (Silvério, p. 396)."]]},
+lab:{x:"Lab 4.3, PC da LAN-B (conferido no PT)",topo:"[PC1] ── SW-B ── R3 G0/2 (10.3.3.1, helper 10.0.23.1) ── R2 (servidor)",p:[
+["Discover","PC1","todos na LAN-B","0.0.0.0 → "+BC,"UDP 68 → 67",{giaddr:"0.0.0.0"},"PC1 → SW-B → R3."],
+["Discover repassado","R3","R2","10.3.3.1 → 10.0.23.1 (unicast)","UDP 68 → 67 no PT",{giaddr:"10.3.3.1"},"Visto no modo Simulação do PT: chega ao R2 pela G0/2."],
+["Offer","R2","R3","10.0.23.1 → 10.3.3.1","UDP",{yiaddr:"um endereço do conjunto LAN-B"},"O R2 usa a rota para 10.3.3.0/24 via R3."],
+["Offer entregue","R3","PC1","10.3.3.1 → "+BC+" (MAC FFFF.FFFF.FFFF)","UDP 67 → 68",{yiaddr:"o mesmo endereço da Offer"},"Pela G0/2 do R3, em broadcast."],
+["Request e ACK","PC1 ↔ R3 ↔ R2","—","o mesmo caminho","UDP",{"resultado":"endereço da LAN-B, gateway 10.3.3.1"},"Na primeira renovação no PT, o PC3 recebeu 10.3.3.21 e o PC1, 10.3.3.22. O DNS configurado no conjunto é 10.1.1.10."]]},
+semrelay:{x:"Sem o relay (Lab 4.3, passo 2)",topo:"[PC0] ── SW-A ── R1 G0/0 (sem helper) ── R2 (servidor)",p:[
+["Discover","PC0","todos na LAN-A","0.0.0.0 → "+BC,"UDP 68 → 67",{giaddr:"0.0.0.0"},"O broadcast chega ao R1."],
+["Discover descartado","R1","—","—","—",{},"Sem ip helper-address na G0/0, o R1 não repassa broadcasts. O servidor nunca fica sabendo do pedido.","erro"],
+["Novas tentativas","PC0","todos na LAN-A","0.0.0.0 → "+BC,"UDP 68 → 67",{},"O cliente repete o Discover algumas vezes e desiste. No PT: IPv4 0.0.0.0 e \"DHCP request failed.\". No Windows real: 169.254.x.x (APIPA).","erro"]]},
+semrota:{x:"Servidor sem rota de volta (Lab 4.3, passo 6)",topo:"[PC3] ── R3 (helper) ── R2 (sem rota para 10.3.3.0/24) ── ISP (10.0.0.0/8 via R2)",p:[
+["Discover","PC3","todos na LAN-B","0.0.0.0 → "+BC,"UDP 68 → 67",{giaddr:"0.0.0.0"},"Chega ao R3."],
+["Discover repassado","R3","R2","10.3.3.1 → 10.0.23.1","UDP",{giaddr:"10.3.3.1"},"O pedido chega ao servidor normalmente: o problema não é a ida."],
+["Offer perdida","R2","ISP → R2 → ISP…","10.0.23.1 → 10.3.3.1","UDP",{"rota usada no R2":"S* 0.0.0.0/0 via ISP","rota usada no ISP":"S 10.0.0.0/8 via R2"},"Sem rota para 10.3.3.0/24, o R2 usa a rota padrão; o ISP devolve pela 10.0.0.0/8. No PT, o pacote voltou do ISP com TTL 254: laço até o TTL acabar.","erro"],
+["Sem endereço","PC3","—","—","—",{},"A Offer nunca chega. PC3: \"DHCP request failed.\". As tentativas ainda reservaram endereços no conjunto: depois de recolocar a rota, os PCs da LAN-B receberam .24 e .25.","erro"]]},
+dois:{x:"Dois servidores respondem",topo:"[PC] ── VLAN ── servidor A (10.10.10.2) e servidor B (10.10.10.3)",p:[
+["Discover","PC","todos","0.0.0.0 → "+BC,"UDP 68 → 67",{},"Os dois servidores recebem."],
+["Duas Offers","A e B","PC","10.10.10.2 → … e 10.10.10.3 → …","UDP 67 → 68",{"oferta de A":"10.10.10.40","oferta de B":"10.10.10.71"},"Cada servidor reserva um endereço e oferece."],
+["Request","PC","todos","0.0.0.0 → "+BC,"UDP 68 → 67",{"opção 50":"10.10.10.40","opção 54":"10.10.10.2 (A)"},"O PC escolheu A. O broadcast avisa B: a opção 54 traz outro servidor, então B libera 10.10.10.71."],
+["ACK","A","PC","10.10.10.2 → …","UDP 67 → 68",{yiaddr:"10.10.10.40"},"Se B fosse um servidor não autorizado e respondesse primeiro, o PC poderia aceitar gateway e DNS errados: é o que o DHCP snooping (Módulo 12) impede."]]}};
+
+/* ---------- conjuntos para "qual conjunto?" ---------- */
+const POOLS=[["LAN-A","10.1.1.0",24],["LAN-B","10.3.3.0",24],["USUARIOS","10.10.10.0",24]];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- DORA --- */
+ let K="relay",I=0;
+ const desenha=()=>{const c=CEN[K],p=c.p[I];$("dTopo").textContent=c.topo;
+  $("dLista").innerHTML=`<tr><th>#</th><th>Mensagem</th><th>Origem → destino</th></tr>`+c.p.map((s,i)=>`<tr class="${i===I?"at":i>I?"fut":""} ${s[7]==="erro"&&i<=I?"erro":""}" data-i="${i}" style="cursor:pointer"><td>${i+1}</td><td>${s[0]}</td><td class="mono" style="font-size:12px">${esc(s[3])}</td></tr>`).join("");
+  $("dLista").querySelectorAll("tr[data-i]").forEach(t=>t.onclick=()=>{I=+t.dataset.i;desenha()});
+  const cs=Object.entries(p[5]);
+  $("dPkt").innerHTML=`<div class="t">${p[7]==="erro"?"⛔ ":"✉️ "}${p[0]}</div><div style="font-size:13px">${esc(p[1])} → ${esc(p[2])} · <span class="mono">${esc(p[4])}</span></div><div class="mono" style="font-size:13px">IP: ${esc(p[3])}</div>${cs.length?`<div class="campos">${cs.map(([k,v])=>`<span>${esc(k)}</span><span class="${/←|opção 5[04]|giaddr/.test(k+v)?"mud":""}">${esc(v)}</span>`).join("")}</div>`:""}<p style="margin:6px 0 0">${esc(p[6])}</p>`;
+  $("dAnt").disabled=I===0;$("dProx").disabled=I===c.p.length-1;
+  $("dFim").innerHTML=I===c.p.length-1?(c.p.some(s=>s[7]==="erro")?`<span class="ruim">A troca não termina.</span> Em que passo ela parou, e qual comando mostraria isso?`:`<span class="ok">Troca concluída.</span>`):""};
+ $("dCen").onchange=()=>{K=$("dCen").value;I=0;desenha()};$("dAnt").onclick=()=>{if(I>0)I--;desenha()};$("dProx").onclick=()=>{if(I<CEN[K].p.length-1)I++;desenha()};
+ desenha();
+ /* --- monte o conjunto --- */
+ const monta=()=>{const r=parseCIDR($("pRede").value),gw=parseIP($("pGw").value),dns=$("pDns").value.trim(),e1=$("pE1").value.trim(),e2=$("pE2").value.trim(),ls=$("pLease").value.trim(),nome=($("pNome").value.trim()||"POOL").replace(/\s+/g,"-");
+  if(!r){$("pCfg").textContent="";$("pOut").innerHTML=`<span class="ruim">Rede inválida.</span> Use rede/prefixo, de /8 a /30, como 10.1.1.0/24.`;return}
+  const base=rede(r.n,r.p),bc=base+tam(r.p)-1,m=[];let ex=[null,null];
+  if(base!==r.n)m.push(`<span class="med">${ip(r.n)} não é endereço de rede de um /${r.p}; usei ${ip(base)}.</span>`);
+  if(e1||e2){const a=parseIP(e1),b=parseIP(e2||e1);if(!a||!b){$("pCfg").textContent="";$("pOut").innerHTML=`<span class="ruim">Exclusão inválida.</span>`;return}ex=[n32(a),n32(b)];
+   if(ex[0]>ex[1]){$("pCfg").textContent="";$("pOut").innerHTML=`<span class="ruim">A exclusão começa depois de terminar.</span> O primeiro endereço precisa ser o menor.`;return}
+   if(ex[0]<=base||ex[1]>=bc||ex[0]>bc||ex[1]<base)m.push(`<span class="med">A exclusão sai da faixa de hosts ${ip(base+1)}–${ip(bc-1)}.</span> O IOS aceita, mas ela só faz efeito dentro do conjunto.`)}
+  let dias=1;if(ls){if(!/^\d+$/.test(ls)||+ls<1||+ls>365){$("pCfg").textContent="";$("pOut").innerHTML=`<span class="ruim">Concessão inválida.</span> Use dias inteiros (1 a 365) nesta página.`;return}dias=+ls}
+  let cfg="";if(ex[0]!==null)cfg+=`R2(config)# ip dhcp excluded-address ${ip(ex[0])}${ex[1]!==ex[0]?" "+ip(ex[1]):""}\n`;
+  cfg+=`R2(config)# ip dhcp pool ${nome}\nR2(dhcp-config)# network ${ip(base)} ${mascara(r.p)}\n`;
+  if(gw)cfg+=`R2(dhcp-config)# default-router ${ip(n32(gw))}\n`;if(dns)cfg+=`R2(dhcp-config)# dns-server ${dns}\n`;if(ls)cfg+=`R2(dhcp-config)# lease ${dias}\n`;
+  $("pCfg").textContent=cfg.trim();
+  const hosts=tam(r.p)-2,lo=Math.max(ex[0]??0,base+1),hi=Math.min(ex[1]??-1,bc-1),exN=ex[0]===null||hi<lo?0:hi-lo+1;
+  let prim=null;for(let a=base+1;a<bc;a++){if(ex[0]!==null&&a>=ex[0]&&a<=ex[1])continue;prim=a;break}
+  if(!gw)m.push(`<span class="ruim">Sem default-router:</span> os clientes recebem endereço, mas não têm gateway; só alcançam a própria rede.`);
+  else{const g=n32(gw);if(rede(g,r.p)!==base)m.push(`<span class="ruim">O gateway ${ip(g)} não está em ${ip(base)}/${r.p}.</span> Os clientes não conseguiriam alcançá-lo.`);
+   else if(g===base||g===bc)m.push(`<span class="ruim">${ip(g)} é o endereço de ${g===base?"rede":"broadcast"}, não pode ser gateway.</span>`);
+   else if(!(ex[0]!==null&&g>=ex[0]&&g<=ex[1]))m.push(`<span class="ruim">O gateway ${ip(g)} não está excluído:</span> o servidor pode entregá-lo a um cliente e criar um conflito. Exclua-o.`);}
+  if(!dns)m.push(`<span class="med">Sem dns-server:</span> os clientes têm rede, mas não resolvem nomes — "a Internet não abre", embora o ping por endereço funcione.`);
+  else if(!dns.split(/\s+/).every(parseIP))m.push(`<span class="ruim">DNS inválido.</span>`);
+  const h=dias*24;
+  $("pOut").innerHTML=`<b>Conjunto ${ip(base)}/${r.p}:</b> ${fmt(hosts)} endereços de host, ${fmt(exN)} excluídos, <b>${fmt(hosts-exN)} para distribuir</b>. O primeiro cliente recebe <b>${prim!==null?ip(prim):"nenhum"}</b>.<br>Concessão de ${dias} dia(s)${ls?"":" (o padrão do IOS)"}: renovação em T1 = ${fmt(h/2)} h e, sem resposta, em T2 = ${fmt(h*0.875)} h.`+(m.length?"<br>"+m.map(x=>"• "+x).join("<br>"):`<br><span class="ok">Configuração coerente.</span>`)};
+ ["pNome","pRede","pGw","pDns","pE1","pE2","pLease"].forEach(i=>$(i).oninput=monta);
+ const PP={lab:["LAN-B","10.3.3.0/24","10.3.3.1","10.1.1.10","10.3.3.1","10.3.3.20",""],ex:["USUARIOS","10.10.10.0/24","10.10.10.1","10.10.99.10","10.10.10.1","10.10.10.20","2"],err:["VISITANTES","10.20.0.0/23","10.20.2.1","","10.20.0.10","10.20.0.20",""],sem:["SEM-EXCLUSAO","192.168.50.0/24","192.168.50.1","192.168.50.1","","",""]};
+ document.querySelectorAll("[data-pp]").forEach(b=>b.onclick=()=>{const v=PP[b.dataset.pp];["pNome","pRede","pGw","pDns","pE1","pE2","pLease"].forEach((id,i)=>$(id).value=v[i]);monta()});
+ monta();
+ /* --- qual conjunto --- */
+ $("qPools").innerHTML=POOLS.map(([n,r,p])=>`<span class="mono" style="margin-right:12px">${n} ${r}/${p}</span>`).join("");
+ const qual=()=>{const g=parseIP($("qG").value);if(!g){$("qOut").innerHTML=`<span class="ruim">giaddr inválido.</span>`;return}const n=n32(g);
+  if(n===0){$("qOut").innerHTML=`giaddr 0.0.0.0: o pedido não passou por relay. O servidor usa o conjunto da rede da <b>interface onde recebeu</b> o broadcast; se nenhum conjunto for dessa rede, não responde.`;return}
+  const p=POOLS.find(([nm,r,pp])=>rede(n,pp)===n32(parseIP(r)));
+  $("qOut").innerHTML=p?`<span class="ok">Conjunto ${p[0]}</span> (${p[1]}/${p[2]}): o giaddr ${ip(n)} está nele. A resposta vai para ${ip(n)}, então o servidor precisa de rota até lá.`:`<span class="ruim">Nenhum conjunto contém ${ip(n)}.</span> O servidor não oferece nada. O giaddr é sempre o endereço da interface do relay onde o pedido chegou: falta um conjunto para essa rede, ou há clientes ligados onde não deviam (aqui, no enlace R2–R3).`};
+ $("qG").oninput=qual;document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{$("qG").value=b.dataset.q;qual()});qual()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.7 — DHCPv4: servidor, cliente e relay",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula; complemento citado (Silvério)",
+deck:window.DECK,
+mapa:{centro:["DHCPv4","endereço emprestado"],ramos:[["DORA",["Discover","Offer","Request · ACK"]],["Concessão",["T1 50%","T2 87,5%","venceu: perde"]],["Servidor",["pool","exclusões","gateway e DNS"]],["Relay",["helper-address","giaddr","rota de volta"]],["Cliente",["ip address dhcp","S* [254/0]","169.254"]],["Verificação",["binding","pool · conflict","snooping (Mód. 12)"]]]},
+anim:{html:`<div class="card"><h2>DORA passo a passo</h2>
+<div class="ops"><label>Cenário <select id="dCen">${Object.entries(CEN).map(([k,c])=>`<option value="${k}"${k==="relay"?" selected":""}>${c.x}</option>`).join("")}</select></label></div>
+<div class="cmd" id="dTopo" style="background:rgba(148,163,184,.15);color:inherit"></div>
+<table class="rt" id="dLista"></table>
+<div class="pkt" id="dPkt" aria-live="polite"></div>
+<div class="ops"><button class="btn sec" id="dAnt">◀ Anterior</button><button class="btn" id="dProx">Próxima ▶</button></div><p id="dFim" style="margin:6px 0 0"></p></div>
+<div class="card"><h2>Monte o conjunto</h2>
+<div class="ops"><button class="btn sec" data-pp="lab">LAN-B do Lab 4.3</button><button class="btn sec" data-pp="ex">Exemplo da aula</button><button class="btn sec" data-pp="err">Com erros</button><button class="btn sec" data-pp="sem">Sem exclusão</button></div>
+<div class="form"><label for="pNome">Nome</label><input id="pNome" value="LAN-B"><label for="pRede">Rede</label><input id="pRede" value="10.3.3.0/24"><label for="pGw">Gateway</label><input id="pGw" value="10.3.3.1"><label for="pDns">DNS</label><input id="pDns" value="10.1.1.10"><label for="pE1">Excluir de</label><input id="pE1" value="10.3.3.1"><label for="pE2">até</label><input id="pE2" value="10.3.3.20"><label for="pLease">Concessão (dias)</label><input id="pLease" placeholder="1 (padrão)"></div>
+<div class="cmd" id="pCfg"></div><div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Qual conjunto?</h2><p>O servidor tem estes conjuntos: <span id="qPools"></span></p>
+<div class="ops"><label>giaddr do pedido <input id="qG" size="14" value="10.3.3.1" aria-label="giaddr"></label><button class="btn sec" data-q="10.1.1.1">10.1.1.1</button><button class="btn sec" data-q="10.3.3.1">10.3.3.1</button><button class="btn sec" data-q="10.0.23.2">10.0.23.2</button><button class="btn sec" data-q="10.10.10.1">10.10.10.1</button><button class="btn sec" data-q="0.0.0.0">0.0.0.0</button></div>
+<div class="reco" id="qOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Portas e mensagens</h2><table><tr><th>Mensagem</th><th>Quem envia</th><th>IP de origem → destino</th></tr><tr><td>Discover</td><td>cliente</td><td>0.0.0.0 → 255.255.255.255</td></tr><tr><td>Offer</td><td>servidor</td><td>servidor → oferecido ou broadcast</td></tr><tr><td>Request</td><td>cliente</td><td>0.0.0.0 → 255.255.255.255</td></tr><tr><td>ACK</td><td>servidor</td><td>servidor → endereço ou broadcast</td></tr></table><p>UDP 67 no servidor, 68 no cliente.</p></div>
+<div class="card"><h2>Opções mais usadas</h2><table><tr><th>Opção</th><th>Conteúdo</th></tr><tr><td>3</td><td>gateway (default-router)</td></tr><tr><td>6</td><td>servidores DNS</td></tr><tr><td>15</td><td>nome de domínio</td></tr><tr><td>50 / 54</td><td>no Request: endereço pedido / servidor escolhido</td></tr><tr><td>51</td><td>tempo de concessão</td></tr><tr><td>82</td><td>porta do cliente (snooping, Módulo 12)</td></tr><tr><td>150</td><td>servidor TFTP dos telefones IP (Cisco)</td></tr></table></div>
+<div class="card"><h2>Prazos</h2><table><tr><th>Concessão</th><th>T1 (50%)</th><th>T2 (87,5%)</th></tr><tr><td>1 dia (padrão IOS)</td><td>12 h</td><td>21 h</td></tr><tr><td>2 dias</td><td>24 h</td><td>42 h</td></tr><tr><td>8 dias</td><td>4 dias</td><td>7 dias</td></tr></table></div>
+<div class="card"><h2>Cliente sem endereço: a ordem</h2><ol><li>Porta e VLAN do cliente.</li><li>Relay: <code>show ip interface … | include Helper</code> na interface dos clientes.</li><li>Servidor: <code>show ip dhcp pool</code> (conjunto existe e tem endereços?).</li><li>Rota do servidor até o giaddr.</li><li><code>show ip dhcp conflict</code> e <code>show ip dhcp binding</code>.</li></ol></div>`,
+sim:{titulo:"Simulação: help desk e implantação",intro:"Escolha a melhor resposta.",fim:"Siga o DORA: onde ele para diz onde está o problema.",casos:[
+{p:"🖥️ Um PC Windows mostra 169.254.10.7.",o:["O DHCP não respondeu","O DHCP entregou um endereço privado"],c:0,e:"APIPA: autoconfigurado sem resposta."},
+{p:"🏢 O servidor DHCP central atende a VLAN 30, mas nenhum PC dela recebe endereço. As outras VLANs funcionam.",o:["Falta ip helper-address na SVI da VLAN 30","O servidor está desligado"],c:0,e:"As outras funcionam: o servidor está no ar."},
+{p:"🧭 Um PC ligado ao switch da VLAN 20 recebe endereço do conjunto da VLAN 10.",o:["A porta dele está na VLAN 10","O servidor escolheu ao acaso"],c:0,e:"O giaddr é o endereço da interface por onde o pedido chegou."},
+{p:"⚠️ Dois PCs reclamam de conflito com o gateway 10.10.10.1.",o:["Faltou excluir o gateway","O lease é curto demais"],c:0,e:"show ip dhcp conflict ajuda a confirmar."},
+{p:"🔁 O pedido chega ao servidor, mas a Offer não chega ao cliente.",o:["Falta rota do servidor até o giaddr","Falta o helper"],c:0,e:"A ida funciona; a volta, não (Lab 4.3, passo 6)."},
+{p:"🌐 Os clientes pingam 8.8.8.8, mas os sites não abrem.",o:["O conjunto não entrega DNS","Falta o gateway"],c:0,e:"Ping por endereço funciona: o gateway existe."},
+{p:"🏠 Um roteador doméstico foi ligado na rede, e alguns PCs pegam 192.168.0.x.",o:["Servidor DHCP não autorizado: DHCP snooping","Concessão vencida"],c:0,e:"Módulo 12."},
+{p:"📡 A WAN da filial usa ip address dhcp, e há também uma rota padrão estática para o mesmo provedor.",o:["A estática (AD 1) vence a do DHCP (AD 254)","A do DHCP vence"],c:0,e:"Silvério, pp. 397–398."}]},
+quiz:[
+{p:"A sequência DHCP é:",o:["Discover, Offer, Request, ACK","Request, Offer, Discover, ACK","Discover, Request, Offer, ACK"],c:0,e:"O cliente procura, o servidor oferece, o cliente aceita e o servidor confirma: DORA."},
+{p:"Portas do DHCP:",o:["UDP 67 servidor, 68 cliente","TCP 67 e 68","UDP 53"],c:0,e:"O servidor escuta na UDP 67 e o cliente, na UDP 68. A porta 53 é do DNS."},
+{p:"O Discover sai com origem:",o:["0.0.0.0","255.255.255.255","o endereço antigo"],c:0,e:"O cliente ainda não tem endereço. O 255.255.255.255 é o destino, não a origem."},
+{p:"Por que o Request vai em broadcast?",o:["Para avisar os outros servidores","Porque o servidor não tem endereço","Porque o cliente ainda não escolheu a oferta"],c:0,e:"Assim, todos os servidores veem na opção 54 qual foi o escolhido, e os outros desistem da oferta."},
+{p:"Com concessão de 1 dia, a primeira renovação ocorre em:",o:["12 h","21 h","24 h"],c:0,e:"T1 é 50% do prazo: 24 × 0,5 = 12 h. As 21 h são o T2 (87,5%)."},
+{p:"O ip helper-address vai na interface:",o:["Dos clientes","Do servidor","De saída para a Internet"],c:0,e:"O relay precisa receber o broadcast, e ele só existe na rede dos clientes."},
+{p:"O campo que diz ao servidor de que conjunto tirar o endereço:",o:["giaddr","ciaddr","yiaddr"],c:0,e:"O giaddr traz o endereço do relay na rede dos clientes. O yiaddr traz o endereço oferecido."},
+{p:"Uma faixa que o servidor não deve distribuir é configurada com:",o:["ip dhcp excluded-address","network","no lease"],c:0,e:"O comando fica no modo global. O network define a rede do conjunto."},
+{p:"O roteador com ip address dhcp instala a rota padrão com AD:",o:["254","1","0"],c:0,e:"Com 254, qualquer outra rota padrão configurada tem preferência."},
+{p:"No binding, \"Automatic\" significa:",o:["Concessão dinâmica","Reserva fixa","Conflito detectado"],c:0,e:"O servidor escolheu o endereço no conjunto. A reserva fixa aparece como Manual."}],
+flash:[["DHCP","Entrega endereço, máscara, gateway e DNS."],["DORA","Discover, Offer, Request, ACK."],["Portas","UDP 67 servidor, 68 cliente."],["Opções 50 e 54","No Request: endereço pedido e servidor escolhido."],["Opção 3 / 6","Gateway / DNS."],["Opção 150","TFTP dos telefones IP (Cisco)."],["T1 / T2","50% unicast / 87,5% broadcast."],["Exclusão","Fora do pool: gateway, servidores, impressoras."],["Lease","Padrão do IOS: 1 dia."],["Relay","ip helper-address na interface dos clientes."],["giaddr","Escolhe o conjunto e recebe a resposta."],["BOOTREQUEST / BOOTREPLY","Pedido do cliente / resposta do servidor (BOOTP)."],["ip address dhcp","Interface cliente; S* [254/0]."],["169.254.x.x","APIPA: o DHCP não respondeu."],["Servidor intruso","DHCP snooping (Módulo 12)."]],
+pratica:{aba:"Lab 4.3",html:`<div class="card"><h2>Lab 4.3 — DHCP no roteador e relay</h2>
+<p class="aviso"><b>Situação:</b> laboratório do curso, testado e aprovado no Packet Tracer 9.0.1 em 03/12/2026, sobre a rede do Lab 4.2 com um switch 2960 e dois PCs em cada LAN. Use o roteiro completo do texto do Módulo 4.</p>
+<p><b>Cenário:</b> o R2 da matriz é o servidor DHCP das LANs A e B. Exclusões: .1 a .20 em cada LAN; DNS fictício 10.1.1.10.</p>
+<ol><li>No R2: exclusões e os conjuntos LAN-A e LAN-B (confira no "Monte o conjunto").</li><li>PCs em DHCP, <b>antes</b> do relay: observe o resultado.</li><li><code>ip helper-address</code> no R1 G0/0 (10.0.12.2) e no R3 G0/2 (10.0.23.1).</li><li>Renove os PCs e acompanhe as mensagens no modo Simulação (filtro DHCP).</li><li><code>show ip dhcp binding</code> e <code>show ip dhcp pool</code> no R2.</li><li>Tire a rota do R2 para a LAN-B, renove um PC dela e explique. Recoloque.</li></ol>
+<h3>Conferido no Packet Tracer</h3><ul><li>Sem relay: PC em 0.0.0.0 e <span class="mono">DHCP request failed.</span> (o PT não usa 169.254).</li><li><span class="mono">Helper address is 10.0.12.2</span> no R1 e <span class="mono">10.0.23.1</span> no R3.</li><li>LAN-A: 10.1.1.21 e .22, gateway 10.1.1.1; LAN-B: 10.3.3.21 e .22. Quatro concessões <i>Automatic</i>, nenhum conflito.</li><li>Sem a rota para a LAN-B: a Offer sai pela rota padrão para o ISP e volta (TTL 254), em laço; o PC fica sem endereço. Depois de recolocar a rota, os PCs receberam .24 e .25: as tentativas tinham reservado endereços.</li><li>O PT mostra "Excluded addresses: 2" contando as <b>faixas</b>, não os 20 endereços.</li></ul>
+<h3>Critério de aprovação</h3><p>A sequência das mensagens de um PC da LAN-B, no formato do Exemplo 4.7.1, com os endereços de origem e destino de cada etapa.</p></div>`}
+});
+</script>
+</body>
+</html>

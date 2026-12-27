@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops input,.ops select,.cfg select{font:inherit;padding:3px 5px;border-radius:6px}
+.cfg{display:flex;flex-wrap:wrap;gap:8px;font-size:14px}.cfg>div{flex:1;min-width:180px;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:6px 8px}
+.cfg label{display:block;margin:3px 0}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:3em}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}
+.tl{position:relative;height:34px;border-radius:8px;overflow:hidden;display:flex;font-size:12px;color:#fff;margin-top:8px}
+.tl div{display:flex;align-items:center;justify-content:center}
+.mk{position:absolute;top:0;bottom:0;width:3px;background:#111827}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- calculadora do STP 802.1D (VLAN 1; custos do método curto; saídas ilustrativas) ---------- */
+const CUSTO={10:100,100:19,1000:4,10000:2};
+const TOPO={
+ tri:{nome:"Triângulo (Ex. 3.4.1)",sw:[["SW1",300,40],["SW2",120,205],["SW3",480,205]],ln:[[0,1,1000,"Gi0/1","Gi0/1"],[0,2,1000,"Gi0/2","Gi0/1"],[1,2,1000,"Gi0/2","Gi0/2"]],prio:[32768,32768,32768]},
+ ex342:{nome:"Nova raiz (Ex. 3.4.2)",sw:[["SW1",300,40],["SW2",120,205],["SW3",480,205]],ln:[[0,1,1000,"Gi0/1","Gi0/1"],[0,2,1000,"Gi0/2","Gi0/1"],[1,2,1000,"Gi0/2","Gi0/2"]],prio:[32768,32768,24576]},
+ par:{nome:"Dois cabos entre os mesmos switches",sw:[["SW1",140,120],["SW2",460,120]],ln:[[0,1,100,"Fa0/1","Fa0/1"],[0,1,100,"Fa0/2","Fa0/2"]],prio:[32768,32768]},
+ cinco:{nome:"Cinco switches, velocidades mistas",sw:[["SW1",300,30],["SW2",90,125],["SW3",510,125],["SW4",190,265],["SW5",450,265]],ln:[[0,1,100,"Fa0/1","Fa0/1"],[0,2,10,"Fa0/2","Fa0/1"],[1,3,100,"Fa0/2","Fa0/1"],[2,3,1000,"Gi0/1","Gi0/1"],[2,4,10,"Fa0/2","Fa0/2"],[3,4,100,"Fa0/2","Fa0/1"]],prio:[32768,32768,32768,32768,32768]}};
+let T,K="tri",desafio=true,revelado=false;
+const mac=i=>"0000.5e00.53"+String(i+1).padStart(2,"0");
+function carregaTopo(k){K=k;const t=TOPO[k];T={sw:t.sw.map((s,i)=>({n:s[0],x:s[1],y:s[2],mac:mac(i),prio:t.prio[i]})),ln:t.ln.map(l=>({a:l[0],b:l[1],vel:l[2],pa:l[3],pb:l[4],up:true}))};
+ T.sw.forEach((s,i)=>{s.portas=T.ln.map((l,j)=>l.a===i?[j,l.pa]:l.b===i?[j,l.pb]:null).filter(Boolean);s.portas.forEach((p,k2)=>p.push(k2+1))})}
+const nbr=(s,j)=>T.sw[s].portas.find(p=>p[0]===j)[2];
+const bidCmp=(i,j)=>T.sw[i].prio!==T.sw[j].prio?T.sw[i].prio-T.sw[j].prio:(T.sw[i].mac<T.sw[j].mac?-1:T.sw[i].mac>T.sw[j].mac?1:0);
+const vCmp=(u,v)=>{for(let k=0;k<u.length;k++){const d=typeof u[k]==="number"?u[k]-v[k]:u[k](v[k]);if(d)return d}return 0};
+function calcula(){const n=T.sw.length,comp=Array(n).fill(-1);let c=0;
+ for(let i=0;i<n;i++){if(comp[i]>=0)continue;const q=[i];comp[i]=c;while(q.length){const x=q.shift();T.ln.forEach(l=>{if(!l.up)return;const y=l.a===x?l.b:l.b===x?l.a:-1;if(y>=0&&comp[y]<0){comp[y]=c;q.push(y)}})}c++}
+ const raizDe=[],rc=Array(n).fill(Infinity),rp=Array(n).fill(-1);
+ for(let k=0;k<c;k++){const m=[...Array(n).keys()].filter(i=>comp[i]===k);let r=m[0];m.forEach(i=>{if(bidCmp(i,r)<0)r=i});m.forEach(i=>raizDe[i]=r);rc[r]=0;
+  const feito=new Set();while(feito.size<m.length){let u=-1;m.forEach(i=>{if(!feito.has(i)&&(u<0||rc[i]<rc[u]))u=i});feito.add(u);T.ln.forEach(l=>{if(!l.up)return;const y=l.a===u?l.b:l.b===u?l.a:-1;if(y>=0&&rc[u]+CUSTO[l.vel]<rc[y])rc[y]=rc[u]+CUSTO[l.vel]})}}
+ for(let s=0;s<n;s++){if(raizDe[s]===s)continue;let best=null;T.ln.forEach((l,j)=>{if(!l.up||(l.a!==s&&l.b!==s))return;const nb=l.a===s?l.b:l.a;const vv=[rc[nb]+CUSTO[l.vel],nb,nbr(nb,j),nbr(s,j)];if(!best||vv[0]<best.v[0]||(vv[0]===best.v[0]&&(bidCmp(nb,best.v[1])<0||(bidCmp(nb,best.v[1])===0&&(vv[2]<best.v[2]||(vv[2]===best.v[2]&&vv[3]<best.v[3]))))))best={j,v:vv}});if(best)rp[s]=best.j}
+ const papel={};T.ln.forEach((l,j)=>{if(!l.up){papel[j+"a"]=papel[j+"b"]="-";return}
+  const va=[rc[l.a],l.a,nbr(l.a,j)],vb=[rc[l.b],l.b,nbr(l.b,j)];const aMelhor=va[0]!==vb[0]?va[0]<vb[0]:bidCmp(l.a,l.b)!==0?bidCmp(l.a,l.b)<0:va[2]<vb[2];
+  for(const[lado,s,des]of[["a",l.a,aMelhor],["b",l.b,!aMelhor]])papel[j+lado]=raizDe[s]===s?"D":rp[s]===j?"R":des?"D":"B"});
+ return{raizDe,rc,rp,papel}}
+const RTXT={R:["Root","FWD"],D:["Desg","FWD"],B:["Altn","BLK"]};
+function initAnim(){const $=id=>document.getElementById(id);
+ $("topos").innerHTML=Object.entries(TOPO).map(([k,t])=>`<button class="btn sec" data-t="${k}">${t.nome}</button>`).join("");
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{carregaTopo(b.dataset.t);revelado=false;document.querySelectorAll("[data-t]").forEach(y=>y.classList.toggle("sec",y!==b));montaCfg();desenha();zeraLaco()});
+ $("desaf").onchange=()=>{desafio=$("desaf").checked;revelado=false;desenha()};$("rev").onclick=()=>{revelado=true;desenha()};
+ const montaCfg=()=>{$("cfg").innerHTML=`<div><b>Prioridades</b>${T.sw.map((s,i)=>`<label>${s.n} <select data-p="${i}" aria-label="Prioridade do ${s.n}">${Array.from({length:16},(_,k)=>k*4096).map(v=>`<option value="${v}" ${v===s.prio?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}</div><div><b>Enlaces</b>${T.ln.map((l,j)=>`<label><input type="checkbox" data-u="${j}" ${l.up?"checked":""}> ${T.sw[l.a].n} ${l.pa} – ${T.sw[l.b].n} ${l.pb} <select data-v="${j}" aria-label="Velocidade do enlace ${j+1}">${[10,100,1000,10000].map(v=>`<option value="${v}" ${v===l.vel?"selected":""}>${v>=1000?v/1000+" Gb/s":v+" Mb/s"}</option>`).join("")}</select></label>`).join("")}</div>`;
+  document.querySelectorAll("[data-p]").forEach(e=>e.onchange=()=>{T.sw[+e.dataset.p].prio=+e.value;revelado=false;desenha();zeraLaco()});
+  document.querySelectorAll("[data-u]").forEach(e=>e.onchange=()=>{T.ln[+e.dataset.u].up=e.checked;revelado=false;desenha();zeraLaco()});
+  document.querySelectorAll("[data-v]").forEach(e=>e.onchange=()=>{T.ln[+e.dataset.v].vel=+e.value;revelado=false;desenha();zeraLaco()});
+  $("ver").innerHTML=T.sw.map((s,i)=>`<option value="${i}">${s.n}</option>`).join("");$("obs").innerHTML=$("ver").innerHTML;$("obs").value=Math.min(1,T.sw.length-1)};
+ const desenha=()=>{const R=calcula(),mostra=!desafio||revelado;let svg=`<svg viewBox="0 0 600 295" width="100%" style="min-width:560px" role="img" aria-label="Topologia com os papéis das portas do STP">`;
+  const mx=T.sw.reduce((s,w)=>s+w.x,0)/T.sw.length,my=T.sw.reduce((s,w)=>s+w.y,0)/T.sw.length;const pares={};T.ln.forEach((l,j)=>{const k=[l.a,l.b].sort().join("-");pares[k]=(pares[k]||0)+1;l.off=pares[k]-1});
+  T.ln.forEach((l,j)=>{const A=T.sw[l.a],B=T.sw[l.b],o=(l.off||0)*22-((pares[[l.a,l.b].sort().join("-")]>1)?11:0);const dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy),nx=-dy/len*o,ny=dx/len*o;
+   const x1=A.x+nx,y1=A.y+ny,x2=B.x+nx,y2=B.y+ny,bl=mostra&&(R.papel[j+"a"]==="B"||R.papel[j+"b"]==="B");
+   svg+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${!l.up?"#94a3b8":bl?"#dc2626":"currentColor"}" stroke-width="3" ${!l.up||bl?'stroke-dasharray="6 5"':""}/>`;
+   let ux=-dy/len,uy=dx/len;if(((x1+x2)/2-mx)*ux+((y1+y2)/2-my)*uy<0||(Math.abs(((x1+x2)/2-mx)*ux+((y1+y2)/2-my)*uy)<1&&uy<0)){ux=-ux;uy=-uy}const par2=pares[[l.a,l.b].sort().join("-")]>1,dl=w=>(w.x-x1)*ux+(w.y-y1)*uy,meio=!par2&&T.sw.some(w=>dl(w)>1)&&T.sw.some(w=>dl(w)<-1),sc=par2||meio?1:-1;if(meio){ux=-ux;uy=-uy}
+   const rot=(X,Y,s,d)=>{const vx=ux*s,vy=uy*s;return`x="${(X+vx*d).toFixed(1)}" y="${(Y+vy*d+4+vy*5).toFixed(1)}" text-anchor="${vx>.35?"start":vx<-.35?"end":"middle"}"`};
+   svg+=`<text ${rot((x1+x2)/2,(y1+y2)/2,sc,9)} style="font-size:12px" paint-order="stroke" stroke="var(--bg,#fff)" stroke-width="3">${l.up?(l.vel>=1000?l.vel/1000+"G":l.vel+"M")+" · custo "+CUSTO[l.vel]:"desligado"}</text>`;
+   if(l.up)for(const[lado,X,Y,px,py,nome]of[["a",x1,y1,dx,dy,l.pa],["b",x2,y2,-dx,-dy,l.pb]]){const p=R.papel[j+lado],cx=X+px/len*Math.min(82,len*0.3),cy=Y+py/len*Math.min(82,len*0.3),cor=!mostra?"#64748b":p==="R"?"#2563eb":p==="D"?"#15803d":"#dc2626";
+    svg+=`<circle cx="${cx}" cy="${cy}" r="10" fill="${cor}"/><text x="${cx}" y="${cy+4}" text-anchor="middle" style="fill:#fff;font-weight:700">${mostra?p:"?"}</text><text ${rot(cx,cy,1,14)} style="font-size:12px" paint-order="stroke" stroke="var(--bg,#fff)" stroke-width="3">${nome}</text>`}});
+  T.sw.forEach((s,i)=>{const raiz=R.raizDe[i]===i;svg+=`<rect x="${s.x-55}" y="${s.y-20}" width="110" height="40" rx="8" fill="${mostra&&raiz?"#fde68a":"var(--bg,#fff)"}" stroke="currentColor"/><text x="${s.x}" y="${s.y-4}" text-anchor="middle" font-weight="700"${mostra&&raiz?' style="fill:#1d2430"':""}>${s.n}${mostra?(raiz?" · RAIZ":" · custo "+R.rc[i]):""}</text><text x="${s.x}" y="${s.y+12}" text-anchor="middle" font-size="10"${mostra&&raiz?' style="fill:#1d2430"':""}>${s.prio+1} · ${s.mac.slice(-4)}</text>`});
+  $("topo").innerHTML=svg+"</svg>";
+  $("leg").innerHTML=mostra?`<b>R</b> porta raiz · <b>D</b> designada · <b>B</b> bloqueada. `+T.sw.map((s,i)=>R.raizDe[i]===i?`${s.n} é a raiz${new Set(R.raizDe).size>1?" (do seu pedaço da rede)":""}`:`${s.n}: custo ${R.rc[i]}, porta raiz ${T.sw[i].portas.find(p=>p[0]===R.rp[i])[1]}`).join("; ")+".":"Modo desafio: anote a raiz, o custo de cada switch e as portas bloqueadas, e clique em Revelar.";
+  mostraShow(R)};
+ const mostraShow=R=>{const i=+$("ver").value,s=T.sw[i],mostra=!desafio||revelado,r=T.sw[R.raizDe[i]];
+  if(!mostra){$("sh").textContent=`${s.n}# show spanning-tree vlan 1\n(escondido no modo desafio)`;return}
+  const L=[`${s.n}# show spanning-tree vlan 1`,"","VLAN0001","  Spanning tree enabled protocol ieee",`  Root ID    Priority    ${r.prio+1}`,`             Address     ${r.mac}`];
+  if(R.raizDe[i]===i)L.push("             This bridge is the root");else{const p=s.portas.find(p=>p[0]===R.rp[i]);L.push(`             Cost        ${R.rc[i]}`,`             Port        ${p[2]} (${p[1]})`)}
+  L.push("             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec","",`  Bridge ID  Priority    ${s.prio+1}  (priority ${s.prio} sys-id-ext 1)`,`             Address     ${s.mac}`,"","Interface           Role Sts Cost      Prio.Nbr Type","------------------- ---- --- --------- -------- ----");
+  s.portas.forEach(([j,nome,nb])=>{const l=T.ln[j];if(!l.up)return;const p=R.papel[j+(l.a===i?"a":"b")];L.push(`${nome.padEnd(20)}${RTXT[p][0]} ${RTXT[p][1]} ${String(CUSTO[l.vel]).padEnd(10)}128.${String(nb).padEnd(5)}P2p`)});
+  $("sh").textContent=L.join("\n")};
+ $("ver").onchange=()=>desenha();
+ /* ---------- laço: tempestade com e sem STP ---------- */
+ let copias=[],entregues=0,passos=0,hist=[],timer=null;
+ const zeraLaco=()=>{clearInterval(timer);timer=null;copias=[];entregues=0;passos=0;hist=[];$("lOut").innerHTML="Clique em Enviar broadcast. O PC-A está ligado no "+T.sw[0].n+".";$("lMac").textContent=""};
+ const fwd=(R,s,j)=>{const l=T.ln[j];return R.papel[j+(l.a===s?"a":"b")]!=="B"};
+ $("lEnv").onclick=()=>{zeraLaco();const R=calcula(),stp=$("lStp").checked;T.ln.forEach((l,j)=>{if(!l.up||(l.a!==0&&l.b!==0))return;if(stp&&!fwd(R,0,j))return;copias.push({para:l.a===0?l.b:l.a,via:j})});mostraLaco()};
+ const passo=()=>{const R=calcula(),stp=$("lStp").checked,nov=[],ob=+$("obs").value;passos++;
+  for(const c of copias){const s=c.para,l=T.ln[c.via];if(stp&&!fwd(R,s,c.via))continue;entregues++;
+   if(s===ob)hist.push(T.sw[s].portas.find(p=>p[0]===c.via)[1]);
+   T.ln.forEach((m,j)=>{if(j===c.via||!m.up||(m.a!==s&&m.b!==s))return;if(stp&&!fwd(R,s,j))return;nov.push({para:m.a===s?m.b:m.a,via:j})})}
+  copias=nov.slice(0,5000);mostraLaco()};
+ const mostraLaco=()=>{const stp=$("lStp").checked,sat=copias.length>=5000;
+  $("lOut").innerHTML=`Salto ${passos} · <b>${copias.length}</b> cópia(s) circulando · <b>${entregues}</b> cópia(s) já entregues aos switches. `+(copias.length===0&&passos>0?`<span class="ok">O broadcast terminou: cada switch recebeu uma cópia.</span>`:passos>=6&&!stp?`<span class="ruim">${sat?"Rede saturada.":"O broadcast nunca termina: o quadro não tem TTL."}</span>`:"");
+  const ob=T.sw[+$("obs").value];$("lMac").textContent=hist.length?`Tabela MAC do ${ob.n} para o MAC do PC-A, a cada chegada:\n`+hist.slice(-14).map((p,k)=>`  ${p}`).join("  →")+(new Set(hist).size>1?`\n%SW_MATM-4-MACFLAP_NOTIF: Host 0000.5e00.530a in vlan 1 is flapping between port ${[...new Set(hist)].join(" and port ")}`:""):""};
+ $("lPas").onclick=()=>{if(!passos&&!copias.length)$("lEnv").click();passo()};
+ $("lAuto").onclick=()=>{if(timer){clearInterval(timer);timer=null;return}if(!passos&&!copias.length)$("lEnv").click();let k=0;timer=setInterval(()=>{passo();if(++k>=12||!copias.length){clearInterval(timer);timer=null}},350)};
+ $("lStp").onchange=zeraLaco;$("obs").onchange=zeraLaco;
+ /* ---------- linha do tempo do 802.1D ---------- */
+ let t=0,tt=null;const EST=[[0,20,"bloqueio","Só escuta BPDUs. Os BPDUs da raiz pararam de chegar por este caminho; a porta espera o Max Age (20 s) antes de concluir que a topologia mudou.","#64748b"],[20,35,"escuta","Troca BPDUs e participa da eleição. Ainda não aprende MACs nem encaminha. Dura o Forward Delay (15 s).","#d97706"],[35,50,"aprendizado","Aprende MACs, para não começar inundando, mas ainda não encaminha. Mais 15 s.","#2563eb"],[50,51,"encaminhamento","Encaminha e aprende. 20 + 15 + 15 = 50 s depois da falha.","#16a34a"]];
+ $("tl").innerHTML=EST.slice(0,3).map(e=>`<div style="width:${(e[1]-e[0])*2}%;background:${e[4]}">${e[2]}</div>`).join("")+`<div class="mk" id="tMk"></div>`;
+ const mostraT=()=>{const e=EST.find(e=>t>=e[0]&&t<e[1])||EST[3];$("tMk").style.left=Math.min(t,50)*2+"%";$("tOut").innerHTML=`<b>t = ${t} s · ${e[2]}.</b> ${e[3]}`};
+ $("tPlay").onclick=()=>{if(tt){clearInterval(tt);tt=null;return}if(t>=50)t=0;tt=setInterval(()=>{t++;mostraT();if(t>=50){clearInterval(tt);tt=null}},120)};
+ $("tRe").onclick=()=>{clearInterval(tt);tt=null;t=0;mostraT()};mostraT();
+ carregaTopo("tri");document.querySelector('[data-t="tri"]').classList.remove("sec");montaCfg();desenha();zeraLaco()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.4 — Por que a camada 2 precisa do Spanning Tree",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Silvério; Fey e Gauer, 3. ed.)",
+deck:window.DECK,
+mapa:{centro:["Spanning Tree","uma árvore sem laços"],ramos:[["O problema",["quadro sem TTL","tempestade","MAC flapping","duplicados"]],["A solução",["IEEE 802.1D","bloqueia portas","BPDU a cada 2 s"]],["1. Raiz",["menor Bridge ID","prioridade + MAC","32768 + VLAN"]],["2. Porta raiz",["menor custo até a raiz","custos por velocidade","root path cost"]],["3. Designada",["uma por enlace","raiz: todas"]],["4. Bloqueada",["o resto","reserva, não defeito"]],["Desempate",["BID da raiz","custo","BID de quem envia","porta de quem envia"]],["Tempo",["Hello 2 s","Max Age 20 s","Forward Delay 15 s","até 50 s"]]]},
+anim:{html:`<div class="card"><h2>Calculadora do STP</h2>
+<p class="muted">VLAN 1, custos do método curto. Os MACs seguem a convenção do curso (RFC 9542). As topologias de dois cabos e de cinco switches são as dos exemplos de Silvério (p. 242–244), com nomes de portas ilustrativos. Saídas ilustrativas.</p>
+<div class="ops" id="topos"></div>
+<div class="ops"><label><input type="checkbox" id="desaf" checked> modo desafio (esconder o resultado)</label><button class="btn" id="rev">Revelar</button></div>
+<div id="topo" style="overflow-x:auto"></div><p class="reco" id="leg" aria-live="polite"></p>
+<div class="cfg" id="cfg"></div>
+<div class="ops">Ver <code>show spanning-tree vlan 1</code> do <select id="ver" aria-label="Switch"></select></div>
+<div class="term" id="sh"></div></div>
+<div class="card"><h2>O laço: com e sem STP</h2><p>Usa a topologia escolhida acima. O PC-A, ligado ao primeiro switch, manda um broadcast.</p>
+<div class="ops"><label><input type="checkbox" id="lStp" checked> STP ligado</label>Observar o <select id="obs" aria-label="Switch observado"></select><button class="btn" id="lEnv">Enviar broadcast</button><button class="btn sec" id="lPas">+1 salto</button><button class="btn sec" id="lAuto">▶ 12 saltos</button></div>
+<p class="reco" id="lOut" aria-live="polite"></p><div class="term" id="lMac"></div></div>
+<div class="card"><h2>Linha do tempo: a porta bloqueada assume</h2><p>Falha indireta: o enlace ativo caiu em outro ponto, e os BPDUs da raiz param de chegar a esta porta.</p>
+<div class="tl" id="tl"></div><div class="ops"><button class="btn" id="tPlay">▶ / ❚❚</button><button class="btn sec" id="tRe">↺</button></div><p class="reco" id="tOut" aria-live="polite"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>Custos (método curto, IEEE 802.1D-1998)</h2><table><tr><th>Velocidade</th><th>Custo</th><th>Método longo (802.1t)</th></tr><tr><td>10 Mb/s</td><td>100</td><td>2.000.000</td></tr><tr><td>100 Mb/s</td><td>19</td><td>200.000</td></tr><tr><td>1 Gb/s</td><td>4</td><td>20.000</td></tr><tr><td>10 Gb/s</td><td>2</td><td>2.000</td></tr></table><p class="muted">Os valores do método longo seguem a mesma regra: 20.000.000.000 dividido pela velocidade em kb/s. O curso cita os de 1 e 10 Gb/s.</p></div>
+<div class="card"><h2>Estados e temporizadores</h2><table><tr><th>Estado</th><th>Encaminha?</th><th>Aprende MACs?</th><th>Duração</th></tr><tr><td>Bloqueio</td><td>Não</td><td>Não</td><td>Até 20 s (Max Age) depois de perder os BPDUs</td></tr><tr><td>Escuta</td><td>Não</td><td>Não</td><td>15 s (Forward Delay)</td></tr><tr><td>Aprendizado</td><td>Não</td><td>Sim</td><td>15 s (Forward Delay)</td></tr><tr><td>Encaminhamento</td><td>Sim</td><td>Sim</td><td>—</td></tr><tr><td>Desativada</td><td>Não</td><td>Não</td><td>Porta em shutdown</td></tr></table><p>Hello: 2 s · convergência: até 50 s.</p></div>
+<div class="card"><h2>Desempate, nesta ordem</h2><ol><li>Menor Bridge ID da raiz</li><li>Menor custo até a raiz</li><li>Menor Bridge ID de quem envia o BPDU</li><li>Menor ID de porta de quem envia (prioridade 128 + número)</li></ol></div>`,
+sim:{titulo:"Simulação: o STP no dia a dia",intro:"Escolha a resposta certa.",fim:"Raiz pelo Bridge ID; portas pelo custo até a raiz; o resto bloqueia.",casos:[
+{p:"🌀 Alguém ligou um segundo cabo entre dois switches com o STP desligado.",o:["Tempestade de broadcast: tire o cabo","Dobra a banda"],c:0,e:"O quadro não tem TTL."},
+{p:"🟠 Uma porta Altn BLK aparece no show spanning-tree.",o:["É a reserva; está correta","Porta com defeito"],c:0,e:"Bloqueada não é defeito."},
+{p:"👑 Todos os switches com prioridade padrão. Quem é a raiz?",o:["O de menor MAC","O mais novo"],c:0,e:"Muitas vezes o mais antigo."},
+{p:"🧮 Dois enlaces de 100 Mb/s até a raiz, em série.",o:["Custo 38","Custo 19"],c:0,e:"19 + 19."},
+{p:"⏱️ A porta bloqueada levou quase um minuto para encaminhar.",o:["Normal no 802.1D: até 50 s","Defeito"],c:0,e:"20 + 15 + 15. O RSTP resolve (aula 3.5)."},
+{p:"🔗 Dois cabos ligam o SW1 (raiz) ao SW2.",o:["O SW2 bloqueia a porta ligada à porta de maior ID do SW1","Os dois encaminham"],c:0,e:"Desempate pelo ID de porta de quem envia."},
+{p:"📈 Alarmes frequentes de topology change.",o:["Uma porta subindo e caindo em algum lugar","STP desligado"],c:0,e:"Cada mudança limpa parte da tabela MAC."},
+{p:"🛣️ SW2 e SW3 têm um cabo direto, mas o tráfego entre eles passa pelo SW1.",o:["O cabo direto está bloqueado; o STP usa o menor custo até a raiz","Erro de roteamento"],c:0,e:"Não é o caminho mais curto de ponta a ponta."}]},
+quiz:[
+{p:"Por que um laço de camada 2 não se resolve sozinho?",o:["O quadro Ethernet não tem TTL","O switch não aprende MAC","O ARP falha"],c:0,e:"No IP, cada roteador tira 1 do TTL até o pacote ser descartado. O quadro não tem esse contador."},
+{p:"A ponte raiz é a de:",o:["Maior Bridge ID","Menor Bridge ID","Maior velocidade"],c:1,e:"Prioridade, depois MAC."},
+{p:"Bridge ID de um switch com prioridade padrão na VLAN 10:",o:["32768","32778","32810"],c:1,e:"32768 + 10."},
+{p:"Custo de um enlace de 1 Gb/s (método curto):",o:["19","4","2"],c:1,e:"100 Mb/s custa 19, e 10 Gb/s custa 2."},
+{p:"Quantas portas raiz tem a ponte raiz?",o:["Uma","Nenhuma","Uma por enlace"],c:1,e:"Todas as portas dela são designadas."},
+{p:"Em cada enlace há exatamente uma porta:",o:["Raiz","Designada","Bloqueada"],c:1,e:"É a que oferece o menor custo até a raiz naquele enlace."},
+{p:"Primeiro critério de desempate da porta raiz depois do custo:",o:["Bridge ID de quem envia","Número da porta local","MAC do PC"],c:0,e:"Depois, o ID de porta de quem envia."},
+{p:"Estado em que a porta aprende MACs mas não encaminha:",o:["Escuta","Aprendizado","Bloqueio"],c:1,e:"Dura 15 s no 802.1D e evita que a porta comece inundando."},
+{p:"Tempo máximo de convergência do 802.1D:",o:["2 s","30 s","50 s"],c:2,e:"20 + 15 + 15."},
+{p:"Intervalo entre BPDUs (Hello):",o:["2 s","15 s","20 s"],c:0,e:"15 s é o Forward Delay, e 20 s é o Max Age."}],
+flash:[["Laço de camada 2","Tempestade, MAC flapping, duplicados."],["STP","IEEE 802.1D: bloqueia portas para formar uma árvore."],["BPDU","Mensagem do STP; a cada 2 s."],["Bridge ID","Prioridade (32768 + VLAN) + MAC."],["Ponte raiz","Menor Bridge ID."],["Porta raiz","Menor custo até a raiz; uma por switch não raiz."],["Porta designada","Uma por enlace."],["Root path cost","Custo acumulado anunciado no BPDU."],["Custos","10M 100 · 100M 19 · 1G 4 · 10G 2."],["Desempate","BID raiz · custo · BID de quem envia · porta de quem envia."],["Max Age","20 s sem BPDU."],["Forward Delay","15 s na escuta e 15 s no aprendizado."],["Convergência 802.1D","Até 50 s."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: prever e conferir a eleição</h2>
+<p class="aviso"><b>Situação:</b> os passos 1 a 3 são os do Lab 3.3 do curso (triângulo SW1–SW2–SW3), executados no Packet Tracer 9.0.1 e 9.2.0. Os passos 4 e 5 <b>ainda não foram executados</b> para esta página. Packet Tracer (três 2960) ou EVE-NG.</p>
+<ol><li>Monte o triângulo com trunks e a VLAN 10, sem mexer nas prioridades.</li><li>Antes de olhar, anote o MAC base de cada switch e preveja a raiz, as portas raiz, as designadas e a bloqueada. Use a calculadora desta página só para conferir o raciocínio, nunca no lugar dele.</li><li>Confira com <code>show spanning-tree vlan 10</code> nos três switches.</li><li>Mude a prioridade de um switch para 24576 e preveja de novo. Confira.</li><li>No switch que tem a porta bloqueada, desligue o enlace da porta raiz e cronometre quanto tempo a bloqueada leva para encaminhar.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>A previsão escrita antes da conferência.</li><li>A explicação de cada papel de porta pelos critérios de desempate.</li><li>O tempo medido no passo 5, comparado com os 30 s do 802.1D nesse caso (15 + 15), em que o switch percebe a queda na hora. Os 50 s valem para uma queda em outro ponto da rede. O switch pode estar em Rapid PVST+ e convergir mais rápido: registre o protocolo em uso.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

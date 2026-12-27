@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cfg{display:flex;flex-wrap:wrap;gap:10px}.cfg>div{flex:1;min-width:170px;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:8px 10px;font-size:14px}
+.cfg label{display:block;margin:3px 0}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:5em}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+.doc{width:100%;font-size:14px}.doc select{font:inherit;padding:3px;border-radius:6px}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- modelo da rede (Exemplos 2.7.1 a 2.7.3; plataformas e portas da aula; CLIENTE-RT é ilustrativo) ---------- */
+const DEV={SW1:{cisco:true,plat:"WS-C2960+",capC:"S I",capL:"B"},SW2:{cisco:true,plat:"WS-C2960+",capC:"S I",capL:"B"},R1:{cisco:true,plat:"CISCO2911",capC:"R B S I",capL:"R"},
+ "SEP0000...":{cisco:true,plat:"IP Phone",capC:"H P",capL:"T",so:true},"CLIENTE-RT":{cisco:false,plat:"",capL:"R",so:true}};
+const LINKS=[["SW1","Gi0/1","SW2","Gi0/2"],["SW1","Gi0/2","R1","Gi0/0"],["SW1","Fa0/5","SEP0000...","Port 1"],["SW1","Fa0/10","CLIENTE-RT","porta 1"]];
+const curto=p=>p.replace(/^Gi/,"Gig ").replace(/^Fa/,"Fas ");
+function initAnim(){const $=id=>document.getElementById(id);
+ let t=0,tab={},falhaFibra=false;
+ const st={cdpRun:{SW1:true,SW2:true,R1:true,"SEP0000...":true,"CLIENTE-RT":false},lldpRun:{SW1:false,SW2:false,R1:false,"SEP0000...":true,"CLIENTE-RT":true},porta:{}};
+ const P=(d,p)=>{const k=d+"|"+p;if(!st.porta[k])st.porta[k]={cdp:true,tx:true,rx:true};return st.porta[k]};
+ const reset=()=>{t=0;tab={};for(const d in DEV)tab[d]={cdp:{},lldp:{}}};reset();
+ const podeEnviar=(d,p,proto)=>proto==="cdp"?(DEV[d].cisco&&st.cdpRun[d]&&P(d,p).cdp):(st.lldpRun[d]&&P(d,p).tx);
+ const podeReceber=(d,p,proto)=>proto==="cdp"?(DEV[d].cisco&&st.cdpRun[d]&&P(d,p).cdp):(st.lldpRun[d]&&P(d,p).rx);
+ const passo=seg=>{for(let k=0;k<seg/30;k++){t+=30;
+   for(const d in tab)for(const pr of ["cdp","lldp"])for(const n in tab[d][pr]){tab[d][pr][n].h-=30;if(tab[d][pr][n].h<=0)delete tab[d][pr][n]}
+   for(const [a,pa,b,pb] of LINKS)for(const [o,po,dd,pd] of [[a,pa,b,pb],[b,pb,a,pa]]){
+    if(falhaFibra&&o==="SW1"&&dd==="SW2")continue;
+    for(const pr of ["cdp","lldp"]){if(pr==="cdp"&&t%60!==0)continue;
+     if(podeEnviar(o,po,pr)&&podeReceber(dd,pd,pr))tab[dd][pr][o+"|"+pd]={dev:o,local:pd,remota:po,h:pr==="cdp"?180:120}}}}
+  mostra()};
+ const saida=()=>{const d=$("vDev").value,pr=$("vProto").value,L=Object.values(tab[d][pr]);
+  if(pr==="cdp"){if(!DEV[d].cisco)return`${d}# show cdp neighbors\n% Equipamento de outro fabricante: não fala CDP.`;
+   if(!st.cdpRun[d])return`${d}# show cdp neighbors\n% CDP is not enabled`;
+   return`${d}# show cdp neighbors\nCapability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone\n\nDevice ID    Local Intrfce   Holdtme   Capability   Platform    Port ID\n`+(L.length?"":"(nenhum vizinho na tabela)")+L.map(e=>`${e.dev.padEnd(13)}${curto(e.local).padEnd(16)}${String(e.h).padEnd(10)}${DEV[e.dev].capC.padEnd(13)}${DEV[e.dev].plat.padEnd(12)}${curto(e.remota)}`).join("\n")}
+  if(!st.lldpRun[d])return`${d}# show lldp neighbors\n% LLDP is not enabled`;
+  return`${d}# show lldp neighbors\nCapability codes:\n    (R) Router, (B) Bridge, (T) Telephone, (C) DOCSIS Cable Device\n    (W) WLAN Access Point, (P) Repeater, (S) Station, (O) Other\n\nDevice ID      Local Intf     Hold-time  Capability      Port ID\n`+(L.length?"":"(nenhum vizinho na tabela)")+L.map(e=>`${e.dev.padEnd(15)}${e.local.padEnd(15)}${String(e.h).padEnd(11)}${DEV[e.dev].capL.padEnd(16)}${e.remota}`).join("\n")+`\n\nTotal entries displayed: ${L.length}`};
+ const mostra=()=>{$("tNb").textContent=saida();$("tempo").textContent=t+" s";
+  const cl=Object.values(tab["CLIENTE-RT"].lldp).filter(e=>e.dev==="SW1");
+  $("vaz").innerHTML=cl.length?`<span class="ruim">O roteador do cliente, na Fa0/10, está recebendo o LLDP do SW1:</span> nome, porta, descrição do sistema (com a versão do software) e endereço de gerência. É o risco de segurança da aula.`:`<span class="ok">O cliente na Fa0/10 não recebe nada do SW1.</span>`;
+  const s1=Object.values(tab.SW1.cdp).some(e=>e.dev==="SW2"),s2=Object.values(tab.SW2.cdp).some(e=>e.dev==="SW1");
+  $("uni").innerHTML=s1!==s2?`<span class="ruim">${s1?"SW1 vê SW2, mas SW2 não vê SW1":"SW2 vê SW1, mas SW1 não vê SW2"}:</span> ${falhaFibra?"um dos sentidos do enlace está com problema.":"confira primeiro se o CDP está ligado nas duas pontas. A tabela de um lado pode estar só esperando a validade acabar."}`:""};
+ const liga=(id,obj,k)=>{$(id).checked=obj[k];$(id).onchange=()=>{obj[k]=$(id).checked;if(!obj[k]){/* desligar o protocolo apaga a própria tabela */const pr=id.includes("cdp")?"cdp":"lldp";const d=id.slice(1,4)==="SW1"?"SW1":id.slice(1,4)==="SW2"?"SW2":"R1";if((pr==="cdp"&&k===d)||(pr==="lldp"&&k===d))tab[d][pr]={}}mostra()}};
+ liga("cSW1cdp",st.cdpRun,"SW1");liga("cSW1lldp",st.lldpRun,"SW1");liga("cSW2lldp",st.lldpRun,"SW2");liga("cR1lldp",st.lldpRun,"R1");
+ const pf=P("SW1","Fa0/10");["cdp","tx","rx"].forEach(k=>{$("f10"+k).checked=pf[k];$("f10"+k).onchange=()=>{pf[k]=$("f10"+k).checked;mostra()}});
+ $("cFibra").onchange=()=>{falhaFibra=$("cFibra").checked;mostra()};
+ $("b30").onclick=()=>passo(30);$("b180").onclick=()=>passo(180);$("bRe").onclick=()=>{reset();mostra()};
+ $("b273").onclick=()=>{st.lldpRun.SW1=true;$("cSW1lldp").checked=true;pf.cdp=pf.tx=pf.rx=false;["cdp","tx","rx"].forEach(k=>$("f10"+k).checked=false);mostra();
+  $("vaz").innerHTML+='<br>Aplicado: <code>lldp run</code> no SW1 e, na Fa0/10, <code>no cdp enable</code>, <code>no lldp transmit</code> e <code>no lldp receive</code>. Avance o tempo: as entradas antigas do cliente vencem quando o holdtime acaba.'};
+ ["vDev","vProto"].forEach(i=>$(i).onchange=mostra);mostra();
+ /* ---------- 2. validar a documentação (Exemplo 2.7.2) ---------- */
+ const GAB=["div","ok","falta"];
+ $("bDoc").onclick=()=>{const r=[0,1,2].map(i=>$("d"+i).value);if(r.some(v=>!v)){$("docOut").innerHTML="Classifique as três linhas antes de conferir.";return}
+  const ac=r.filter((v,i)=>v===GAB[i]).length;
+  $("docOut").innerHTML=`<b>${ac} de 3 corretas.</b> `+[ "Linha 1: <b>divergente</b>. O documento diz SW2 Gi0/1, o CDP mostra Port ID Gi0/2.","Linha 2: <b>confere</b>.","Linha 3: <b>faltando</b> no documento: o telefone IP na Fa0/5 não estava registrado."].map((x,i)=>(r[i]===GAB[i]?"✔ ":"✘ ")+x).join("<br>")+"<br><b>Decisão:</b> se o projeto previa SW2 Gi0/1, corrija o cabo numa janela de manutenção; se a ligação atual é a desejada, corrija o documento. Em qualquer caso, registre."};
+ /* ---------- 3. portas e segurança ---------- */
+ const SEG={net:["Porta para a Internet","Desativar o CDP e o LLDP: rede não confiável."],cli:["Porta de cliente ou de visitante","Desativar: rede não confiável (é o caso da Fa0/10 no Exemplo 2.7.3)."],tel:["Porta de usuário com telefone IP","Manter onde é útil: o telefone usa o CDP ou o LLDP-MED para receber a VLAN de voz. Avaliar a desativação nas demais portas de usuário."],infra:["Porta entre switches e roteadores da infraestrutura","Manter: é o que permite validar a documentação e diagnosticar."]};
+ document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const x=SEG[b.dataset.s];document.querySelectorAll("[data-s]").forEach(y=>y.classList.toggle("sec",y!==b));$("segOut").innerHTML=`<b>${x[0]}:</b> ${x[1]}`});
+ /* ---------- 4. show cdp neighbors (Exemplo 2.7.1) ---------- */
+ const CAP=[["SW1# show cdp neighbors","Os vizinhos diretos do SW1, aprendidos pelo CDP."],["Device ID    Local Intrfce   Holdtme   Capability   Platform    Port ID","Device ID: o nome do vizinho. Local Intrfce: a porta do SW1. Holdtme: segundos até a entrada vencer. Platform: o modelo. Port ID: a porta do vizinho."],["SW2          Gig 0/1         152       S I          WS-C2960+   Gig 0/2","SW1 sai pela Gi0/1 e chega na Gi0/2 do SW2. Faltam 152 s para a entrada vencer, se não chegar nova mensagem."],["R1           Gig 0/2         137       R B S I      CISCO2911   Gig 0/0","Um roteador (R) na Gi0/2 do SW1, ligado pela G0/0."],["SEP0000...   Fas 0/5         171       H P          IP Phone    Port 1","Um telefone IP (P) na Fa0/5."]];
+ $("cap").innerHTML=CAP.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").innerHTML=CAP[d.dataset.i][1]});
+}
+const opDoc=i=>`<select id="d${i}" aria-label="Situação da linha ${i+1}"><option value="">escolha…</option><option value="ok">Confere</option><option value="div">Divergente</option><option value="falta">Faltando no documento</option></select>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.7 — Descoberta de vizinhos: CDP e LLDP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo da aula; complementos citados (Silvério, Guia Definitivo CCNA 200-301)",
+deck:window.DECK,
+mapa:{centro:["Descoberta","de vizinhos"],ramos:[["Mensagem",["camada 2, por porta","nome, porta, modelo, gerência","só o vizinho direto"]],["CDP",["Cisco, ativo por padrão","60 s / 180 s","01:00:0c:cc:cc:cc"]],["LLDP",["IEEE 802.1AB","30 s / 120 s","TLVs; lldp run"]],["Telefonia",["VLAN de voz","LLDP-MED","PoE"]],["Comandos",["show … neighbors [detail]","cdp run / cdp enable","lldp transmit / receive"]],["Validar documentação",["porta local → vizinho → porta remota","divergente, faltando","corrigir documento ou cabo"]],["Diagnóstico",["DUPLEX_MISMATCH","enlace de um sentido","não aparece ≠ desligado"]],["Segurança",["expõe modelo e versão","desligar na borda","manter na infraestrutura"]]]},
+anim:{html:`<div class="card"><h2>Simulador: os vizinhos do SW1</h2>
+<p class="muted">Rede dos Exemplos 2.7.1 a 2.7.3: SW2 na Gi0/1, R1 na Gi0/2, telefone IP na Fa0/5 e, na Fa0/10, o roteador de um cliente externo de outro fabricante (ilustrativo), que só fala LLDP. Saídas ilustrativas.</p>
+<div class="cfg"><div><b>SW1 (global)</b><label><input type="checkbox" id="cSW1cdp"> cdp run</label><label><input type="checkbox" id="cSW1lldp"> lldp run</label></div>
+<div><b>SW1, Fa0/10 (cliente)</b><label><input type="checkbox" id="f10cdp"> cdp enable</label><label><input type="checkbox" id="f10tx"> lldp transmit</label><label><input type="checkbox" id="f10rx"> lldp receive</label></div>
+<div><b>Outros</b><label><input type="checkbox" id="cSW2lldp"> lldp run no SW2</label><label><input type="checkbox" id="cR1lldp"> lldp run no R1</label><label><input type="checkbox" id="cFibra"> defeito no sentido SW1 → SW2</label></div></div>
+<div class="ops"><button class="btn" id="b30">⏱ +30 s</button><button class="btn sec" id="b180">⏱ +3 min</button><button class="btn sec" id="b273">Aplicar o Exemplo 2.7.3</button><button class="btn sec" id="bRe">↺ Religar tudo (tabelas vazias)</button></div>
+<p style="margin-top:8px">Ver em <select id="vDev" aria-label="Equipamento"><option>SW1</option><option>SW2</option><option>R1</option></select> o comando <select id="vProto" aria-label="Protocolo"><option value="cdp">show cdp neighbors</option><option value="lldp">show lldp neighbors</option></select> · tempo: <b id="tempo">0 s</b></p>
+<div class="term" id="tNb" aria-live="polite"></div><p class="reco" id="vaz"></p><p id="uni"></p></div>
+<div class="card"><h2>Validar a documentação (Exemplo 2.7.2)</h2><p>O CDP do SW1 mostrou: SW2 pela Gi0/1 com Port ID <b>Gi0/2</b>; R1 pela Gi0/2 com Port ID G0/0; telefone IP na Fa0/5.</p>
+<table class="doc"><tr><th>Documentação</th><th>Situação</th></tr><tr><td>SW1 Gi0/1 ↔ SW2 Gi0/1</td><td>${opDoc(0)}</td></tr><tr><td>SW1 Gi0/2 ↔ R1 G0/0</td><td>${opDoc(1)}</td></tr><tr><td>(não documentado)</td><td>${opDoc(2)}</td></tr></table><button class="btn" id="bDoc" style="margin-top:8px">Conferir</button><p class="reco" id="docOut" aria-live="polite"></p></div>
+<div class="card"><h2>Deixar ligado ou desligar?</h2><div class="ops"><button class="btn sec" data-s="net">Internet</button><button class="btn sec" data-s="cli">Cliente ou visitante</button><button class="btn sec" data-s="tel">Usuário com telefone IP</button><button class="btn sec" data-s="infra">Entre switches</button></div><p class="reco" id="segOut">Escolha o tipo de porta.</p></div>
+<div class="card"><h2>Lendo <code>show cdp neighbors</code> (Exemplo 2.7.1)</h2><p class="muted">Saída ilustrativa. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">Clique numa linha.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>CDP e LLDP lado a lado</h2><table><tr><th></th><th>CDP</th><th>LLDP</th></tr><tr><td>Padrão</td><td>Proprietário da Cisco</td><td>IEEE 802.1AB (aberto, multifabricante)</td></tr><tr><td>Destino da mensagem</td><td>Multicast <code>01:00:0c:cc:cc:cc</code></td><td>Multicast <code>01:80:c2:00:00:0e</code>, EtherType 0x88CC</td></tr><tr><td>Intervalo / validade no IOS</td><td>60 s / 180 s</td><td>30 s / 120 s</td></tr><tr><td>Estado padrão no IOS</td><td>Ativo</td><td>Em muitos equipamentos, inativo até <code>lldp run</code></td></tr><tr><td>Telefonia</td><td>VLAN de voz e energia para telefones Cisco</td><td>LLDP-MED (ANSI/TIA-1057): VLAN de voz, potência PoE, localização</td></tr></table></div>
+<div class="card"><h2>Códigos de capacidade</h2><table><tr><th>Equipamento</th><th>No CDP</th><th>No LLDP</th></tr><tr><td>Switch</td><td>S</td><td>B (Bridge)</td></tr><tr><td>Roteador</td><td>R</td><td>R</td></tr><tr><td>Telefone</td><td>P</td><td>T (Telephone)</td></tr><tr><td>Ponto de acesso Wi-Fi</td><td>—</td><td>W</td></tr></table><p class="muted">No LLDP, “S” é Station (estação), não switch. Legendas reproduzidas em Silvério, <i>Guia Definitivo CCNA 200-301</i>, p. 215 e 217.</p></div>
+<div class="card"><h2>Comandos</h2><table><tr><th>Comando</th><th>Função</th></tr><tr><td><code>show cdp neighbors</code></td><td>Vizinhos: nome, porta local, validade, capacidades, modelo, porta remota</td></tr><tr><td><code>show cdp neighbors detail</code></td><td>Inclui IP de gerência e versão do software</td></tr><tr><td><code>show cdp entry SW2</code></td><td>Detalhe de um vizinho</td></tr><tr><td><code>show cdp interface</code></td><td>Em que portas o CDP está ativo</td></tr><tr><td><code>cdp run</code> / <code>no cdp run</code></td><td>Equipamento todo</td></tr><tr><td><code>cdp enable</code> / <code>no cdp enable</code></td><td>Uma porta</td></tr><tr><td><code>lldp run</code> / <code>no lldp run</code></td><td>Equipamento todo</td></tr><tr><td><code>lldp transmit</code> / <code>lldp receive</code></td><td>Envio e recepção numa porta</td></tr><tr><td><code>show lldp neighbors [detail]</code></td><td>Vizinhos; o detalhe traz gerência e descrição do sistema</td></tr></table></div>
+<div class="card"><h2>Onde ligar e onde desligar</h2><table><tr><th>Porta</th><th>Recomendação</th></tr><tr><td>Internet, clientes, visitantes</td><td>Desativar</td></tr><tr><td>Usuário com telefone IP</td><td>Manter (VLAN de voz)</td></tr><tr><td>Outras portas de usuário</td><td>Avaliar a desativação</td></tr><tr><td>Entre equipamentos da infraestrutura</td><td>Manter</td></tr></table></div>`,
+sim:{titulo:"Simulação: vizinhos no dia a dia",intro:"Escolha a resposta certa.",fim:"Local Intrfce é a sua porta; Port ID é a do vizinho.",casos:[
+{p:"🔌 Um switch de outro fabricante, ligado a um Cisco, não aparece no show cdp neighbors.",o:["Usar o LLDP nos dois","Concluir que o cabo está solto"],c:0,e:"O CDP é proprietário da Cisco."},
+{p:"🗺️ Você quer o mapa da rede inteira. Basta rodar show cdp neighbors no switch central?",o:["Não: o CDP mostra só os vizinhos diretos","Sim: ele lista todos"],c:0,e:"Vá de equipamento em equipamento."},
+{p:"📋 Linha: SW3  Gig 0/4 … Port ID Gig 0/9. Em que porta do SW3 o cabo chega?",o:["Gi0/9","Gi0/4"],c:0,e:"Gi0/4 é a porta local."},
+{p:"🌐 Porta ligada a um cliente externo.",o:["no cdp enable, no lldp transmit e no lldp receive","Deixar tudo ligado para facilitar o suporte"],c:0,e:"Exemplo 2.7.3."},
+{p:"☎️ Telefones IP precisam receber a VLAN de voz.",o:["Manter o CDP ou o LLDP-MED nas portas deles","Desligar tudo em todas as portas de usuário"],c:0,e:"É onde o protocolo é útil."},
+{p:"🔦 SW1 vê SW2 pela fibra, mas SW2 não vê SW1.",o:["Conferir a configuração do protocolo nas duas portas; se estiver certa, um sentido do enlace está com problema","Configuração normal"],c:0,e:"Comum em fibra."},
+{p:"⚠️ Log: %CDP-4-DUPLEX_MISMATCH.",o:["Duplex incompatível entre as pontas","Vizinho desconhecido"],c:0,e:"Aula 2.6."},
+{p:"🧾 O LLDP não mostra nenhum vizinho num switch Cisco recém-instalado.",o:["Pode estar inativo: lldp run","O LLDP não existe no IOS"],c:0,e:"Em muitos equipamentos vem desligado."},
+{p:"🔍 No show lldp neighbors, outro switch aparece com capacidade B.",o:["Bridge: é como o LLDP indica um switch","Erro de leitura"],c:0,e:"No LLDP, S é Station."}]},
+quiz:[
+{p:"O CDP é:",o:["Padrão IEEE","Proprietário da Cisco","Um protocolo de roteamento"],c:1,e:"O LLDP é o padrão IEEE 802.1AB."},
+{p:"As mensagens de CDP e LLDP chegam:",o:["A toda a rede","Só ao vizinho direto","Ao gateway"],c:1,e:"Quem entende o protocolo não repassa a mensagem."},
+{p:"Intervalo e validade padrão do CDP no IOS:",o:["30 s / 120 s","60 s / 180 s","10 s / 40 s"],c:1,e:"LLDP: 30 s / 120 s."},
+{p:"Comando que liga o LLDP no equipamento todo:",o:["lldp enable","lldp run","cdp run"],c:1,e:"Na porta: lldp transmit e lldp receive."},
+{p:"Qual comando mostra o IP de gerência e a versão do vizinho?",o:["show cdp neighbors","show cdp neighbors detail","show cdp interface"],c:1,e:"Também show cdp entry."},
+{p:"Na saída do CDP, Port ID é:",o:["A porta local","A porta do vizinho","O número do protocolo"],c:1,e:"A local é Local Intrfce."},
+{p:"Extensão do LLDP para telefonia:",o:["LLDP-MED","CDPv2","PoE+"],c:0,e:"VLAN de voz, potência PoE, localização."},
+{p:"Por que desativar CDP e LLDP em portas não confiáveis?",o:["Expõem modelo, versão e endereço de gerência","Consomem toda a banda","Causam laços"],c:0,e:"Ajudam um atacante a escolher a vulnerabilidade."},
+{p:"No LLDP, as informações vão em blocos chamados:",o:["TLVs (tipo, comprimento, valor)","Cabeçalhos IP","Etiquetas 802.1Q"],c:0,e:"Nome do sistema, descrição da porta, capacidades, gerência."},
+{p:"Desligar o CDP só numa porta:",o:["no cdp run","no cdp enable, na interface","shutdown"],c:1,e:"no cdp run desliga no equipamento todo."}],
+flash:[["CDP","Cisco Discovery Protocol; proprietário; ativo por padrão."],["LLDP","Link Layer Discovery Protocol; IEEE 802.1AB; aberto."],["Holdtime","Quanto tempo o vizinho guarda a informação."],["CDP 60/180","Intervalo / validade (s)."],["LLDP 30/120","Intervalo / validade (s)."],["TLV","Tipo, comprimento e valor: formato das informações do LLDP."],["LLDP-MED","Telefonia: VLAN de voz, PoE, localização."],["Local Intrfce / Port ID","Porta local / porta do vizinho."],["cdp run / cdp enable","Global / por porta."],["lldp run / transmit / receive","Global / envio / recepção por porta."],["Só vizinho direto","Para mapear, vá de equipamento em equipamento."],["Segurança","Desligar na borda; manter na infraestrutura."],["Um sentido só","SW1 vê SW2, SW2 não vê SW1: confira o protocolo nas duas portas; depois, o enlace."],["LLDP: B / T / S","Bridge (switch) / Telephone / Station."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: confira a documentação (Lab 2.3)</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. É o Lab 2.3 do curso, no Packet Tracer (2911 e dois 2960) ou no EVE-NG. O Packet Tracer 9.0.1 já tem <code>lldp run</code> e <code>show lldp neighbors</code>.</p>
+<ol><li>Cabeie <b>como está na topologia do Lab 2.3</b>, não como na documentação recebida.</li><li>Em cada equipamento, preencha “porta local → vizinho → porta remota” com <code>show cdp neighbors</code>.</li><li>Compare com a documentação e marque as divergências.</li><li>Ligue o LLDP nos três e repita com <code>show lldp neighbors</code>. Anote a capacidade que cada um mostra.</li><li>Desligue o CDP só na Gi0/1 do SW1 e veja o efeito nos dois lados depois do tempo de validade.</li><li>Corrija a documentação.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>A tabela preenchida com a divergência identificada.</li><li>A explicação do que aconteceu depois de desligar o CDP numa ponta, e quanto tempo levou.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:160px}
+.form input[type=checkbox]{width:auto}
+.form select{width:100%;max-width:300px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.pt input,.pt select{width:100%;box-sizing:border-box;max-width:150px;font-size:13px}
+.pt td:first-child{white-space:nowrap}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const ip4=s=>{const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);return m&&m.slice(1).every(x=>+x<=255)?s.trim():null};
+const ipn=s=>s.split(".").reduce((a,x)=>a*256+ +x,0);
+
+/* ---------- 1. Qual rota o BGP escolhe? ---------- */
+const OR={i:0,e:1,"?":2},ORN={i:"IGP",e:"EGP","?":"incompleta"};
+function escolhe(r,me,ac){const L=[],[a,b]=r;
+ const lp=[a,b].map(x=>x.P.includes(me));if(lp[0]||lp[1]){const k=lp[0]&&lp[1]?-1:lp[0]?1:0;return{k,L:[`<span class="ruim">Laço:</span> ${lp[0]&&lp[1]?"as duas rotas têm":"a rota "+"AB"[lp[0]?0:1]+" tem"} o AS ${me} no AS_PATH e ${lp[0]&&lp[1]?"são descartadas":"é descartada"} na chegada. ${k>=0?"Sobra a rota "+"AB"[k]+".":"Nenhuma rota para o prefixo."}`],passo:0}}
+ const C=[
+  ["1. Weight (maior)",x=>x.W,1,"Atributo da Cisco, só deste roteador."],
+  ["2. LOCAL_PREF (maior)",x=>x.L,1,"A política de saída do AS."],
+  ["3. Originada aqui",x=>x.O?1:0,1,"A rota do próprio roteador vence."],
+  ["4. AS_PATH (mais curto)",x=>x.P.length,-1,"Menos ASs no caminho."],
+  ["5. ORIGIN (menor)",x=>OR[x.G],-1,"IGP < EGP < incompleta."],
+  ["6. MED (menor)",x=>x.M,-1,""],
+  ["7. eBGP antes de iBGP",x=>x.T==="e"?1:0,1,""],
+  ["8. Custo IGP até o NEXT_HOP (menor)",x=>x.C,-1,"A batata quente."],
+  ["9a. eBGP mais antiga",x=>x.A,1,""],
+  ["9b. Menor router ID",x=>-ipn(x.R),1,""]];
+ for(let i=0;i<C.length;i++){const[n,f,s,e]=C[i];
+  if(i===5){const va=a.P[0]||me,vb=b.P[0]||me;if(va!==vb&&!ac){L.push(`<span class="muted">${n}: pulado. As rotas vêm de ASs vizinhos diferentes (${va} × ${vb}); o MED só se compara no mesmo vizinho (RFC 4271, 9.1.2.2).</span>`);continue}}
+  if(i===8&&!(a.T==="e"&&b.T==="e")){L.push(`<span class="muted">${n}: pulado. Só vale quando as duas são eBGP.</span>`);continue}
+  const va=f(a),vb=f(b);const sh=x=>i===3?x+" AS":i===4?Object.keys(OR).find(k=>OR[k]===x):i===2?(x?"sim":"não"):i===6?(x?"eBGP":"iBGP"):i===9?"":x;
+  if(va===vb){L.push(`${n}: empate${i===9?"":` (${sh(va)})`}.`);continue}
+  const k=(va>vb?1:-1)*s>0?0:1;
+  L.push(`<b>${n}: vence a rota ${"AB"[k]}</b>${i===9?` (${[a,b][k].R})`:` (${sh(va)} × ${sh(vb)})`}. ${e}`);return{k,L,passo:i+1}}
+ return{k:0,L:L.concat(["Empate em tudo: o IOS ainda desempata pelo endereço do vizinho."]),passo:11}}
+
+/* ---------- 2. Leitor da tabela BGP ---------- */
+const ST={"*":"válida",">":"a melhor, a que vai para a tabela de rotas","i":"aprendida por iBGP","r":"falhou ao entrar na tabela de rotas (RIB-failure): outra fonte de AD menor venceu","s":"suprimida (por um agregado)","d":"amortecida (dampening)","h":"histórico (já retirada)"};
+function linhaBGP(l,ant){let m;
+ if(m=l.match(/^(B|B\*?)\s+(\S+)\s+\[(\d+)\/(\d+)\]\s+via\s+(\S+?)(?:,\s*(\S+))?$/i)){const ad=+m[3];return{h:`Rota BGP na tabela de rotas: <span class="mono">${esc(m[2])}</span> com AD <b>${ad}</b> ${ad===20?"(eBGP)":ad===200?"(iBGP)":"(AD alterada)"} e métrica ${m[4]}, pelo próximo salto <span class="mono">${esc(m[5])}</span>${m[6]?` na ${esc(m[6])}`:""}.${/^fe80/i.test(m[5])?" O próximo salto é um link-local: no IPv6, a tabela de rotas usa o link-local do vizinho.":""}`}}
+ if(!(m=l.match(/^([*>isdhr ]{1,4})\s*(.*)$/))||!/[*]/.test(m[1]))return null;
+ const cod=m[1].replace(/\s/g,""),tok=m[2].trim().split(/\s+/);let net=ant,nh;
+ if(tok.length&&/[./:]/.test(tok[0])&&tok.length>1&&/[./:]/.test(tok[1])){net=tok.shift();nh=tok.shift()}else if(tok.length&&/[./:]/.test(tok[0])){nh=tok.shift()}else return null;
+ const ori=tok.length&&/^[ie?]$/.test(tok[tok.length-1])?tok.pop():null;if(!tok.every(x=>/^\d+$/.test(x)))return{h:'<span class="med">Colunas não reconhecidas.</span>',net};
+ const N=tok.map(Number);let w=-1;for(let j=N.length-1;j>=0;j--)if(N[j]===0||N[j]===32768){w=j;break}
+ let aprox=false;if(w<0){w=0;aprox=N.length>0}
+ const path=N.slice(w+1),antes=N.slice(0,w),peso=N.length?N[w]:null;
+ const P=[];P.push(`<b>${[...cod].map(c=>ST[c]?`"${esc(c)}" = ${ST[c]}`:`"${esc(c)}"`).join("; ")}</b>.`);
+ P.push(`Prefixo <span class="mono">${esc(net||"?")}</span>${net===ant&&ant?" (o da linha de cima)":""}, próximo salto <span class="mono">${esc(nh)}</span>${/^0\.0\.0\.0$|^::$/.test(nh)?": <b>originada neste roteador</b>":""}.`);
+ if(antes.length===2)P.push(`Metric (MED) ${antes[0]}, LocPrf ${antes[1]}.`);else if(antes.length===1)P.push(`Um número antes do weight (${antes[0]}): é a Metric ou a LocPrf, conforme a coluna.`);
+ if(peso!==null)P.push(`Weight ${peso}${peso===32768?": o valor que o IOS dá às rotas originadas no próprio roteador":""}.`);
+ P.push(path.length?`AS_PATH <span class="mono">${path.join(" ")}</span>: ${path.length} AS${path.length>1?"s":""}; o primeiro é o vizinho, o último é a origem do prefixo.`:"AS_PATH vazio: o prefixo nasceu neste AS.");
+ if(ori)P.push(`ORIGIN ${ori} = ${ORN[ori]}.`);
+ if(aprox)P.push('<span class="med">Sem 0 nem 32768 para marcar o weight, a divisão entre colunas e AS_PATH é aproximada.</span>');
+ return{h:P.join(" "),net}}
+function leTabela(t){let ant=null;const L=t.split(/\n/).map(x=>x.replace(/\s+$/,"")).filter(x=>x.trim());if(!L.length)return null;
+ return L.map(l=>{if(/^\s*Network\s+Next Hop/i.test(l))return`<li><span class="mono">${esc(l.trim())}</span><br>Cabeçalho: prefixo, próximo salto, MED, LOCAL_PREF, weight, AS_PATH e ORIGIN.</li>`;
+  const r=linhaBGP(l.trim(),ant);if(r&&r.net!==undefined)ant=r.net;return`<li><span class="mono">${esc(l.trim())}</span><br>${r?r.h:'<span class="med">Linha não reconhecida.</span>'}</li>`}).join("")}
+
+/* ---------- 3. Por que a sessão não sobe? ---------- */
+function sessao(c){const R=[];let e="Established",ok=true;
+ if(c.ra!==c.ab||c.rb!==c.aa){ok=false;e="Idle";R.push(`<span class="ruim">remote-as errado:</span> ${c.ra!==c.ab?`o A espera o AS ${c.ra}, mas o B é ${c.ab}`:""}${c.ra!==c.ab&&c.rb!==c.aa?"; ":""}${c.rb!==c.aa?`o B espera o AS ${c.rb}, mas o A é ${c.aa}`:""}. O TCP abre, mas o Open é recusado com uma Notification 2/2 ("peer in wrong AS"). Medido no Lab 8.1 (PT): sessão em Idle, vista só em <span class="mono">show ip bgp neighbors</span>.`)}
+ else if(c.k!=="ok"){ok=false;e="Active ou Idle";R.push(c.k==="acl"?'<span class="ruim">TCP 179 bloqueado:</span> a conexão não abre, e o roteador fica tentando (Active). Confira ACLs e firewalls no caminho.':'<span class="ruim">Sem rota até o vizinho:</span> a conexão TCP não sai. Volte ao ping.')}
+ else if(c.h==="loop"&&c.aa!==c.ab){ok=false;e="não sobe";R.push('<span class="ruim">eBGP entre loopbacks, sem ajuste:</span> por padrão, o IOS só abre eBGP com um endereço de rede conectada. Vizinho direto: <span class="mono">disable-connected-check</span>. Com roteadores no meio: <span class="mono">ebgp-multihop</span>. Tenha também rota para as loopbacks e <span class="mono">update-source</span> nos dois lados. O estado exibido varia com a plataforma; não medido no curso.')}
+ else if(c.pa!==c.pb){ok=false;e="não sobe";R.push(`<span class="ruim">Senha diferente</span> (${c.pa||"nenhuma"} × ${c.pb||"nenhuma"}): com a assinatura MD5 do TCP (RFC 2385), os segmentos sem a assinatura certa são descartados, e a conexão nunca abre. Não medido no curso.`)}
+ if(ok){const ib=c.aa===c.ab;R.push(`<span class="ok">Sessão ${ib?"iBGP":"eBGP"} em Established.</span> As rotas aprendidas entram com AD ${ib?200:20}.${ib?" Lembre o horizonte dividido do iBGP e o NEXT_HOP do provedor.":""}${c.h==="loopmh"&&!ib?" Entre loopbacks: confira as rotas para elas e o update-source nos dois lados.":""}`)}
+ return{e,R}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const F=["W","L","O","P","G","M","T","C","A","R"];
+ const B=()=>{const o=$("bOut"),E=[],me=int($("bMe").value,1,4294967295);if(me===null)E.push("Nosso AS: de 1 a 4294967295.");
+  const r=[1,2].map(n=>{const g=k=>$("b"+k+n).value,x={W:int(g("W"),0,65535),L:int(g("L"),0,4294967295),O:$("bO"+n).checked,G:g("G"),M:int(g("M"),0,4294967295),T:g("T"),C:int(g("C"),0,4294967295),A:int(g("A"),0,1000000),R:ip4(g("R"))};
+   const p=g("P").trim();x.P=p?p.split(/\s+/).map(v=>int(v,1,4294967295)):[];const R="AB"[n-1];
+   if(x.P.some(v=>v===null))E.push(`Rota ${R}: AS_PATH com números de AS de 1 a 4294967295, separados por espaço.`);
+   if(x.O&&x.P.length)E.push(`Rota ${R}: uma rota originada aqui não tem AS_PATH.`);
+   if(!x.O&&!x.P.length)E.push(`Rota ${R}: uma rota aprendida tem pelo menos um AS no AS_PATH.`);
+   if(x.W===null)E.push(`Rota ${R}: weight de 0 a 65535.`);if(x.L===null)E.push(`Rota ${R}: LOCAL_PREF de 0 a 4294967295.`);if(x.M===null)E.push(`Rota ${R}: MED de 0 a 4294967295.`);if(x.C===null)E.push(`Rota ${R}: custo IGP inteiro, 0 ou mais.`);if(x.A===null)E.push(`Rota ${R}: idade em minutos, de 0 a 1000000.`);if(!x.R)E.push(`Rota ${R}: router ID no formato de endereço IPv4.`);return x});
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const s=escolhe(r,me,$("bAC").checked),pre=document.querySelector("[data-b].on");
+  o.innerHTML=`<p style="margin:0">${s.k<0?'<span class="ruim">Nenhuma rota.</span>':`<b>Melhor: rota ${"AB"[s.k]}</b>${s.passo?` (decidido no passo ${s.passo<=10?["1","2","3","4","5","6","7","8","9","9"][s.passo-1]:"final"})`:""}.`}</p><ul style="margin:6px 0 0">${s.L.map(x=>`<li>${x}</li>`).join("")}</ul>${pre&&pre.dataset.med?`<p class="muted" style="margin:6px 0 0">${pre.dataset.med}</p>`:""}`};
+ const ord=[];[1,2].forEach(n=>F.forEach(k=>ord.push("b"+k+n)));
+ document.querySelectorAll("#bTab input,#bTab select,#bMe,#bAC").forEach(i=>{i.oninput=()=>{document.querySelectorAll("[data-b]").forEach(x=>x.classList.remove("on"));B()};i.onchange=i.oninput});
+ document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const v=b.dataset.b.split(";");ord.forEach((id,k)=>{const e=$(id);if(e.type==="checkbox")e.checked=v[k]==="1";else e.value=v[k]});$("bMe").value=v[20];$("bAC").checked=v[21]==="1";document.querySelectorAll("[data-b]").forEach(x=>x.classList.toggle("on",x===b));B()});
+ document.querySelector("[data-b]").click();
+ const T=()=>{const r=leTabela($("tT").value);$("tOut").innerHTML=r?`<ul style="margin:0;padding-left:18px">${r}</ul>`:'<span class="med">Cole linhas de show ip bgp ou de show ip route.</span>'};
+ $("tT").oninput=T;document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{$("tT").value=b.dataset.t.split("|").join("\n");T()});document.querySelector("[data-t]").click();
+ const S=()=>{const E=[],g=id=>int($(id).value,1,4294967295),c={aa:g("sAa"),ra:g("sRa"),ab:g("sAb"),rb:g("sRb"),k:$("sK").value,h:$("sH").value,pa:$("sPa").value,pb:$("sPb").value};
+  ["aa","ra","ab","rb"].forEach((k,i)=>{if(c[k]===null)E.push(["AS do A","remote-as no A","AS do B","remote-as no B"][i]+": de 1 a 4294967295.")});
+  if(E.length){$("sOut").innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=sessao(c);$("sOut").innerHTML=`<p style="margin:0">Estado: <b>${r.e}</b></p>${r.R.map(x=>`<p style="margin:6px 0 0">${x}</p>`).join("")}`};
+ ["sAa","sRa","sAb","sRb"].forEach(i=>$(i).oninput=S);["sK","sH","sPa","sPb"].forEach(i=>$(i).onchange=S);
+ document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const v=b.dataset.s.split(",");["sAa","sRa","sAb","sRb","sK","sH","sPa","sPb"].forEach((id,k)=>$(id).value=v[k]);S()});document.querySelector("[data-s]").click();
+ const M=()=>{const n=int($("mN").value,2,1000),o=$("mOut");if(n===null){o.innerHTML='<span class="ruim">Número de roteadores BGP no AS: de 2 a 1000.</span>';return}
+  o.innerHTML=`<div class="tw"><table><tr><th>Desenho</th><th>Sessões iBGP</th></tr><tr><td>Malha completa</td><td><b>${(n*(n-1)/2).toLocaleString("pt-BR")}</b> = ${n} × ${n-1} / 2</td></tr>${n>2?`<tr><td>Um refletor</td><td><b>${n-1}</b>: cada cliente só com ele</td></tr><tr><td>Dois refletores</td><td><b>${2*(n-2)+1}</b>: cada cliente com os dois, mais a sessão entre eles</td></tr>`:""}</table></div><p class="muted" style="margin:6px 0 0">${n>2?"Um refletor sozinho é ponto único de falha; a RFC 4456 prevê mais de um refletor no mesmo cluster.":"Com dois roteadores, a malha é uma sessão só."}</p>`};
+ $("mN").oninput=M;M()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.2 — BGP: sessões, atributos e seleção de rotas",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · Além do CCNA · Conteúdo da aula; medições do Lab 8.1 (Packet Tracer) e do Exemplo 8.2.2 (EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["BGP"],ramos:[["Sessão",["TCP 179","vizinhos à mão","Established"]],["Tipos",["eBGP, AD 20","iBGP, AD 200"]],["Atributos",["AS_PATH","NEXT_HOP","LOCAL_PREF, MED"]],["Seleção",["weight","LOCAL_PREF","AS_PATH","batata quente"]],["Configuração",["neighbor remote-as","network exige a rota"]],["iBGP",["malha completa","refletor","next-hop-self"]]]},
+anim:{html:`<div class="card"><h2>Qual rota o BGP escolhe?</h2>
+<p class="muted" style="margin:0">Duas rotas para o mesmo prefixo, como o IOS as compara.</p>
+<div class="tw"><table class="pt" id="bTab"><tr><th></th><th>Rota A</th><th>Rota B</th></tr>
+<tr><td><label for="bW1">Weight</label></td><td><input id="bW1" inputmode="numeric"></td><td><input id="bW2" inputmode="numeric" aria-label="Weight da rota B"></td></tr>
+<tr><td><label for="bL1">LOCAL_PREF</label></td><td><input id="bL1" inputmode="numeric"></td><td><input id="bL2" inputmode="numeric" aria-label="LOCAL_PREF da rota B"></td></tr>
+<tr><td><label for="bO1">Originada aqui</label></td><td><input id="bO1" type="checkbox"></td><td><input id="bO2" type="checkbox" aria-label="Rota B originada aqui"></td></tr>
+<tr><td><label for="bP1">AS_PATH</label></td><td><input id="bP1" spellcheck="false"></td><td><input id="bP2" spellcheck="false" aria-label="AS_PATH da rota B"></td></tr>
+<tr><td><label for="bG1">ORIGIN</label></td><td><select id="bG1"><option value="i">i (IGP)</option><option value="e">e (EGP)</option><option value="?">? (incompleta)</option></select></td><td><select id="bG2" aria-label="ORIGIN da rota B"><option value="i">i (IGP)</option><option value="e">e (EGP)</option><option value="?">? (incompleta)</option></select></td></tr>
+<tr><td><label for="bM1">MED</label></td><td><input id="bM1" inputmode="numeric"></td><td><input id="bM2" inputmode="numeric" aria-label="MED da rota B"></td></tr>
+<tr><td><label for="bT1">Tipo</label></td><td><select id="bT1"><option value="e">eBGP</option><option value="i">iBGP</option></select></td><td><select id="bT2" aria-label="Tipo da rota B"><option value="e">eBGP</option><option value="i">iBGP</option></select></td></tr>
+<tr><td><label for="bC1">Custo IGP</label></td><td><input id="bC1" inputmode="numeric"></td><td><input id="bC2" inputmode="numeric" aria-label="Custo IGP da rota B"></td></tr>
+<tr><td><label for="bA1">Idade (min)</label></td><td><input id="bA1" inputmode="numeric"></td><td><input id="bA2" inputmode="numeric" aria-label="Idade da rota B"></td></tr>
+<tr><td><label for="bR1">Router ID do vizinho</label></td><td><input id="bR1" spellcheck="false"></td><td><input id="bR2" spellcheck="false" aria-label="Router ID do vizinho da rota B"></td></tr></table></div>
+<div class="form"><label for="bMe">Nosso AS</label><input id="bMe" inputmode="numeric"><label for="bAC">bgp always-compare-med</label><input id="bAC" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-b="0;100;0;64501 64503;i;0;e;10;5;10.255.0.2;0;200;0;64502 64504 64503;i;0;e;30;5;10.255.0.3;64500;0">Ex. 8.2.1</button><button class="btn sec" data-b="0;100;0;64501 64503;i;0;e;10;5;10.255.0.2;0;100;0;64502 64504 64503;i;0;e;30;5;10.255.0.3;64500;0">Ex.: as duas em 100</button><button class="btn sec" data-b="0;100;0;64501 64503;i;0;e;10;5;10.255.0.2;0;100;0;64502 64503;i;0;e;30;5;10.255.0.3;64500;0">Ex.: batata quente</button><button class="btn sec" data-b="0;100;0;64501 64503;i;0;i;10;5;10.255.0.2;0;100;0;64502 64503;i;0;e;10;5;10.255.0.3;64500;0">Ex.: via P1 iBGP</button><button class="btn sec" data-b="0;100;0;64501 64503;i;0;e;0;10;10.255.0.2;0;100;0;64502 64503;i;0;e;0;9;10.255.0.3;64500;0" data-med="Medido no Lab 8.1 (PT): na subida, venceu o P1 (192.0.2.1). A sessão com ele abriu primeiro, e o router ID dele também é o menor.">Lab 8.1: subida</button><button class="btn sec" data-b="0;100;0;64501 64503;i;0;e;0;1;10.255.0.2;0;100;0;64502 64503;i;0;e;0;15;10.255.0.3;64500;0" data-med="Medido no Lab 8.1 (PT): depois de derrubar e religar a sessão com o P1, o P2 continuou com o &gt;.">Lab 8.1: P1 religado</button><button class="btn sec" data-b="0;100;0;64501 64503;i;10;e;0;5;10.255.0.2;0;100;0;64502 64503;i;50;e;0;10;10.255.0.3;64500;0">MED de dois provedores</button><button class="btn sec" data-b="0;100;0;64501 64503;i;10;e;0;5;10.255.0.2;0;100;0;64502 64503;i;50;e;0;10;10.255.0.3;64500;1">Com always-compare-med</button><button class="btn sec" data-b="0;100;0;64501 64500 64503;i;0;e;0;5;10.255.0.2;0;100;0;64502 64503;i;0;e;0;5;10.255.0.3;64500;0">Laço no AS_PATH</button><button class="btn sec" data-b="100;100;0;64502 64504 64503;i;0;e;0;5;10.255.0.3;0;200;0;64501 64503;i;0;e;0;5;10.255.0.2;64500;0">Weight vence tudo</button></div>
+<div class="reco" id="bOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Ordem do IOS (Cisco, <i>BGP Best Path Selection Algorithm</i>) e RFC 4271. O MED se compara pelo primeiro AS do AS_PATH.</p></div>
+<div class="card"><h2>Leitor da tabela BGP</h2>
+<div class="form"><label for="tT">Linhas</label><textarea id="tT" rows="5" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-t="*> 198.51.100.0/24  0.0.0.0  0 0 32768 i|*> 203.0.113.0/24  192.0.2.1  0 0 0 64501 64503 i|*                  192.0.2.5  0 0 0 64502 64503 i">BORDA no PT (medido)</button><button class="btn sec" data-t="     Network          Next Hop            Metric LocPrf Weight Path|*   203.0.113.0      192.0.2.5                              0 64502 64503 i|*>                   192.0.2.1                              0 64501 64503 i|*>  198.51.100.0     0.0.0.0                  0         32768 i">Formato do IOS (ilustrativo)</button><button class="btn sec" data-t="B 203.0.113.0/24 [20/0] via 192.0.2.1">show ip route (PT)</button><button class="btn sec" data-t="B 2001:DB8:5000::/48 [20/0] via FE80::A8BB:CCFF:FE00:9000, Ethernet0/0">IPv6 (EVE-NG)</button></div>
+<div class="reco" id="tOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">No PT, as colunas Metric e LocPrf aparecem com 0, onde o IOS as deixa em branco.</p></div>
+<div class="card"><h2>Por que a sessão não sobe?</h2>
+<div class="form"><label for="sAa">Roteador A: router bgp</label><input id="sAa" inputmode="numeric">
+<label for="sRa">No A: neighbor … remote-as</label><input id="sRa" inputmode="numeric">
+<label for="sAb">Roteador B: router bgp</label><input id="sAb" inputmode="numeric">
+<label for="sRb">No B: neighbor … remote-as</label><input id="sRb" inputmode="numeric">
+<label for="sK">Entre os dois</label><select id="sK"><option value="ok">Ping e TCP 179 passam</option><option value="acl">ACL bloqueia o TCP 179</option><option value="rota">Sem rota até o vizinho</option></select>
+<label for="sH">Endereços da sessão</label><select id="sH"><option value="direto">Interfaces ligadas diretamente</option><option value="loop">Loopbacks, sem ajuste</option><option value="loopmh">Loopbacks, com disable-connected-check ou ebgp-multihop</option></select>
+<label for="sPa">Senha no A</label><select id="sPa"><option value="">nenhuma</option><option value="chave A">chave A</option><option value="chave B">chave B</option></select>
+<label for="sPb">Senha no B</label><select id="sPb"><option value="">nenhuma</option><option value="chave A">chave A</option><option value="chave B">chave B</option></select></div>
+<div class="ops"><button class="btn sec" data-s="64500,64501,64501,64500,ok,direto,,">BORDA–P1 certo</button><button class="btn sec" data-s="64500,64599,64502,64500,ok,direto,,">remote-as errado (Lab 8.1)</button><button class="btn sec" data-s="64500,64501,64501,64500,acl,direto,,">ACL no 179</button><button class="btn sec" data-s="64500,64501,64501,64500,ok,loop,,">Loopbacks sem ajuste</button><button class="btn sec" data-s="64500,64501,64501,64500,ok,direto,chave A,">Senha num lado</button><button class="btn sec" data-s="64500,64500,64500,64500,ok,direto,,">iBGP</button></div>
+<div class="reco" id="sOut" aria-live="polite"></div></div>
+<div class="card"><h2>Malha iBGP</h2>
+<div class="form"><label for="mN">Roteadores BGP no AS</label><input id="mN" inputmode="numeric" value="10"></div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Ordem de seleção (IOS)</h2><table><tr><td>1</td><td>maior weight</td></tr><tr><td>2</td><td>maior LOCAL_PREF</td></tr><tr><td>3</td><td>originada aqui</td></tr><tr><td>4</td><td>AS_PATH mais curto</td></tr><tr><td>5</td><td>ORIGIN i &lt; e &lt; ?</td></tr><tr><td>6</td><td>menor MED (mesmo vizinho)</td></tr><tr><td>7</td><td>eBGP antes de iBGP</td></tr><tr><td>8</td><td>menor custo IGP</td></tr><tr><td>9</td><td>mais antiga, menor router ID</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td class="mono">router bgp 64500</td><td>processo e AS</td></tr><tr><td class="mono">neighbor X remote-as Y</td><td>vizinho</td></tr><tr><td class="mono">network P mask M</td><td>anuncia (a rota precisa existir)</td></tr><tr><td class="mono">show ip bgp summary</td><td>vizinhos</td></tr><tr><td class="mono">show ip bgp</td><td>tabela BGP</td></tr><tr><td class="mono">show ip route bgp</td><td>rotas B</td></tr></table></div>
+<div class="card"><h2>Números</h2><table><tr><td>TCP</td><td>179</td></tr><tr><td>AD eBGP / iBGP</td><td>20 / 200</td></tr><tr><td>Keepalive / espera (IOS)</td><td>60 / 180 s</td></tr><tr><td>Weight local</td><td>32768</td></tr><tr><td>Malha iBGP</td><td>n(n − 1)/2</td></tr></table></div>`,
+sim:{titulo:"Simulação: bordas BGP",intro:"Escolha a melhor resposta.",fim:"Política primeiro; AS_PATH depois; desempates no fim.",casos:[
+{p:"🏷️ LOCAL_PREF 200 via P2; AS_PATH mais curto via P1.",o:["Via P2","Via P1"],c:0,e:"Critério 2 antes do 4."},
+{p:"📉 MED 10 do provedor A e 50 do provedor B.",o:["O MED não se compara","Vence o A"],c:0,e:"Vizinhos diferentes."},
+{p:"⏳ Sessão com o P1 voltou, mas o tráfego segue pelo P2.",o:["A rota do P2 é a mais antiga","Bug"],c:0,e:"Medido no Lab 8.1."},
+{p:"🔁 O AS_PATH recebido contém o nosso AS.",o:["Rota descartada","Rota preferida"],c:0,e:"Detecção de laço."},
+{p:"🚫 network 198.51.100.0 mask 255.255.255.0 e nada é anunciado.",o:["Falta a rota exata na tabela","Falta área"],c:0,e:"Crie a rota para Null0."},
+{p:"🟡 show ip bgp summary: Active.",o:["Tentando abrir o TCP","Sessão funcionando"],c:0,e:"Established é o bom."},
+{p:"🧩 Os roteadores internos não alcançam o NEXT_HOP do provedor.",o:["next-hop-self na borda","Aumentar a AD"],c:0,e:"Ou anunciar o enlace no IGP."},
+{p:"🔐 Querem impedir RST forjado na sessão.",o:["neighbor … password","network com máscara"],c:0,e:"MD5 do TCP; TCP-AO é o sucessor."}]},
+quiz:[
+{p:"Transporte do BGP:",o:["TCP 179","UDP 179","IP 89"],c:0,e:"O 89 é o número de protocolo IP do OSPF."},
+{p:"AD do eBGP no IOS:",o:["20","200","110"],c:0,e:"200 é a do iBGP; 110, a do OSPF."},
+{p:"Primeiro critério do IOS:",o:["Weight","AS_PATH","MED"],c:0,e:"É próprio da Cisco e vale só no roteador onde foi configurado."},
+{p:"LOCAL_PREF serve para escolher:",o:["Por onde sair","Por onde entrar","O router ID"],c:0,e:"Ela circula só dentro do AS; os vizinhos de fora não a recebem."},
+{p:"O MED é comparado:",o:["Entre rotas do mesmo AS vizinho","Sempre","Nunca"],c:0,e:"Cada AS usa a própria escala, por isso não se comparam valores de ASs diferentes."},
+{p:"Weight de rota originada aqui:",o:["32768","0","100"],c:0,e:"As aprendidas de vizinhos têm 0 por padrão."},
+{p:"Estado de sessão funcionando:",o:["Established","Active","OpenSent"],c:0,e:"Em Active e em OpenSent ainda não há troca de rotas."},
+{p:"Notification 2/2 no Lab 8.1:",o:["peer in wrong AS","senha errada","hold time"],c:0,e:"O 2 é erro no Open; o subcódigo 2, AS do vizinho errado."},
+{p:"10 roteadores em malha iBGP:",o:["45 sessões","10 sessões","90 sessões"],c:0,e:"10 × 9 ÷ 2 = 45."},
+{p:"No eBGP IPv6 entre vizinhos diretos, a tabela de rotas mostra o próximo salto como:",o:["Link-local do vizinho","Endereço global","::"],c:0,e:"É o mesmo que se vê no OSPFv3."}],
+flash:[["eBGP","Entre ASs; AD 20."],["iBGP","Dentro do AS; AD 200."],["TCP 179","Transporte."],["Established","Sessão funcionando."],["Active","Tentando abrir o TCP."],["AS_PATH","ASs atravessados."],["NEXT_HOP","Para onde mandar."],["LOCAL_PREF","Saída do AS."],["MED","Entrada sugerida."],["Weight","Local, Cisco."],["32768","Weight de rota própria."],["network","Exige a rota exata."],["Batata quente","Menor custo IGP."],["next-hop-self","Borda troca o NEXT_HOP."],["Refletor","Evita a malha completa."]],
+pratica:{aba:"Lab 8.1",html:`<div class="card"><h2>Lab 8.1 — eBGP com dois provedores</h2>
+<p class="aviso"><b>Situação:</b> aprovado no Packet Tracer 9.0.1 (04/12/2026), com 1 comando sem suporte (<span class="mono">show ip bgp &lt;prefixo&gt;</span>). Ficha: <span class="mono">etapa3/fichas/lab-8.1.md</span>.</p>
+<ol><li>Endereços e ping aos vizinhos diretos.</li><li>INT (AS 64503): sessões com P1 e P2; anuncie 203.0.113.0/24.</li><li>P1 (64501) e P2 (64502): sessões com o INT e com a BORDA.</li><li>BORDA (64500): sessões com P1 e P2; anuncie 198.51.100.0/24.</li><li>Leia <span class="mono">show ip bgp summary</span>, <span class="mono">show ip bgp</span> e <span class="mono">show ip route</span>.</li><li>Ping do PC a 203.0.113.1.</li><li>Derrube a G0/0 da BORDA, repita o ping e religue.</li></ol>
+<div class="tw"><table><tr><th>Passo</th><th>Medido (PT)</th></tr>
+<tr><td>Sessões</td><td class="mono">%BGP-5-ADJCHANGE: neighbor 192.0.2.1 Up</td></tr>
+<tr><td>Tabela BGP</td><td class="mono">*> 203.0.113.0/24 192.0.2.1 … 64501 64503 i<br>*  192.0.2.5 … 64502 64503 i<br>*> 198.51.100.0/24 0.0.0.0 … 32768 i</td></tr>
+<tr><td>Tabela de rotas</td><td class="mono">B 203.0.113.0/24 [20/0] via 192.0.2.1</td></tr>
+<tr><td>Ping do PC</td><td>4/4, TTL 253</td></tr>
+<tr><td>G0/0 derrubada</td><td><span class="mono">neighbor 192.0.2.1 Down Interface flap</span>; tracert 198.51.100.1 → 192.0.2.5 → 203.0.113.1</td></tr>
+<tr><td>G0/0 religada</td><td>o P2 continua com o <span class="mono">&gt;</span> (rota mais antiga)</td></tr>
+<tr><td><span class="mono">summary</span> no PT</td><td>a coluna State/PfxRcd mostra 4 até com a sessão caída: não serve para ler o estado</td></tr></table></div>
+<h3>Critério de aprovação</h3><p>A tabela da BORDA comentada linha a linha e o critério que escolheu a melhor rota antes e depois de religar a G0/0. Use o leitor e o comparador da aba 3.</p></div>`}
+});
+</script>
+</body>
+</html>

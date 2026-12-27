@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.grupos{display:flex;flex-wrap:wrap;gap:3px;font:13px ui-monospace,Consolas,monospace;margin-top:6px}
+.grupos span{padding:2px 5px;border-radius:4px;background:rgba(148,163,184,.2)}
+.grupos span.z{background:#fde68a;color:#111}.grupos span.zc{background:#fca5a5;color:#111}
+.nib{display:inline-grid;grid-auto-flow:column;gap:8px;font:13px ui-monospace,Consolas,monospace;margin-top:6px;text-align:center}
+.nib div{display:grid;gap:2px}
+.tipos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tipos .btn{font-size:13px;padding:5px 8px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const h4=x=>x.toString(16).padStart(4,"0");
+/* Analisa um endereço IPv6 escrito; devolve {g,erro,maius,pref,dc:{ini,n}} */
+function analisa(s){s=String(s).trim();const r={txt:s};if(!s)return{erro:"Digite um endereço."};
+ let pref=null;const m=s.match(/^(.*)\/(\d{1,3})$/);if(m){pref=+m[2];if(pref>128)return{erro:`Prefixo /${pref} inválido: o máximo é /128.`};s=m[1]}
+ if(/\d+\.\d+\.\d+\.\d+$/.test(s))return{erro:"A escrita com IPv4 no final (como ::ffff:192.0.2.1) existe, mas fica fora desta aula. Escreva só em hexadecimal."};
+ const bad=s.match(/[^0-9a-fA-F:]/);if(bad)return{erro:`Caractere inválido: "${bad[0]}". Só valem 0–9, a–f e dois-pontos.`};
+ if(s.includes(":::"))return{erro:"Três dois-pontos seguidos não existem: use :: (dois)."};
+ const nDc=s.split("::").length-1;if(nDc>1)return{erro:"O :: aparece duas vezes. Não dá para saber quantos grupos de zero ficam em cada um: o endereço é ambíguo e inválido."};
+ if(/^:[^:]/.test(s)||s===":")return{erro:"Começa com um só dois-pontos. No começo, só vale ::."};if(/[^:]:$/.test(s))return{erro:"Termina com um só dois-pontos. No fim, só vale ::."};
+ const [a,b]=nDc?s.split("::"):[s,null];const sp=x=>x===""?[]:x.split(":");const ga=sp(a),gb=b===null?[]:sp(b);
+ for(const t of [...ga,...gb]){if(t==="")return{erro:"Há dois-pontos sobrando no meio do endereço."};if(t.length>4)return{erro:`O grupo "${t}" tem ${t.length} dígitos: o máximo é 4 (16 bits).`}}
+ const n=ga.length+gb.length;
+ if(!nDc&&n!==8)return{erro:`${n} grupo(s) e nenhum ::. Sem ::, são necessários exatamente 8 grupos.`};
+ if(nDc&&n>7)return{erro:`${n} grupos escritos e ainda um ::. O :: precisa representar pelo menos um grupo, e não sobra nenhum.`};
+ const fal=nDc?8-n:0;const tok=[...ga,...Array(fal).fill(null),...gb];
+ return{g:tok.map(t=>t===null?0:parseInt(t,16)),tok:[...ga,...gb],maius:/[A-F]/.test(s),lead:[...ga,...gb].some(t=>t.length>1&&t[0]==="0"),pref,dc:nDc?{ini:ga.length,n:fal}:null}}
+function corridas(g){const r=[];for(let i=0;i<8;){if(g[i]===0){let j=i;while(j<8&&g[j]===0)j++;r.push({ini:i,n:j-i});i=j}else i++}return r}
+function escolhida(g){let b=null;for(const c of corridas(g))if(c.n>1&&(!b||c.n>b.n))b=c;return b}
+function canon(g){const b=escolhida(g),h=g.map(x=>x.toString(16));if(!b)return h.join(":");return h.slice(0,b.ini).join(":")+"::"+h.slice(b.ini+b.n).join(":")}
+/* tipo */
+const ESC={1:"só a interface",2:"enlace (link-local)",4:"administrativo",5:"site",8:"organização",14:"global"};
+function tipo(g){const z=g.every(x=>x===0);if(z)return{t:"Não especificado (::)",c:"nao",d:"\"Ainda não tenho endereço\": aparece como origem na detecção de duplicidade (aula 5.5)."};
+ if(g.slice(0,7).every(x=>x===0)&&g[7]===1)return{t:"Loopback (::1)",c:"loop",d:"O próprio host, como o 127.0.0.1 do IPv4."};
+ if(g[0]>>8===0xff){const fl=(g[0]>>4)&15,sc=g[0]&15;let d=`Flags ${fl.toString(16)}${fl===0?" (permanente, atribuído pela IANA)":" (não permanente)"}; escopo ${sc.toString(16)}: ${ESC[sc]||"valor reservado"}.`;
+  const k=g.map(h4).join(":");const NOME={"ff02:0000:0000:0000:0000:0000:0000:0001":"todos os nós do enlace","ff02:0000:0000:0000:0000:0000:0000:0002":"todos os roteadores do enlace","ff02:0000:0000:0000:0000:0000:0000:0005":"roteadores OSPFv3 (Módulo 7)","ff02:0000:0000:0000:0000:0000:0000:0006":"roteadores OSPFv3 designados (Módulo 7)","ff02:0000:0000:0000:0000:0000:0001:0002":"servidores e relays DHCPv6"};
+  if(NOME[k])d+=` Grupo conhecido: <b>${NOME[k]}</b>.`;
+  if(g[0]===0xff02&&g[1]===0&&g[2]===0&&g[3]===0&&g[4]===0&&g[5]===1&&g[6]>>8===0xff){const b24=((g[6]&255).toString(16).padStart(2,"0"))+":"+h4(g[7]);d+=` <b>Solicited-node</b> (nó solicitado): reúne as interfaces cujos endereços unicast terminam em <span class="mono">…${b24.slice(0,2)}:${b24.slice(3)}</span> (os últimos 24 bits). Ver a aula 5.5.`}
+  return{t:"Multicast (ff00::/8)",c:"multi",d}}
+ if((g[0]&0xffc0)===0xfe80){let d="Válido só no enlace; nunca é roteado. Toda interface IPv6 tem um.";if(g[0]!==0xfe80||g[1]||g[2]||g[3])d+=` <span class="med">Fora do formato usual:</span> o link-local usado na prática é fe80:0:0:0 seguido do identificador de 64 bits.`;else d+=` Prefixo fe80::/64; identificador de interface: <span class="mono">${g.slice(4).map(x=>x.toString(16)).join(":")}</span>.`;return{t:"Link-local (fe80::/10)",c:"ll",d}}
+ if((g[0]&0xfe00)===0xfc00){if(g[0]>>8===0xfc)return{t:"Local único (fc00::/7), metade fc",c:"ula",d:"A metade fc00::/8 está reservada para uso futuro; na prática, os ULA começam com fd."};
+  return{t:"Local único (ULA, fd00::/8)",c:"ula",d:`Uso interno, não roteado na Internet. ID global sorteado (40 bits): <span class="mono">${(g[0]&255).toString(16).padStart(2,"0")}:${h4(g[1])}:${h4(g[2])}</span>; sub-rede: <span class="mono">${h4(g[3])}</span>.`}}
+ if(g[0]===0x2001&&g[1]===0x0db8)return{t:"Unicast global, de documentação (2001:db8::/32)",c:"gua",d:"Faz parte do 2000::/3, mas é reservado a exemplos e manuais (RFC 3849): nunca aparece na Internet. É o que este curso usa."};
+ if((g[0]&0xe000)===0x2000)return{t:"Unicast global (GUA, 2000::/3)",c:"gua",d:"Público, roteável na Internet: começa com 2 ou 3."};
+ if(g.slice(0,5).every(x=>x===0)&&g[5]===0xffff)return{t:"IPv4 mapeado (::ffff:0:0/96)",c:"outro",d:"Representa um endereço IPv4 dentro de software IPv6; além desta aula."};
+ return{t:"Fora dos tipos desta aula",c:"outro",d:"Faixa reservada ou ainda não distribuída pela IANA."}}
+const DES=[["2001:db8:acad:1::10","gua"],["2001:db8:0:5::a","gua"],["fe80::1","ll"],["fe80::200:5eff:fe00:530a","ll"],["fd12:3456:789a:1::1","ula"],["fd00:ab:cd::7","ula"],["ff02::1","multi"],["ff02::2","multi"],["ff02::1:ff00:10","multi"],["ff05::1:3","multi"],["::1","loop"],["::","nao"],["2001:db8:acad:10::","gua"],["ff02::1:2","multi"]];
+const TIP={gua:"Global",ula:"ULA",ll:"Link-local",multi:"Multicast",loop:"Loopback",nao:"Não especificado"};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- Abrevie e expanda --- */
+ const abv=()=>{const r=analisa($("aE").value),o=$("aOut");$("aG").innerHTML="";
+  if(r.erro){o.innerHTML=`<span class="ruim">✖ ${esc(r.erro)}</span>`;$("aTenta").disabled=true;$("aT").innerHTML="";return}
+  $("aTenta").disabled=false;const g=r.g,cs=corridas(g),b=escolhida(g),p=r.pref!==null?"/"+r.pref:"";
+  $("aG").innerHTML=g.map((x,i)=>`<span class="${b&&i>=b.ini&&i<b.ini+b.n?"zc":x===0?"z":""}" title="grupo ${i+1}">${h4(x)}</span>`).join("");
+  const desc=cs.length?cs.map(c=>`${c.n} grupo(s) a partir do ${c.ini+1}º`).join("; "):"nenhuma";
+  const can=canon(g)+p;
+  let t=`<b>Completo:</b> <span class="mono">${g.map(h4).join(":")}${p}</span><br><b>Sequências de zeros:</b> ${desc}.<br>`;
+  t+=b?`<b>Escolhida para o ::</b> a de ${b.n} grupos${cs.filter(c=>c.n===b.n).length>1?" (empate: vale a primeira)":cs.some(c=>c.n>1&&c!==b)?" (a mais longa)":""}.<br>`:cs.length?`Só há grupo zero <b>isolado</b>: fica 0, sem ::.<br>`:"";
+  t+=`<b>Forma recomendada (RFC 5952):</b> <span class="mono">${can}</span>`;
+  if(r.txt!==can)t+=`<br><span class="muted">Você digitou outra forma do mesmo endereço${r.maius?" (com maiúsculas, como o IOS mostra)":""}.</span>`;
+  o.innerHTML=t;tenta()};
+ const tenta=()=>{const base=analisa($("aE").value),u=$("aU").value.trim(),o=$("aT");if(base.erro||!u){o.innerHTML="";return}
+  const r=analisa(u);if(r.erro){o.innerHTML=`<span class="ruim">✖ Inválido:</span> ${esc(r.erro)}`;return}
+  if((r.pref??-1)!==(base.pref??-1)){o.innerHTML=`<span class="med">O prefixo difere</span> (/${r.pref??"—"} × /${base.pref??"—"}).`;return}
+  const dif=r.g.map((x,i)=>x!==base.g[i]?i:-1).filter(i=>i>=0);
+  if(dif.length){o.innerHTML=`<span class="ruim">✖ Virou outro endereço:</span> o(s) grupo(s) ${dif.map(i=>`${i+1}º (${h4(r.g[i])} em vez de ${h4(base.g[i])})`).join(", ")}. ${dif.some(i=>{const a=base.g[i],u=r.g[i];return a&&u&&[4,8,12].some(k=>(a===u<<k||u===a<<k))})?"Parece que zeros à <b>direita</b> foram tirados ou acrescentados: só os da esquerda podem sair.":""}`;return}
+  const can=canon(base.g)+(base.pref!==null?"/"+base.pref:"");if(u===can){o.innerHTML=`<span class="ok">✔ Correto, na forma recomendada.</span>`;return}
+  const m=[],b=escolhida(base.g);
+  if(r.maius)m.push("letras maiúsculas (regra 5: minúsculas)");if(r.lead)m.push("zeros à esquerda que podiam sair (regra 1)");
+  if(!r.dc&&b)m.push(`faltou o :: na sequência de ${b.n} grupos de zero (regra 2)`);
+  if(r.dc&&r.dc.n===1)m.push("o :: substituiu um único grupo zero (regra 4: ele fica 0)");
+  else if(r.dc&&b&&(r.dc.ini!==b.ini||r.dc.n!==b.n)){const c=corridas(base.g).find(c=>r.dc.ini>=c.ini&&r.dc.ini<c.ini+c.n);if(c&&(c.ini!==r.dc.ini||c.n!==r.dc.n)&&c.ini===b.ini)m.push("o :: cobriu só parte da sequência de zeros; ele deve cobri-la inteira");else m.push("o :: está numa sequência que não é a mais longa (ou, no empate, não é a primeira) — regra 3")}
+  o.innerHTML=`<span class="med">⚠ Válido e é o mesmo endereço, mas fora da forma recomendada:</span> ${m.join("; ")||"compare com a forma recomendada"}.`};
+ $("aE").oninput=abv;$("aU").oninput=tenta;$("aTenta").onclick=()=>{$("aU").value=canon(analisa($("aE").value).g)+(analisa($("aE").value).pref!==null?"/"+analisa($("aE").value).pref:"");tenta()};
+ document.querySelectorAll("[data-ae]").forEach(b=>b.onclick=()=>{$("aE").value=b.dataset.ae;$("aU").value="";abv()});abv();
+ /* --- Que tipo é? --- */
+ const qt=()=>{const r=analisa($("tE").value),o=$("tOut");if(r.erro){o.innerHTML=`<span class="ruim">✖ ${esc(r.erro)}</span>`;return}const t=tipo(r.g);o.innerHTML=`<b>${t.t}</b><br><span class="mono">${canon(r.g)}</span><br>${t.d}`};
+ $("tE").oninput=qt;qt();
+ let atual=null,acertos=0,total=0;
+ const sorteia=()=>{atual=DES[Math.floor(Math.random()*DES.length)];$("dEnd").textContent=atual[0];$("dRes").innerHTML=""};
+ $("dTip").innerHTML=Object.entries(TIP).map(([k,v])=>`<button class="btn sec" data-tp="${k}">${v}</button>`).join("");
+ $("dTip").querySelectorAll("[data-tp]").forEach(b=>b.onclick=()=>{if(!atual)return;total++;const ok=b.dataset.tp===atual[1];if(ok)acertos++;const t=tipo(analisa(atual[0]).g);
+  $("dRes").innerHTML=`${ok?'<span class="ok">✔ Certo.</span>':`<span class="ruim">✖ É ${TIP[atual[1]]}.</span>`} ${t.t}. ${t.d}<br><span class="muted">Placar: ${acertos}/${total}.</span>`;atual=null});
+ $("dNovo").onclick=sorteia;sorteia();
+ /* --- Hex, binário e decimal --- */
+ const cv=()=>{const v=$("cV").value.trim().toLowerCase(),b=$("cB").value,o=$("cOut");let n=null;
+  if(b==="10"&&/^\d+$/.test(v))n=+v;else if(b==="16"&&/^(0x)?[0-9a-f]+$/.test(v))n=parseInt(v.replace(/^0x/,""),16);else if(b==="2"&&/^[01 ]+$/.test(v))n=parseInt(v.replace(/ /g,""),2);
+  if(n===null||isNaN(n)){o.innerHTML=`<span class="ruim">Valor inválido para a base ${b}.</span> ${b==="16"?"Use 0–9 e a–f.":b==="2"?"Use só 0 e 1.":"Use só algarismos."}`;$("cNib").innerHTML="";return}
+  if(n>65535){o.innerHTML=`<span class="ruim">Maior que 65535 (ffff):</span> não cabe num grupo de 16 bits do IPv6.`;$("cNib").innerHTML="";return}
+  const dig=n>255?4:2,hx=n.toString(16).padStart(dig,"0"),bi=n.toString(2).padStart(dig*4,"0");
+  $("cNib").innerHTML=[...hx].map((d,i)=>`<div><span>${bi.slice(i*4,i*4+4)}</span><b>${d}</b></div>`).join("");
+  o.innerHTML=`Decimal <b>${n}</b> · hexadecimal <b>${hx}</b> (0x${hx}) · binário <b>${bi.match(/.{4}/g).join(" ")}</b><br>${dig===2?"Cabe num byte: 2 dígitos hexadecimais, 8 bits.":"Precisa de um grupo inteiro do IPv6: 4 dígitos, 16 bits."} Cada coluna acima é um nibble: 4 bits = 1 dígito.`};
+ $("cV").oninput=cv;$("cB").onchange=cv;document.querySelectorAll("[data-cv]").forEach(b=>b.onclick=()=>{const [v,bb]=b.dataset.cv.split("|");$("cV").value=v;$("cB").value=bb;cv()});cv()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.2 — Escrita e tipos de endereço",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; complemento citado (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Endereço IPv6","escrita e tipos"],ramos:[["Dígitos",["hexadecimal","1 dígito = 4 bits","8 grupos de 16"]],["Abreviar",["zeros à esquerda","um ::","o mais longo"]],["Expandir",["contar grupos","8 − n zeros","cuidado: zeros à direita"]],["Unicast",["global 2000::/3","ULA fd","link-local fe80"]],["Multicast",["ff00::/8","escopo ff02","solicited-node"]],["Especiais",["::1 loopback","::","2001:db8 documentação"]]]},
+anim:{html:`<div class="card"><h2>Abrevie e expanda</h2>
+<div class="ops"><button class="btn sec" data-ae="2001:0db8:0000:0000:0000:ff00:0042:8329">Contexto da aula</button><button class="btn sec" data-ae="2001:0db8:0000:0001:0000:0000:0000:0001">Zero isolado</button><button class="btn sec" data-ae="2001:0db8:0000:0000:0001:0000:0000:0001">Empate</button><button class="btn sec" data-ae="2001:db8:a::1">Expandir</button><button class="btn sec" data-ae="FE80::201:42FF:FE65:3E01">Saída do IOS</button></div>
+<div class="form"><label for="aE">Endereço</label><input id="aE" value="2001:0db8:acad:0001:0000:0000:0000:0010"></div>
+<div class="grupos" id="aG" aria-label="Os 8 grupos"></div>
+<div class="reco" id="aOut" aria-live="polite"></div>
+<div class="form"><label for="aU">Sua abreviação</label><input id="aU" placeholder="escreva e veja a correção"></div>
+<div class="ops"><button class="btn sec" id="aTenta">Mostrar a resposta</button></div><p id="aT" aria-live="polite" style="margin:6px 0 0"></p></div>
+<div class="card"><h2>Que tipo é?</h2>
+<div class="form"><label for="tE">Endereço</label><input id="tE" value="ff02::1:ff65:3e01"></div><div class="reco" id="tOut" aria-live="polite"></div>
+<h3 style="margin-top:12px">Desafio</h3><p>Classifique: <span class="mono" id="dEnd" style="font-size:16px;font-weight:700"></span></p>
+<div class="tipos" id="dTip"></div><div class="ops"><button class="btn" id="dNovo">Outro endereço</button></div><div class="reco" id="dRes" aria-live="polite"></div></div>
+<div class="card"><h2>Hex, binário e decimal</h2>
+<div class="ops"><button class="btn sec" data-cv="118|10">118</button><button class="btn sec" data-cv="206|10">206</button><button class="btn sec" data-cv="db8|16">db8</button><button class="btn sec" data-cv="fe80|16">fe80</button><button class="btn sec" data-cv="1010 1100 1010 1101|2">1010 1100 1010 1101</button></div>
+<div class="form"><label for="cV">Valor</label><input id="cV" value="118"><label for="cB">Está em</label><select id="cB"><option value="10">decimal</option><option value="16">hexadecimal</option><option value="2">binário</option></select></div>
+<div class="nib" id="cNib"></div><div class="reco" id="cOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Nibbles</h2><table><tr><th>Hex</th><th>Bits</th><th>Hex</th><th>Bits</th></tr><tr><td>0</td><td>0000</td><td>8</td><td>1000</td></tr><tr><td>1</td><td>0001</td><td>9</td><td>1001</td></tr><tr><td>2</td><td>0010</td><td>a</td><td>1010</td></tr><tr><td>3</td><td>0011</td><td>b</td><td>1011</td></tr><tr><td>4</td><td>0100</td><td>c</td><td>1100</td></tr><tr><td>5</td><td>0101</td><td>d</td><td>1101</td></tr><tr><td>6</td><td>0110</td><td>e</td><td>1110</td></tr><tr><td>7</td><td>0111</td><td>f</td><td>1111</td></tr></table></div>
+<div class="card"><h2>Tipos pelo começo</h2><table><tr><th>Começo</th><th>Tipo</th></tr><tr><td>2, 3</td><td>global (2000::/3)</td></tr><tr><td>2001:db8</td><td>documentação</td></tr><tr><td>fd</td><td>ULA</td></tr><tr><td>fe80</td><td>link-local</td></tr><tr><td>ff</td><td>multicast</td></tr><tr><td>::1</td><td>loopback</td></tr><tr><td>::</td><td>não especificado</td></tr></table></div>
+<div class="card"><h2>Grupos multicast nas saídas do IOS</h2><table><tr><th>Grupo</th><th>Aparece porque…</th></tr><tr><td>FF02::1</td><td>todo nó IPv6 entra</td></tr><tr><td>FF02::2</td><td>o equipamento é roteador (ipv6 unicast-routing)</td></tr><tr><td>FF02::1:FFxx:xxxx</td><td>um por final de endereço unicast</td></tr><tr><td>FF02::5 / ::6</td><td>OSPFv3 ligado</td></tr><tr><td>FF02::1:2</td><td>servidor ou relay DHCPv6</td></tr></table></div>`,
+sim:{titulo:"Simulação: endereços no dia a dia",intro:"Escolha a melhor resposta.",fim:"Leia o começo do endereço antes de qualquer outra coisa.",casos:[
+{p:"📒 A planilha tem 2001:DB8:0:0::1 e o log mostra 2001:db8::1. Uma busca não acha o outro.",o:["São o mesmo endereço; padronize na RFC 5952","São endereços diferentes"],c:0,e:"Mesmo valor, escritas diferentes."},
+{p:"🧱 Uma regra de firewall usa 2001:db8:acad:10::/64, mas a rede é 2001:db8:acad:1::/64.",o:["Zeros à direita foram tirados: é outra rede","É a mesma rede"],c:0,e:"10 = 0010; 1 = 0001."},
+{p:"⌨️ Um colega digitou 2001:db8::1::5 no roteador, que recusou.",o:[":: duas vezes é ambíguo","O roteador não aceita ::"],c:0,e:"Só um :: por endereço."},
+{p:"🌐 Um técnico tenta alcançar fe80::1 de outra filial.",o:["Link-local não é roteado","Falta rota"],c:0,e:"Só vale no enlace."},
+{p:"🏢 Uma empresa quer endereços internos que nunca saiam para a Internet e que dificilmente colidam numa fusão.",o:["ULA fd + 40 bits sorteados","Link-local"],c:0,e:"RFC 4193."},
+{p:"🔍 No show ipv6 interface aparece FF02::1:FF65:3E01.",o:["Solicited-node de um endereço terminado em 65:3E01","Endereço global"],c:0,e:"Os últimos 24 bits."},
+{p:"📡 Um pacote para ff05::1:3 sai do enlace?",o:["Pode sair: escopo 5 = site","Nunca"],c:0,e:"ff02 é que fica no enlace."},
+{p:"🖥️ O ipconfig mostra dois globais e dois fd… Qual é público?",o:["O que começa com 2 ou 3","O fd"],c:0,e:"fd = ULA."}]},
+quiz:[
+{p:"Quantos bits vale um dígito hexadecimal?",o:["4","8","16"],c:0,e:"São 16 valores, de 0 a f, e 2⁴ = 16."},
+{p:"206 em hexadecimal:",o:["CE","EC","C6"],c:0,e:"206 = 1100 1110: C e E."},
+{p:"Forma recomendada de 2001:0db8:0000:0001:0000:0000:0000:0001:",o:["2001:db8:0:1::1","2001:db8::1:0:0:0:1","2001:db8::1::1"],c:0,e:"A sequência de três grupos vira ::, e o grupo 0 sozinho fica 0."},
+{p:"Com duas sequências iguais de zeros, o :: vai na:",o:["Primeira","Segunda","Qualquer uma"],c:0,e:"É a regra da RFC 5952 para o empate."},
+{p:"2001:db8:a::1 expandido tem quantos grupos de zero no lugar do ::?",o:["4","3","5"],c:0,e:"8 grupos menos os 4 presentes."},
+{p:"fe80::/10 é:",o:["Link-local","ULA","Multicast"],c:0,e:"Só vale no enlace; nenhum roteador o repassa."},
+{p:"fd00::/8 é:",o:["ULA","Global","Documentação"],c:0,e:"Uso interno, com 40 bits sorteados depois de fd."},
+{p:"ff02::2 reúne:",o:["Todos os roteadores do enlace","Todos os nós","Servidores DHCPv6"],c:0,e:"Todos os nós ficam em ff02::1."},
+{p:"O IPv6 substitui o broadcast por:",o:["Multicast","Anycast","Unicast"],c:0,e:"Só quem está no grupo processa a mensagem."},
+{p:"Anycast usa:",o:["Um endereço unicast comum em vários equipamentos","O prefixo ff","O prefixo fe80"],c:0,e:"O roteamento entrega ao mais próximo. Não há prefixo próprio."}],
+flash:[["Hexadecimal","Base 16: 0–9 e a–f."],["Nibble","4 bits = 1 dígito hexadecimal."],["Grupo","4 dígitos = 16 bits; 8 grupos = 128."],["Zeros à esquerda","Saem: 0db8 → db8."],["::","Uma sequência de 2+ grupos 0; só uma vez."],["Empate","O :: vai na primeira sequência."],["0 isolado","Fica 0, não vira ::."],["Minúsculas","Forma recomendada; o IOS mostra maiúsculas."],["Expandir","8 − grupos presentes = zeros do ::."],["2000::/3","Unicast global."],["fd00::/8","ULA (interno, 40 bits sorteados)."],["fe80::/10","Link-local, só no enlace."],["ff00::/8","Multicast; ff02 = escopo do enlace."],["ff02::1:ffXX:XXXX","Solicited-node: últimos 24 bits."],["2001:db8::/32","Documentação."]],
+pratica:{aba:"Lab 5.1 (passos 1–2)",html:`<div class="card"><h2>Lab 5.1, passos 1 e 2 — Os endereços do seu computador</h2>
+<p class="aviso"><b>Situação:</b> parte do Lab 5.1, aprovado com adaptação num Windows 11 real com Wi-Fi em 09/12/2026 (ficha em <span class="mono">etapa3/fichas/lab-5.1.md</span>). A captura do NDP, o resto do lab, volta na aula 5.5.</p>
+<ol><li>Liste os endereços IPv6 e o gateway IPv6: <code>ipconfig /all</code> (Windows) ou <code>ip -6 addr</code> e <code>ip -6 route</code> (Linux).</li><li>Monte uma tabela com cada endereço, o tipo (link-local, global, temporário, ULA) e a forma recomendada da RFC 5952. Confira no "Que tipo é?" e no "Abrevie e expanda".</li><li>Pingue o gateway pelo link-local, indicando a interface: <code>ping -6 fe80::1%13</code> (troque o número pelo índice da sua).</li></ol>
+<h3>Conferido na execução</h3><ul><li>Um link-local <span class="mono">fe80::…%13</span>.</li><li>Dois globais (um temporário) e dois ULA (um temporário): global e ULA ao mesmo tempo.</li><li>Gateway IPv6 <span class="mono">fe80::1%13</span>, um link-local; o ping a ele respondeu.</li><li>Se a sua rede não tiver IPv6, só o link-local aparece; faça a tabela com ele e siga.</li></ul>
+<h3>Critério de aprovação</h3><p>A tabela com cada endereço, o tipo e a forma recomendada.</p></div>`}
+});
+</script>
+</body>
+</html>

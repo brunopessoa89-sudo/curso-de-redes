@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:260px}
+textarea.ss{width:100%;box-sizing:border-box;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;min-height:64px;margin-top:8px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const tempo=s=>s<0.001?fmt(s*1e6,0)+" µs":s<1?fmt(s*1000,1)+" ms":fmt(s,1)+" s";
+
+/* ---------- 1. Conexão que não abre ---------- */
+function classifica(pr,re,t,so,oc){
+ if(pr==="udp"&&["rst","synack","rstmeio"].includes(re))return{erro:"O UDP não tem handshake nem RST. Para UDP, escolha ICMP 3/3, nada ou resposta da aplicação."};
+ if(pr==="tcp"&&["icmp33","resp"].includes(re))return{erro:"Essas respostas são do UDP. Para TCP, escolha RST, nada, handshake completo ou RST no meio."};
+ const R={tcp:{
+  rst:{c:"Porta fechada ou serviço recusando: o SYN recebeu RST.",t:"No servidor: <span class=\"mono\">ss -tln</span> (Linux) ou <span class=\"mono\">Get-NetTCPConnection -State Listen</span> (Windows). O serviço está rodando? Na porta certa? Escutando no endereço certo?",m:"Aulas 9.1 e 9.5; serviços no Módulo 10."},
+  nada:{c:"SYN sem resposta: firewall descartando, rota de volta ausente ou host desligado.",t:"Capture <b>no servidor</b>. Se o SYN não chega, o problema está no caminho de ida (firewall, rota). Se chega e o SYN+ACK sai, está na volta.",m:"Firewall no Módulo 12; roteamento nos Módulos 7 e 8."},
+  synack:{c:"Buraco negro de MTU: o handshake passa, os segmentos grandes somem.",t:"<span class=\"mono\">ping</span> com o bit DF e tamanhos crescentes até achar o limite; procure ICMP 3/4 bloqueado no caminho; teste <span class=\"mono\">ip tcp adjust-mss</span> no roteador.",m:"MTU no Módulo 6."},
+  rstmeio:{c:"Reinício no meio da conexão: a aplicação abortou, um firewall encerrou a conexão ou um equipamento intermediário interferiu.",t:"Capture nas duas pontas: se nenhuma enviou o RST, foi um equipamento no meio.",m:"Firewall com estado no Módulo 12."}},
+ udp:{
+  icmp33:{c:"Porta UDP fechada: o host respondeu ICMP 3/3.",t:"Confira se o serviço está rodando e na porta certa (<span class=\"mono\">ss -uln</span>).",m:"Aulas 9.1 e 9.2."},
+  nada:{c:"Sem resposta: porta filtrada, serviço que não responde ou pacote perdido. No UDP, o silêncio não prova nada.",t:"Capture no servidor para ver se o datagrama chega; use uma ferramenta que espere uma resposta da aplicação (por exemplo, <span class=\"mono\">dig</span> para DNS).",m:"Aula 9.2; firewall no Módulo 12."},
+  resp:{c:"A aplicação respondeu: o transporte está bem.",t:"Se ainda há problema, ele está na aplicação (conteúdo, autenticação, tempo de resposta).",m:"Módulo 10."}}};
+ const r=R[pr][re],n=[];
+ if(pr==="tcp"&&re==="rst"){if(so==="windows"&&t>=1.5&&t<=3)n.push("No Windows, a recusa levou cerca de 2 s mesmo em 127.0.0.1 (medido em 17/12/2026): esse tempo é normal e não indica firewall.");
+  else if(so==="linux"&&t>1)n.push("No Linux, a recusa costuma ser imediata (no Lab 9.2, 17 µs). Uma recusa demorada sugere que o RST veio depois de repetições: talvez de um firewall que responde com RST em vez de descartar.")}
+ if(pr==="tcp"&&re==="nada"){if(Math.abs(t-20)<1)n.push("20 s é o limite do <span class=\"mono\">--connect-timeout 20</span> do Lab 9.2: quem desistiu foi a aplicação.");
+  else if(t>=120&&t<=140)n.push("Cerca de 131 s é o padrão do Linux sem limite na aplicação (no Lab 9.2, o curl desistiu em 135 s).");
+  else if(t<1)n.push("Um \"tempo esgotado\" em menos de 1 s é raro: confira se a mensagem não é outra.")}
+ if(pr==="tcp"&&re==="rstmeio"&&oc>0)n.push(`A conexão ficou ${tempo(oc)} ociosa antes do RST: suspeite do tempo limite de inatividade de um firewall com estado. Compare com o tempo configurado nele; as saídas são ajustar esse tempo ou ativar <i>keepalives</i>.`);
+ return{...r,n}}
+
+/* ---------- 2. Janela, perda ou fila ---------- */
+function causas(obs,B,rr,rd,J,p,mss){const H=[];
+ const tj=J===null?null:J*8/(rd/1000)/1e6,inf=rd/rr,ma=p===null||p===0?null:1.22*mss*8/((rd/1000)*Math.sqrt(p/100))/1e6;
+ H.push({n:"Janela",conta:tj===null?"janela não informada":`${fmt(J,0)} × 8 ÷ ${fmt(rd/1000,4)} s = ${fmt(tj)} Mb/s`,ok:tj!==null&&Math.abs(obs-tj)/tj<=0.2&&(p===null||p<0.001),por:tj===null?"sem dado":Math.abs(obs-tj)/tj<=0.2?(p===null||p<0.001?"a vazão bate com janela ÷ RTT, sem retransmissões":"bate, mas há retransmissões: confira a perda"):`a vazão está ${obs<tj?"abaixo":"acima"} do teto da janela`});
+ H.push({n:"Perda",conta:ma===null?(p===null?"retransmissões não informadas":"sem retransmissões"):`1,22 × ${fmt(mss*8,0)} ÷ (${fmt(rd/1000,4)} × √${fmt(p/100,6)}) = ${fmt(ma)} Mb/s`,ok:ma!==null&&obs/ma>=1/3&&obs/ma<=3&&inf<2,por:ma===null?(p===null?"sem dado":"sem retransmissões, a perda não explica"):inf>=2?"há perda, mas o RTT também subiu muito: olhe a fila":obs/ma>=1/3&&obs/ma<=3?"a vazão tem a ordem de grandeza da fórmula de Mathis":"a vazão está longe da fórmula"});
+ const sobe=rd-rr;
+ H.push({n:"Fila no gargalo",conta:`RTT ${fmt(rr)} → ${fmt(rd)} ms (+${fmt(sobe,1)} ms)`,ok:inf>=3&&sobe>=50,por:inf>=3&&sobe>=50?"o RTT se multiplica durante a transferência":inf>=3?"o RTT sobe, mas pouco em valor absoluto: fila curta":inf>=1.5?"aumento moderado: fique de olho":"o RTT quase não muda"});
+ return{H,cheio:obs>=0.8*B}}
+
+/* ---------- 3. Ler o ss -ti ---------- */
+function lerSS(s){const f=[],m=(re)=>re.exec(s);let x;
+ if(x=m(/\b(cubic|reno|bbr|vegas|westwood|htcp|dctcp|illinois|bic|highspeed|hybla|scalable|veno|yeah|lp|nv|cdg)\b/))f.push(["algoritmo",x[1],"nome do algoritmo de congestionamento (o padrão do Linux é o cubic)"]);
+ if(x=m(/wscale:(\d+)[,:](\d+)/))f.push(["wscale",`${x[1]} e ${x[2]}`,`fatores de escala de envio e de recepção: janelas multiplicadas por 2^${x[1]} e 2^${x[2]}`]);
+ if(x=m(/\brto:(\d+(?:\.\d+)?)/))f.push(["rto",x[1]+" ms","temporizador de retransmissão"+(+x[1]>=200&&+x[1]<=210?" (perto do mínimo de 200 ms do Linux)":"")]);
+ const rt=m(/\brtt:(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?/);if(rt)f.push(["rtt",rt[1]+" ms"+(rt[2]?` / ${rt[2]} ms`:""),"RTT médio"+(rt[2]?" e desvio médio":"")]);
+ const ms=m(/\bmss:(\d+)/);if(ms)f.push(["mss",ms[1]+" B","tamanho máximo do segmento"]);
+ const cw=m(/\bcwnd:(\d+)/);if(cw)f.push(["cwnd",cw[1],"janela de congestionamento, em segmentos"]);
+ if(x=m(/\bssthresh:(\d+)/))f.push(["ssthresh",x[1],"limiar da partida lenta: presente, indica que a conexão já saiu da primeira, por perda ou, no CUBIC, também pelo aumento do RTT"]);
+ if(x=m(/\bbytes_acked:(\d+)/))f.push(["bytes_acked",fmt(+x[1],0),"bytes confirmados"]);
+ if(x=m(/\bbytes_received:(\d+)/))f.push(["bytes_received",fmt(+x[1],0),"bytes recebidos"]);
+ if(x=m(/\bsend ([\d.]+[KMG]?)bps/))f.push(["send",x[1]+"bps","taxa de saída estimada"]);
+ if(x=m(/\bretrans:(\d+)\/(\d+)/))f.push(["retrans",`${x[1]}/${x[2]}`,"retransmissões; o campo aparece na saída, mas não é descrito na página de manual"]);
+ const est=cw&&ms&&rt?(+cw[1])*(+ms[1])*8/(+rt[1]/1000)/1e6:null;
+ return{f,est,semEscala:!/wscale:/.test(s)}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const C=()=>{const o=$("dOut"),E=[],t=num($("dT").value,0,10000),os=$("dC").value.trim(),oc=os===""?0:num(os,0,1e6);
+  if(t===null)E.push("Tempo até o erro: de 0 a 10.000 s (use vírgula para decimais).");if(oc===null)E.push("Tempo ocioso: de 0 a 1.000.000 s, ou vazio.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=classifica($("dP").value,$("dR").value,t,$("dS").value,oc);
+  if(r.erro){o.innerHTML=erro([r.erro]);return}
+  o.innerHTML=`<p style="margin:0"><b>Causa provável:</b> ${r.c}</p><p style="margin:6px 0 0"><b>Próximo teste:</b> ${r.t}</p>${r.n.map(x=>`<p class="med" style="margin:6px 0 0;font-weight:400">${x}</p>`).join("")}<p class="muted" style="margin:6px 0 0">${r.m}</p>`};
+ ["dP","dR","dS"].forEach(i=>$(i).onchange=C);["dT","dC"].forEach(i=>$(i).oninput=C);
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const u=b.dataset.d.split("|");["dP","dR","dT","dS","dC"].forEach((i,k)=>$(i).value=u[k]);C()});
+ document.querySelector("[data-d]").click();
+ /* 2 */
+ const J=()=>{const o=$("jOut"),E=[],obs=num($("jV").value,0.001,1e6),B=num($("jB").value,0.001,1e6),rr=num($("jR").value,0.01,10000),rd=num($("jD").value,0.01,10000),js=$("jJ").value.trim(),Jn=js===""?null:num(js,1,1073725440),ps=$("jP").value.trim(),p=ps===""?null:num(ps,0,50),mss=num($("jM").value,1,65495);
+  if(obs===null)E.push("Vazão observada: de 0,001 a 1.000.000 Mb/s.");if(B===null)E.push("Banda: de 0,001 a 1.000.000 Mb/s.");if(rr===null)E.push("RTT em repouso: de 0,01 a 10.000 ms.");if(rd===null)E.push("RTT durante: de 0,01 a 10.000 ms.");
+  if(js!==""&&Jn===null)E.push("Janela: de 1 a 1.073.725.440 bytes, ou vazio.");if(ps!==""&&p===null)E.push("Retransmissões: de 0 a 50% dos segmentos, ou vazio.");if(mss===null)E.push("MSS: de 1 a 65.495 bytes.");
+  if(!E.length&&obs>B)E.push("A vazão observada não pode passar da banda do caminho: confira as unidades.");
+  if(!E.length&&rd<rr)E.push("O RTT durante a transferência não deveria ser menor que o RTT em repouso: confira as medidas.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=causas(obs,B,rr,rd,Jn,p,mss),sus=r.H.filter(h=>h.ok);
+  o.innerHTML=`<div class="tw"><table><tr><th>Hipótese</th><th>Conta</th><th>Leitura</th></tr>${r.H.map(h=>`<tr><td><b>${h.n}</b></td><td>${h.conta}</td><td class="${h.ok?"ok":""}">${h.por}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0">${r.cheio?`<span class="ok">A vazão já está em ${fmt(100*obs/B,0)}% da banda:</span> o TCP não é o limite.${sus.length?" ":" A fila é curta: o atraso extra é pequeno."} `:""}${sus.length?`<b>Evidências sustentam:</b> ${sus.map(h=>h.n.toLowerCase()).join(" e ")}.${r.cheio&&sus.some(h=>h.n==="Fila no gargalo")?" A vazão está boa, mas a fila cheia atrasa todo o resto do tráfego (bufferbloat): é o caso de QoS ou de gerência ativa de fila.":""}`:r.cheio?"":`<span class="med">Nenhuma causa se encaixa bem.</span> Confira a medida, a banda real do caminho e a própria aplicação.`}</p>`};
+ ["jV","jB","jR","jD","jJ","jP","jM"].forEach(i=>$(i).oninput=J);
+ document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const u=b.dataset.x.split("|");["jV","jB","jR","jD","jJ","jP","jM"].forEach((i,k)=>$(i).value=u[k]);J()});
+ document.querySelector("[data-x]").click();
+ /* 3 */
+ const S=()=>{const o=$("sOut"),s=$("sT").value.trim();
+  if(!s){o.innerHTML=erro(["Cole uma linha da saída do ss -ti."]);return}
+  if(s.length>2000){o.innerHTML=erro(["Texto longo demais: cole só a linha de uma conexão (até 2.000 caracteres)."]);return}
+  const r=lerSS(s);
+  if(!r.f.length){o.innerHTML=erro(["Nenhum campo reconhecido. A linha deve ter campos como cubic, rtt:50/2, mss:1448, cwnd:10."]);return}
+  o.innerHTML=`<div class="tw"><table><tr><th>Campo</th><th>Valor</th><th>Significado</th></tr>${r.f.map(x=>`<tr><td class="mono">${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0">${r.est!==null?`<b>Vazão estimada:</b> cwnd × MSS × 8 ÷ RTT ≈ <b>${fmt(r.est)} Mb/s</b>. ${$("sObs").dataset.t||""}`:"Para estimar a vazão, a linha precisa de cwnd, mss e rtt."}${r.semEscala&&r.f.length>=6?' <span class="med">Sem wscale:</span> a escala de janela não está em uso nesta conexão.':""}</p>`};
+ $("sT").oninput=()=>{$("sObs").dataset.t="";S()};
+ document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{$("sT").value=b.dataset.s;$("sObs").dataset.t=b.dataset.o||"";S()});
+ document.querySelector("[data-s]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.8 — Troubleshooting de transporte",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · CCST 1.2, 5.2 e 5.3; CCNA v2.0 2.4 · Conteúdo da aula, o Chamado B do Lab 9.4 medido num Ubuntu e os sintomas de conexão reproduzidos no Windows",
+deck:window.DECK,
+mapa:{centro:["Diagnóstico de transporte"],ramos:[["Não abre",["RST: recusada","silêncio: filtrada","RST no meio","MTU"]],["Lento",["janela","perda","fila"]],["Testes",["janela ÷ RTT","contadores de erro","ping simultâneo"]],["Ferramentas",["Wireshark","ss -ti","iperf3","show tcp brief"]],["Armadilhas",["captura num lado só","offload","banda ≠ vazão"]],["Relatório",["sintoma","evidência","conta","causa"]]]},
+anim:{html:`<div class="card"><h2>Conexão que não abre</h2>
+<div class="form"><label for="dP">Protocolo</label><select id="dP"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+<label for="dR">O que a captura mostra</label><select id="dR"><option value="rst">RST em resposta ao SYN</option><option value="nada">nada (sem resposta)</option><option value="synack">handshake completo; dados grandes sem ACK</option><option value="rstmeio">RST com a conexão aberta</option><option value="icmp33">ICMP 3/3 (porta inalcançável)</option><option value="resp">resposta da aplicação</option></select>
+<label for="dT">Tempo até o erro (s)</label><input id="dT" inputmode="decimal">
+<label for="dS">Sistema do cliente</label><select id="dS"><option value="linux">Linux</option><option value="windows">Windows</option></select>
+<label for="dC">Ocioso antes do RST (s)</label><input id="dC" inputmode="decimal" placeholder="vazio = não se aplica"></div>
+<div class="ops"><button class="btn sec" data-d="tcp|rst|0,000017|linux|">Lab 9.2, porta fechada</button><button class="btn sec" data-d="tcp|rst|2,02|windows|">Recusa no Windows</button><button class="btn sec" data-d="tcp|nada|20|linux|">Lab 9.2, filtrada (20 s)</button><button class="btn sec" data-d="tcp|nada|135|linux|">Filtrada, sem limite</button><button class="btn sec" data-d="tcp|rstmeio|0|linux|3600">RST depois de 1 h ociosa</button><button class="btn sec" data-d="tcp|synack|0|linux|">Só os dados grandes somem</button><button class="btn sec" data-d="udp|icmp33|0|linux|">UDP, porta fechada</button><button class="btn sec" data-d="udp|nada|1|linux|">UDP sem resposta</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div></div>
+<div class="card"><h2>Janela, perda ou fila?</h2>
+<div class="form"><label for="jV">Vazão observada (Mb/s)</label><input id="jV" inputmode="decimal">
+<label for="jB">Banda do caminho (Mb/s)</label><input id="jB" inputmode="decimal">
+<label for="jR">RTT em repouso (ms)</label><input id="jR" inputmode="decimal">
+<label for="jD">RTT durante a cópia (ms)</label><input id="jD" inputmode="decimal">
+<label for="jJ">Janela efetiva (bytes)</label><input id="jJ" inputmode="numeric" placeholder="vazio = não sei">
+<label for="jP">Retransmissões (% dos segmentos)</label><input id="jP" inputmode="decimal" placeholder="vazio = não medido">
+<label for="jM">MSS (bytes)</label><input id="jM" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-x="5|1000|100|100|65535|0|1460">9.8.1, Chamado A</button><button class="btn sec" data-x="5|1000|100|100||0,033|1460">9.8.1, Chamado B</button><button class="btn sec" data-x="5|1000|20|300|||1460">9.8.1, Chamado C</button><button class="btn sec" data-x="5,15|1000|100|100|65535|0|1448">Lab 9.4 A, medido</button><button class="btn sec" data-x="18,6|20|0,07|265|||1448">Lab 9.4 B, 8 conexões</button><button class="btn sec" data-x="19,1|20|0,07|14|||1448">Lab 9.4 B, fila de 20 ms</button></div>
+<div class="reco" id="jOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Critérios: janela, quando a vazão fica a até 20% de janela ÷ RTT e não há retransmissões; perda, quando há retransmissões, a vazão está a até 3 vezes a fórmula de Mathis e o RTT não chega a dobrar; fila, quando o RTT durante a cópia passa de 3 vezes o de repouso e sobe pelo menos 50 ms. "Uma retransmissão a cada poucos milhares de segmentos", no Chamado B, foi lida como 1 em 3.000 (0,033%).</p></div>
+<div class="card"><h2>Ler o ss -ti</h2>
+<label for="sT" class="muted" style="font-size:13px">Cole a linha de detalhes de uma conexão:</label>
+<textarea id="sT" class="ss" spellcheck="false"></textarea>
+<div class="ops" id="sObs"><button class="btn sec" data-s="cubic wscale:7,7 rto:204 rtt:1.2/0.3 mss:1448 cwnd:10 ssthresh:7 bytes_sent:52114320 retrans:0/38">Exemplo do curso (ilustrativo)</button><button class="btn sec" data-s="cubic rtt:322 mss:1448 cwnd:553" data-o="Medido no Lab 9.4 B (fila num roteador intermediário): 18,6 Mb/s.">Lab 9.4 B, CUBIC</button><button class="btn sec" data-s="reno rtt:246 mss:1448 cwnd:398" data-o="Medido no Lab 9.4 B (fila num roteador intermediário): 18,5 Mb/s.">Lab 9.4 B, Reno</button></div>
+<div class="reco" id="sOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os atalhos do Lab 9.4 são linhas reduzidas, só com os campos anotados na ficha do laboratório. Significados conforme a página de manual ss(8).</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Não abre</h2><table><tr><td>SYN → RST</td><td>recusada: nada escuta</td></tr><tr><td>SYN sem resposta</td><td>filtrada, rota de volta, host</td></tr><tr><td>RST no meio</td><td>aplicação, firewall, intermediário</td></tr><tr><td>Dados grandes somem</td><td>buraco negro de MTU</td></tr></table></div>
+<div class="card"><h2>Lento</h2><table><tr><td>Janela</td><td>sem retransmissão; vazão = janela ÷ RTT</td></tr><tr><td>Perda</td><td>retransmissões; RTT estável; contadores</td></tr><tr><td>Fila</td><td>RTT sobe durante a cópia</td></tr></table></div>
+<div class="card"><h2>Wireshark</h2><table><tr><td class="mono">tcp.analysis.flags</td><td>todas as marcas</td></tr><tr><td class="mono">tcp.flags.reset == 1</td><td>RST</td></tr><tr><td class="mono">tcp.analysis.lost_segment</td><td>não capturado (não prova perda)</td></tr><tr><td class="mono">tcp.analysis.keep_alive</td><td>keepalives</td></tr></table></div>
+<div class="card"><h2>ss -ti</h2><table><tr><td class="mono">wscale</td><td>escala de envio e de recepção</td></tr><tr><td class="mono">rto · rtt</td><td>em ms; rtt médio/desvio</td></tr><tr><td class="mono">cwnd · ssthresh</td><td>janela e limiar</td></tr><tr><td>Vazão</td><td class="mono">cwnd × MSS × 8 ÷ RTT</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de transporte",intro:"Escolha a melhor resposta.",fim:"Sem evidência, não há diagnóstico.",casos:[
+{p:"🚫 \"Conexão recusada\" na hora; a captura mostra SYN e RST.",o:["Serviço parado ou porta errada","Firewall descartando"],c:0,e:"Descarte daria silêncio."},
+{p:"⌛ \"Tempo esgotado\" após 20 s; SYN repetido sem resposta.",o:["Capturar no servidor para ver se o SYN chega","Reinstalar a aplicação"],c:0,e:"Separa ida e volta."},
+{p:"🔌 Sessões de banco caem após 1 h paradas, com RST.",o:["Tempo de inatividade do firewall: keepalive","Cabo com defeito"],c:0,e:"Firewall com estado."},
+{p:"📦 Login funciona, mas o download trava.",o:["Buraco negro de MTU","Porta fechada"],c:0,e:"Módulo 6."},
+{p:"🐢 5 Mb/s, RTT 100 ms estável, nenhuma retransmissão.",o:["Janela","Perda"],c:0,e:"65.535 × 8 ÷ 0,1."},
+{p:"📈 O ping sobe de 20 para 300 ms durante a cópia.",o:["Fila no gargalo","Janela pequena"],c:0,e:"Bufferbloat."},
+{p:"🦈 Muitas marcas lost_segment no início da captura.",o:["Segmentos não capturados, não perda","Perda grave na rede"],c:0,e:"Comum no início da captura."},
+{p:"🖥️ No Windows, a recusa demora 2 s.",o:["Normal no Windows, mesmo local","Firewall no caminho"],c:0,e:"Medido em 127.0.0.1."}]},
+quiz:[
+{p:"SYN respondido com RST indica:",o:["Porta fechada ou serviço recusando","Firewall descartando","Perda"],c:0,e:"O host respondeu; um firewall que descarta deixa silêncio."},
+{p:"SYN repetido sem resposta indica:",o:["Firewall, rota de volta ou host desligado","Porta fechada","MTU"],c:0,e:"Uma porta fechada responderia com RST."},
+{p:"Handshake ok e dados grandes somem:",o:["Buraco negro de MTU","Janela zero","RST"],c:0,e:"Os segmentos pequenos passam, e os grandes não cabem em algum enlace."},
+{p:"Transferência lenta sem retransmissões e vazão = janela ÷ RTT:",o:["Janela","Perda","Fila"],c:0,e:"A conta bate com a janela: confira a escala no SYN e no SYN+ACK."},
+{p:"RTT que sobe muito durante a transferência indica:",o:["Fila no gargalo","Janela","Porta filtrada"],c:0,e:"Os pacotes esperam na fila do trecho mais lento."},
+{p:"Filtro com todas as marcas da análise TCP:",o:["tcp.analysis.flags","tcp.flags","tcp.port"],c:0,e:"tcp.flags são os bits do cabeçalho, não a análise."},
+{p:"tcp.analysis.lost_segment significa:",o:["Segmento não capturado","Segmento perdido na rede, com certeza","Retransmissão"],c:0,e:"É comum no início da captura; não prova perda."},
+{p:"Estimativa de vazão com ss -ti:",o:["cwnd × MSS × 8 ÷ RTT","rto × cwnd","MSS ÷ RTT"],c:0,e:"Uma janela por RTT, em bits."},
+{p:"show tcp brief no roteador mostra:",o:["Conexões do próprio roteador","Todo o tráfego que passa","As filas"],c:0,e:"Para o que passa por ele, use os contadores de interface."},
+{p:"Para provar perda na rede, capture:",o:["Nas duas pontas, ou use os contadores","Só no remetente","Só no switch"],c:0,e:"Só no remetente, você vê o que saiu, não o que chegou."}],
+flash:[["SYN → RST","Recusada: nada escuta."],["SYN sem resposta","Filtrada, rota de volta ou host."],["RST no meio","Aplicação, firewall ou intermediário."],["Dados grandes somem","Buraco negro de MTU."],["FIN × RST","Fim normal × erro na aplicação."],["Firewall com estado","Esquece conexões ociosas: keepalive."],["Lento: janela","Sem retransmissão; janela ÷ RTT."],["Lento: perda","Retransmissões; contadores de erro."],["Lento: fila","RTT sobe durante a cópia."],["tcp.analysis.flags","Todas as marcas da análise."],["lost_segment","Não capturado; não prova perda."],["ss -ti","cwnd, rtt, rto, wscale, ssthresh."],["Vazão pelo ss","cwnd × MSS × 8 ÷ RTT."],["show tcp brief","Só conexões do próprio roteador."],["Offload","Segmentos maiores que o MSS na captura."]],
+pratica:{aba:"Lab 9.4 B e seu PC",html:`<div class="card"><h2>Voz ruim durante o backup (Lab 9.4, Chamado B)</h2>
+<p class="aviso"><b>Medido:</b> Ubuntu 26.04.1 (núcleo 7.0), H1 10.1.1.10 e H2 10.1.1.20 em <i>network namespaces</i>, em 09/12/2026.</p>
+<ol class="passos"><li>No H1, um gargalo de 20 Mb/s com fila grande: <span class="mono">sudo tc qdisc add dev eth0 root tbf rate 20mbit burst 32kbit latency 400ms</span>.</li>
+<li>Num terminal, <span class="mono">ping 10.1.1.20</span>; em outro, <span class="mono">iperf3 -c 10.1.1.20 -t 30 -P 8</span>. Anote o RTT antes e durante.</li>
+<li>Troque por uma fila pequena: <span class="mono">sudo tc qdisc replace dev eth0 root tbf rate 20mbit burst 32kbit latency 20ms</span> e repita.</li>
+<li>Apague: <span class="mono">sudo tc qdisc del dev eth0 root</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Teste</th><th>RTT do ping</th><th>Vazão</th></tr>
+<tr><td>Repouso</td><td>0,07 ms</td><td>—</td></tr>
+<tr><td>Fila de 400 ms, 8 conexões</td><td><b>265 ms</b> em média (máx. 380)</td><td>18,6 Mb/s</td></tr>
+<tr><td>Fila de 20 ms, 8 conexões</td><td><b>20 ms</b></td><td>18,6 Mb/s</td></tr>
+<tr><td>Fila de 400 ms, 1 conexão</td><td>45 ms em média (máx. 59)</td><td>—</td></tr>
+<tr><td>Fila de 20 ms, 1 conexão</td><td>14 ms; 64 retransmissões</td><td>19,1 Mb/s</td></tr>
+<tr><td>Fila de 400 ms num roteador intermediário, 1 conexão</td><td>CUBIC 322 ms (cwnd 553); Reno 246 ms (cwnd 398); 699 descartes</td><td>18,6 · 18,5 Mb/s</td></tr></table></div>
+<p style="margin:6px 0 0">A fila grande <b>não aumentou a vazão</b>, só o atraso. Com a fila na própria interface do remetente, uma conexão só não a encheu (o Linux limita o que cada conexão deixa na fila local); com oito conexões, ou com a fila num roteador do meio, encheu. Confira os dois atalhos do Lab 9.4 B nas ferramentas "Janela, perda ou fila?" e "Ler o ss -ti".</p></details></div>
+<div class="card"><h2>Três sintomas no seu PC</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7, cliente e servidor no mesmo PC (127.0.0.1), em 17/12/2026.</p>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Situação</th><th>O que a aplicação recebeu</th></tr>
+<tr><td>Conectar numa porta fechada</td><td><span class="mono">ConnectionRefusedError</span> 10061, "a máquina de destino as recusou ativamente", em <b>2,01 a 2,02 s</b> (3 de 3 tentativas)</td></tr>
+<tr><td>Servidor aborta com RST no meio (<span class="mono">SO_LINGER</span> 0)</td><td><span class="mono">ConnectionResetError</span> 10054, "foi forçado o cancelamento de uma conexão existente pelo host remoto"</td></tr>
+<tr><td>Servidor fecha normalmente (FIN)</td><td>a leitura devolve vazio, sem erro</td></tr></table></div>
+<p style="margin:6px 0 0">No Linux do Lab 9.2, a recusa veio em 17 µs. O motivo de o Windows levar cerca de 2 s não foi verificado em fonte; o que importa no diagnóstico é não confundir essa espera com um firewall.</p></details>
+<details><summary>Desafio</summary><p>No PowerShell, cronometre uma recusa: <span class="mono">Measure-Command { try { (New-Object Net.Sockets.TcpClient).Connect('127.0.0.1', 12099) } catch {} }</span> (no teste de referência, 2,03 e 2,05 s). Evite o <span class="mono">Test-NetConnection</span> para cronometrar: no mesmo teste, ele levou 10,2 s. Depois, no Linux do laboratório, <span class="mono">time curl http://10.1.1.20:9/</span>. Compare os tempos e escreva como isso muda a leitura de um chamado "a conexão demora para falhar".</p></details>
+<h3>Critério de aprovação</h3><p>Para o Chamado B: evidências (RTT antes e durante, vazão), causa e duas soluções, com os efeitos colaterais. Para os sintomas: a tabela situação → evidência → mensagem → causa, incluindo a diferença de tempo entre Windows e Linux.</p></div>`}
+});
+</script>
+</body>
+</html>

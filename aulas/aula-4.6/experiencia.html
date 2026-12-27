@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.cmd{font:14px ui-monospace,Consolas,monospace;background:#0b1220;color:#e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-all}
+.rt{width:100%;border-collapse:collapse;font-size:13px}.rt td,.rt th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.chk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;font:12px ui-monospace,Consolas,monospace}
+.chk label{display:flex;gap:4px;align-items:flex-start}
+.topo{font:12px ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:rgba(148,163,184,.12);border-radius:8px;padding:6px}
+.salto{display:inline-block;border-radius:5px;padding:1px 6px;margin:2px 0;background:#bfdbfe;color:#0b1220}
+.salto.x{background:#fca5a5}.salto.f{background:#bbf7d0}
+.passos{font-size:13px;margin:4px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades ---------- */
+function parseIP(s){const p=String(s).trim().split(".");if(p.length!==4)return null;const o=p.map(x=>/^\d{1,3}$/.test(x)?+x:NaN);return o.every(x=>x>=0&&x<=255)?o:null}
+const n32=o=>((o[0]*256+o[1])*256+o[2])*256+o[3];
+const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join(".");
+const tam=p=>2**(32-p);const rede=(n,p)=>Math.floor(n/tam(p))*tam(p);
+const mascara=p=>ip(p===0?0:(2**32-tam(p)));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function parseMasc(s){s=String(s).trim();let m=s.match(/^\/?(\d{1,2})$/);if(m&&+m[1]<=32)return +m[1];const o=parseIP(s);if(!o)return null;const b=[0,1,2,3].map(i=>o[i].toString(2).padStart(8,"0")).join("");if(!/^1*0*$/.test(b))return -1;return b.indexOf("0")<0?32:b.indexOf("0")}
+
+/* ---------- topologia do Lab 4.2 ---------- */
+const RT={
+R1:{"G0/0":["10.1.1.1",24,"lanA"],"G0/1":["10.0.12.1",30,"12"],"G0/2":["10.0.13.1",30,"13"]},
+R2:{"G0/0":["10.0.12.2",30,"12"],"G0/1":["203.0.113.2",30,"isp"],"G0/2":["10.0.23.1",30,"23"]},
+R3:{"G0/1":["10.0.13.2",30,"13"],"G0/0":["10.0.23.2",30,"23"],"G0/2":["10.3.3.1",24,"lanB"]},
+ISP:{"G0/0":["203.0.113.1",30,"isp"],"Lo0":["198.51.100.1",32,"lo"]}};
+const HOSTS={"10.1.1.10":["PC-A","lanA","R1"],"10.3.3.10":["PC-B","lanB","R3"]};
+const ST=[
+["a","R1","10.3.3.0",24,"10.0.13.2",1],["b","R1","0.0.0.0",0,"10.0.12.2",1],["c","R1","0.0.0.0",0,"10.0.13.2",5],["d","R1","10.3.3.50",32,"10.0.12.2",1],
+["e","R2","10.1.1.0",24,"10.0.12.1",1],["f","R2","10.1.1.0",24,"10.0.23.2",5],["g","R2","10.3.3.0",24,"10.0.23.2",1],["h","R2","0.0.0.0",0,"203.0.113.1",1],
+["i","R3","10.1.1.0",24,"10.0.13.1",1],["j","R3","0.0.0.0",0,"10.0.23.1",1],
+["k","ISP","10.0.0.0",8,"203.0.113.2",1]];
+const ENL={"12":"R1–R2","13":"R1–R3","23":"R2–R3","isp":"R2–ISP"};
+function ifUp(lk,est){return lk==="lanA"||lk==="lanB"||lk==="lo"||est.links[lk]}
+function tabela(r,est){const L=[];for(const [nm,[a,p,lk]] of Object.entries(RT[r])){if(!ifUp(lk,est))continue;const n=n32(parseIP(a));if(p<32)L.push({c:"C",n:rede(n,p),p,ad:0,itf:nm});L.push({c:"L",n,p:32,ad:0,itf:nm})}
+ const cand=ST.filter(s=>s[1]===r&&est.rotas[s[0]]).map(s=>({c:s[3]===0?"S*":"S",n:n32(parseIP(s[2])),p:s[3],ad:s[5],nh:s[4],id:s[0]}))
+  .filter(s=>L.some(c=>c.c==="C"&&rede(n32(parseIP(s.nh)),c.p)===c.n));
+ const fora=ST.filter(s=>s[1]===r&&est.rotas[s[0]]&&!cand.some(c=>c.id===s[0])).map(s=>s[0]);
+ const inst=[];for(const s of cand){const mesmo=cand.filter(x=>x.n===s.n&&x.p===s.p);if(s.ad===Math.min(...mesmo.map(x=>x.ad)))inst.push(s)}
+ const reserva=cand.filter(s=>!inst.includes(s)).map(s=>s.id);
+ return {rotas:[...L,...inst],fora,reserva}}
+function lpm(t,d){let v=null;for(const r of t.rotas)if(rede(d,r.p)===r.n&&(v===null||r.p>v.p))v=r;return v}
+function dono(a){for(const [r,ifs] of Object.entries(RT))for(const [nm,[x,p,lk]] of Object.entries(ifs))if(x===a)return {r,nm,lk};return null}
+function linhaRota(r){return r.c==="C"||r.c==="L"?`${r.c} ${ip(r.n)}/${r.p} is directly connected, ${r.itf}`:`${r.c} ${ip(r.n)}/${r.p} [${r.ad}/0] via ${r.nh}`}
+/* segue um pacote de "ini" (roteador) até o endereço d */
+function segue(ini,d,est){const hops=[],vistos={};let r=ini;
+ for(let ttl=0;ttl<20;ttl++){
+  if(Object.values(RT[r]).some(([a,p,lk])=>n32(parseIP(a))===d&&ifUp(lk,est)))return {hops,fim:"ok",onde:r};
+  const t=tabela(r,est),rt=lpm(t,d);
+  if(!rt){hops.push({r,txt:"sem rota"});return {hops,fim:"drop",onde:r}}
+  hops.push({r,txt:linhaRota(rt)});
+  const k=r+"|"+rt.n+"/"+rt.p;vistos[k]=(vistos[k]||0)+1;
+  if(rt.c==="C"){const h=HOSTS[ip(d)];if(h&&RT[r][rt.itf][2]===h[1])return {hops,fim:"ok",onde:h[0]};
+   const dn=dono(ip(d));if(dn&&dn.lk===RT[r][rt.itf][2]&&ifUp(dn.lk,est)){r=dn.r;continue}
+   return {hops,fim:"semhost",onde:r}}
+  const dn=dono(rt.nh);if(!dn||!ifUp(dn.lk,est))return {hops,fim:"drop",onde:r};r=dn.r}
+ return {hops,fim:"laco",onde:r}}
+
+const CEN={
+tudo:{x:"Tudo configurado",off:["d"],down:[],o:"A",d:"198.51.100.1"},
+semisp:{x:"O ISP sem a rota de volta",off:["d","k"],down:[],o:"A",d:"198.51.100.1"},
+sem3:{x:"O R3 sem a rota para a LAN-A",off:["d","i"],down:[],o:"A",d:"10.3.3.10"},
+caido:{x:"Enlace R1–R2 caído (passo 8)",off:["d"],down:["12"],o:"A",d:"198.51.100.1"},
+laco:{x:"Enlace caído, sem a flutuante do R2",off:["d","f"],down:["12"],o:"A",d:"198.51.100.1"},
+host:{x:"Rota de host 10.3.3.50 (passo 9)",off:[],down:[],o:"A",d:"10.3.3.50"}};
+const ORIG={A:["PC-A","10.1.1.10","R1"],B:["PC-B","10.3.3.10","R3"],I:["Internet","198.51.100.1","ISP"]};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- monte o comando --- */
+ const R1=RT.R1;
+ const monta=()=>{const out=[],m=[];const forma=$("cForma").value;
+  $("cNhL").style.display=forma==="if"||forma==="null"?"none":"";$("cIfL").style.display=forma==="nh"||forma==="null"?"none":"";
+  const o=parseIP($("cRede").value),p=parseMasc($("cMasc").value),adTxt=$("cAD").value.trim();
+  if(!o){$("cOut").innerHTML=`<span class="ruim">Rede inválida.</span> Use quatro números de 0 a 255.`;$("cCmd").textContent="";return}
+  if(p===null||p===-1){$("cOut").innerHTML=`<span class="ruim">Máscara inválida.</span> ${p===-1?"Os bits 1 precisam ser contínuos, da esquerda para a direita.":"Use 255.255.255.0 ou /24."}`;$("cCmd").textContent="";return}
+  let ad=1;if(adTxt){if(!/^\d+$/.test(adTxt)||+adTxt<1||+adTxt>255){$("cOut").innerHTML=`<span class="ruim">Distância inválida.</span> O IOS aceita de 1 a 255.`;$("cCmd").textContent="";return}ad=+adTxt}
+  const n=n32(o);let alvo="",linha="";const itf=$("cIf").value,nhO=parseIP($("cNh").value);
+  if((forma==="nh"||forma==="both")&&!nhO){$("cOut").innerHTML=`<span class="ruim">Próximo salto inválido.</span>`;$("cCmd").textContent="";return}
+  const nh=nhO?ip(n32(nhO)):"";
+  alvo=forma==="nh"?nh:forma==="if"?"GigabitEthernet"+itf.slice(1):forma==="both"?"GigabitEthernet"+itf.slice(1)+" "+nh:"Null0";
+  $("cCmd").textContent=`R1(config)# ip route ${ip(n)} ${mascara(p)} ${alvo}${adTxt?" "+ad:""}`;
+  if(rede(n,p)!==n){$("cOut").innerHTML=`<span class="ruim">O IOS recusa: %Inconsistent address and mask</span><br>${ip(n)} tem bits de host ligados para um /${p}. A rede desse /${p} é <b>${ip(rede(n,p))}</b>. (Mensagem conferida no Packet Tracer, Lab 4.2.)`;return}
+  const cod=p===0?"S*":"S",pf=`${ip(n)}/${p}`;
+  const conect=Object.entries(R1).find(([nm,[a,pp]])=>rede(n32(parseIP(a)),pp)===n&&pp===p);
+  if(conect)m.push(`<span class="med">${pf} já é a rede conectada da ${conect[0]} (rota C, AD 0).</span> A estática é desnecessária.`);
+  let entra=true;
+  if(forma==="nh"||forma==="both"){const proprio=Object.entries(R1).find(([nm,[a]])=>a===nh);
+   const rc=Object.entries(R1).find(([nm,[a,pp]])=>rede(n32(nhO),pp)===rede(n32(parseIP(a)),pp));
+   if(proprio){m.push(`<span class="ruim">${nh} é o endereço da própria ${proprio[0]} do R1.</span> O próximo salto precisa ser o vizinho, não o próprio roteador.`);entra=false}
+   else if(!rc){m.push(`<span class="med">${nh} não está em nenhuma rede conectada do R1.</span> A rota é aceita e fica na configuração, mas só entra na tabela se houver outra rota para ${nh} (consulta recursiva). É o erro que passa despercebido.`);entra=forma!=="both"?"talvez":false}
+   else{const [a,pp]=rc[1],nn=n32(nhO);if(pp<31&&(nn===rede(nn,pp)||nn===rede(nn,pp)+tam(pp)-1)){m.push(`<span class="ruim">${nh} é o endereço de ${nn===rede(nn,pp)?"rede":"broadcast"} do enlace ${ip(rede(nn,pp))}/${pp}</span>, não um vizinho.`);entra=false}
+    else if(forma==="both"&&rc[0]!==itf){m.push(`<span class="med">${nh} está na rede da ${rc[0]}, não da ${itf}.</span> Numa rota totalmente especificada, os dois precisam combinar: pela ${itf}, ninguém responde ao ARP por ${nh}.`);entra="naofunc"}
+    else m.push(`Próximo salto ${nh}: na rede conectada da ${rc[0]}. ${forma==="nh"?"O R1 faz ARP só por ele.":"Interface e próximo salto combinam: sem consulta recursiva e sem depender do proxy ARP."}`)}}
+  if(forma==="if")m.push(`<span class="med">Só a interface, numa Ethernet:</span> o R1 tratará cada destino de ${pf} como diretamente conectado e fará ARP por cada um. Só funciona se o vizinho responder por proxy ARP. Prefira o próximo salto.`);
+  if(forma==="null")m.push(`Null0 descarta o que cair em ${pf} sem rota mais específica. Use junto com um agregado (aula 4.4).`);
+  if(p===32)m.push(`Rota de <b>host</b>: só ${ip(n)} usa este caminho; pelo prefixo mais longo, vence a rota da rede inteira.`);
+  if(p===0)m.push(`Rota <b>padrão</b>: aparece como S* e na linha "Gateway of last resort".`);
+  if(ad===255){m.push(`<span class="med">AD 255: a rota nunca entra na tabela.</span>`);entra=false}
+  else if(ad>1)m.push(`AD ${ad}: <b>flutuante</b>. Só entra se não houver outra rota para ${pf} com AD menor (estática 1, OSPF 110, RIP 120…). Para proteger uma rota OSPF, use mais de 110.`);
+  linha=forma==="if"||forma==="null"?`${cod} ${pf} is directly connected, ${forma==="null"?"Null0":"GigabitEthernet"+itf.slice(1)}`:`${cod} ${pf} [${ad}/0] via ${nh}${forma==="both"?", GigabitEthernet"+itf.slice(1):""}`;
+  $("cOut").innerHTML=`<b>No show ip route${entra===true?"":entra==="talvez"?" (só se houver rota para o próximo salto)":entra==="naofunc"?" (mesmo que apareça, o tráfego não passa)":" — não apareceria"}:</b><div class="cmd" style="margin:4px 0">${esc(linha)}</div>`+m.map(x=>`• ${x}`).join("<br>")};
+ ["cRede","cMasc","cNh","cAD"].forEach(i=>$(i).oninput=monta);["cForma","cIf"].forEach(i=>$(i).onchange=monta);
+ document.querySelectorAll("[data-cmd]").forEach(b=>b.onclick=()=>{const [r,mk,f,nh,itf,ad]=b.dataset.cmd.split("|");$("cRede").value=r;$("cMasc").value=mk;$("cForma").value=f;$("cNh").value=nh;$("cIf").value=itf||"G0/1";$("cAD").value=ad||"";monta()});
+ monta();
+ /* --- ida e volta --- */
+ $("vRot").innerHTML=["R1","R2","R3","ISP"].map(r=>`<div style="grid-column:1/-1;font-weight:700;margin-top:4px;font-family:inherit">${r}</div>`+ST.filter(s=>s[1]===r).map(s=>`<label><input type="checkbox" id="v_${s[0]}"><span>${s[2]}${s[3]===0?"/0":"/"+s[3]} via ${s[4]}${s[5]>1?` <b>AD ${s[5]}</b>`:""}</span></label>`).join("")).join("");
+ $("vEnl").innerHTML=Object.entries(ENL).map(([k,t])=>`<label><input type="checkbox" id="vl_${k}" checked> ${t}</label>`).join(" ");
+ const est=()=>({rotas:Object.fromEntries(ST.map(s=>[s[0],$("v_"+s[0]).checked])),links:Object.fromEntries(Object.keys(ENL).map(k=>[k,$("vl_"+k).checked]))});
+ const desc=(res,ate)=>{const hs=res.hops.map(h=>`<span class="salto${h.txt==="sem rota"?" x":""}">${h.r}</span>`);
+  let fim=res.fim==="ok"?`<span class="salto f">${esc(ate)}</span> <span class="ok">chegou</span>`:res.fim==="drop"?`<span class="ruim">descartado no ${res.onde}: nenhuma rota para o destino</span>`:res.fim==="semhost"?`<span class="med">o ${res.onde} entrega na rede local, mas ninguém tem esse endereço (ARP sem resposta)</span>`:`<span class="ruim">laço: o pacote vai e volta até o TTL acabar</span>`;
+  const lista=res.fim==="laco"?hs.slice(0,8).join(" → ")+" → …":hs.join(" → ");
+  const det=res.hops.slice(0,res.fim==="laco"?6:99).map(h=>`<li><b>${h.r}:</b> <span class="mono">${esc(h.txt)}</span></li>`).join("");
+  return `${lista}${lista?" → ":""}${fim}<ul class="passos">${det}</ul>`};
+ const roda=()=>{const e=est(),o=ORIG[$("vOri").value],dO=parseIP($("vDes").value);
+  if(!dO){$("vOut").innerHTML=`<span class="ruim">Destino inválido.</span>`;return}const d=n32(dO);
+  if(ip(d)===o[1]){$("vOut").innerHTML="Origem e destino são o mesmo endereço.";return}
+  const nomeD=(HOSTS[ip(d)]||[ip(d)==="198.51.100.1"?"Internet":ip(d)])[0];
+  const ida=segue(o[2],d,e);let x=`<b>Ida</b> (${o[0]} → ${esc(nomeD)}): ${o[0]} → ${desc(ida,nomeD)}`;
+  if(ida.fim==="ok"){const h=HOSTS[ip(d)],ini=h?h[2]:ip(d)==="198.51.100.1"?"ISP":ida.onde;const volta=segue(ini,n32(parseIP(o[1])),e);
+   x+=`<br><b>Volta</b> (resposta para ${o[1]}): ${esc(nomeD)} → ${desc(volta,o[0])}`;
+   if(volta.fim!=="ok")x+=`<p><span class="ruim">O ping sai e não volta.</span> ${volta.fim==="laco"?`Nos roteadores que se alternam, <code>show ip route ${o[1]}</code> mostra que cada um manda o pacote para o outro.`:`No ${volta.onde}, <code>show ip route ${o[1]}</code> mostraria que falta a rota.`}</p>`;
+   else{const cam=r=>{const c=r.hops.map(h=>h.r);if(RT[r.onde]&&c[c.length-1]!==r.onde)c.push(r.onde);return c};const a=cam(ida).join(),b=cam(volta).reverse().join();if(a!==b)x+=`<p class="med">Ida e volta por caminhos diferentes (roteamento assimétrico): funciona, mas confunde quem só olha um sentido.</p>`}}
+  $("vOut").innerHTML=x;
+  $("vTab").innerHTML=["R1","R2","R3","ISP"].map(r=>{const t=tabela(r,e);return `<p style="margin:6px 0 2px"><b>${r}</b></p><div class="cmd" style="font-size:12px">${t.rotas.filter(x=>x.c!=="L").map(linhaRota).map(esc).join("\n")}${t.reserva.length?`\n! de reserva (só na configuração): ${t.reserva.map(id=>{const s=ST.find(z=>z[0]===id);return s[2]+"/"+s[3]+" via "+s[4]+" AD "+s[5]}).join("; ")}`:""}${t.fora.length?`\n! fora da tabela (próximo salto inalcançável): ${t.fora.map(id=>{const s=ST.find(z=>z[0]===id);return s[2]+"/"+s[3]+" via "+s[4]}).join("; ")}`:""}</div>`}).join("")};
+ const cen=()=>{const c=CEN[$("vCen").value];if(!c)return roda();ST.forEach(s=>$("v_"+s[0]).checked=!c.off.includes(s[0]));Object.keys(ENL).forEach(k=>$("vl_"+k).checked=!c.down.includes(k));$("vOri").value=c.o;$("vDes").value=c.d;roda()};
+ $("vCen").onchange=cen;$("vOri").onchange=roda;$("vDes").oninput=roda;
+ document.querySelectorAll("#vRot input,#vEnl input").forEach(i=>i.onchange=()=>{$("vCen").value="livre";roda()});
+ document.querySelectorAll("[data-vd]").forEach(b=>b.onclick=()=>{$("vDes").value=b.dataset.vd;roda()});
+ cen()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.6 — Rotas estáticas",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula; complemento citado (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Rotas estáticas","escritas à mão"],ramos:[["Sintaxe",["rede + máscara","próximo salto","AD opcional"]],["Tipos",["rede","host /32","padrão"]],["Apontar",["próximo salto","interface","as duas"]],["Volta",["cada sentido","sai e não volta","show ip route origem"]],["Reserva",["flutuante","AD acima","IP SLA + track"]],["Cuidados",["Null0","máscara inconsistente","rota esquecida"]]]},
+anim:{html:`<div class="card"><h2>Monte o comando</h2><p>Você está no R1 do Lab 4.2: G0/0 10.1.1.1/24 (LAN-A), G0/1 10.0.12.1/30 (para o R2), G0/2 10.0.13.1/30 (para o R3).</p>
+<div class="ops"><button class="btn sec" data-cmd="10.3.3.0|255.255.255.0|nh|10.0.13.2">LAN-B via R3</button><button class="btn sec" data-cmd="0.0.0.0|0.0.0.0|nh|10.0.13.2||5">Flutuante</button><button class="btn sec" data-cmd="10.3.3.50|255.255.255.255|nh|10.0.12.2">Rota de host</button><button class="btn sec" data-cmd="10.3.3.1|255.255.255.0|nh|10.0.13.2">Máscara errada</button><button class="btn sec" data-cmd="10.3.3.0|/24|if||G0/2">Só interface</button><button class="btn sec" data-cmd="10.3.3.0|/24|nh|10.0.99.2">Próximo salto longe</button></div>
+<div class="ops"><label>Rede <input id="cRede" size="14" value="10.3.3.0" aria-label="Rede"></label><label>Máscara <input id="cMasc" size="14" value="255.255.255.0" aria-label="Máscara"></label></div>
+<div class="ops"><label>Apontar para <select id="cForma"><option value="nh">próximo salto</option><option value="if">só a interface</option><option value="both">interface + próximo salto</option><option value="null">Null0 (descartar)</option></select></label><label id="cIfL">Interface <select id="cIf"><option>G0/0</option><option selected>G0/1</option><option>G0/2</option></select></label><label id="cNhL">Próximo salto <input id="cNh" size="12" value="10.0.13.2" aria-label="Próximo salto"></label><label>AD <input id="cAD" size="3" placeholder="1" aria-label="Distância administrativa"></label></div>
+<div class="cmd" id="cCmd"></div><div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>Ida e volta</h2>
+<div class="topo">[PC-A 10.1.1.10]─R1 G0/1 ──── G0/0 R2 G0/1 ──── ISP [198.51.100.1]
+               G0/2            G0/2
+                │               │
+               G0/1 R3 G0/0 ────┘
+                    G0/2─[PC-B 10.3.3.10]</div>
+<div class="ops"><label>Cenário <select id="vCen">${Object.entries(CEN).map(([k,c])=>`<option value="${k}">${c.x}</option>`).join("")}<option value="livre">Personalizado</option></select></label></div>
+<div class="ops"><label>De <select id="vOri"><option value="A">PC-A</option><option value="B">PC-B</option><option value="I">Internet</option></select></label><label>Para <input id="vDes" size="13" aria-label="Destino"></label><button class="btn sec" data-vd="10.3.3.10">PC-B</button><button class="btn sec" data-vd="10.1.1.10">PC-A</button><button class="btn sec" data-vd="198.51.100.1">Internet</button><button class="btn sec" data-vd="10.3.3.50">.50</button><button class="btn sec" data-vd="10.3.3.51">.51</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div>
+<details style="margin-top:8px"><summary>Enlaces e rotas configuradas (marque e desmarque)</summary><div class="ops" id="vEnl" style="font-size:13px"></div><div class="chk" id="vRot" style="margin-top:6px"></div></details>
+<details style="margin-top:6px"><summary>Tabela de cada roteador (sem as linhas L)</summary><div id="vTab"></div></details>
+<p style="font-size:12px;margin:6px 0 0">Simplificações: o próximo salto é procurado só nas redes conectadas; o NAT não aparece (no lab, o ISP tem uma rota para 10.0.0.0/8, como no texto).</p></div>`,init:initAnim},
+info:`<div class="card"><h2>As três formas</h2><table><tr><th>Forma</th><th>Exemplo</th><th>Quando</th></tr><tr><td>Próximo salto</td><td class="mono">… 10.0.12.2</td><td>Ethernet (recomendada)</td></tr><tr><td>Só interface</td><td class="mono">… G0/1</td><td>Serial ponto a ponto</td></tr><tr><td>As duas</td><td class="mono">… G0/1 10.0.12.2</td><td>Sem recursiva e sem proxy ARP</td></tr></table></div>
+<div class="card"><h2>A rota sai da tabela quando</h2><ul><li>a interface de saída cai;</li><li>o próximo salto deixa de ser alcançável.</li></ul><p>Não sai quando a falha está além do vizinho com o enlace <code>up</code>: aí entra o IP SLA com <i>track</i> (além do CCNA).</p></div>
+<div class="card"><h2>AD da flutuante</h2><table><tr><th>Protege</th><th>AD da flutuante</th></tr><tr><td>Estática (1)</td><td>2 ou mais (o lab usa 5)</td></tr><tr><td>OSPF (110)</td><td>mais de 110</td></tr><tr><td>RIP (120)</td><td>mais de 120 (Silvério usa 121)</td></tr></table></div>
+<div class="card"><h2>Quando o ping sai e não volta</h2><ol><li>Traceroute com origem escolhida.</li><li>No último salto que responde: <code>show ip route &lt;origem&gt;</code>.</li><li><code>show ip route static</code>: a rota está instalada?</li><li><code>show running-config | include ip route</code>: está configurada?</li></ol></div>`,
+sim:{titulo:"Simulação: operação de rotas estáticas",intro:"Escolha a melhor resposta.",fim:"Volta em cada sentido, AD acima da rota protegida e verificação na tabela e na configuração.",casos:[
+{p:"📶 O PC-A pinga a Internet: o pedido chega, a resposta não volta. O ISP não tem rota para 10.0.0.0/8.",o:["Falta a rota de volta no ISP","Falta a rota padrão no R1"],c:0,e:"A ida funciona; a volta, não."},
+{p:"⌨️ ip route 10.2.2.0 255.255.0.0 10.0.12.2",o:["%Inconsistent address and mask","Aceita como 10.2.0.0/16"],c:0,e:"A rede de um /16 que contém 10.2.2.0 é 10.2.0.0."},
+{p:"🛟 R1 aprende 10.8.0.0/16 por OSPF. Você quer uma estática de reserva.",o:["AD acima de 110","AD 1"],c:0,e:"Com AD 1, a estática tiraria o OSPF da tabela."},
+{p:"🔌 Há um switch entre R1 e R2. O cabo do lado do R2 se solta; a G0/1 do R1 continua up.",o:["A principal fica e a flutuante não entra","A flutuante entra sozinha"],c:0,e:"Sem teste ativo, o R1 não percebe."},
+{p:"🧭 Rota só com a interface G0/1, numa Ethernet.",o:["ARP por destino; depende do proxy ARP","Igual ao próximo salto"],c:0,e:"Prefira o próximo salto ou as duas."},
+{p:"👻 A rota está no show running-config, mas não no show ip route.",o:["Próximo salto inalcançável ou flutuante de reserva","A configuração não foi salva"],c:0,e:"Configurada não é instalada."},
+{p:"🔁 Enlace R1–R2 caído e o R2 sem a flutuante para a LAN-A.",o:["Laço R2 ↔ ISP até o TTL acabar","A volta vai pelo R3 sozinha"],c:0,e:"O R2 manda pela padrão; o ISP devolve pela 10.0.0.0/8."},
+{p:"🗑️ O agregado 10.32.0.0/20 tem buracos e há rota padrão.",o:["ip route 10.32.0.0 255.255.240.0 Null0","Retirar a rota padrão"],c:0,e:"Os buracos são descartados; as sub-redes reais vencem pelo prefixo."}]},
+quiz:[
+{p:"A rota padrão IPv4 é escrita:",o:["ip route 0.0.0.0 0.0.0.0 …","ip route 0.0.0.0 255.255.255.255 …","ip default-route …"],c:0,e:"Rede 0.0.0.0 com máscara 0.0.0.0 é o prefixo /0, que contém todos os destinos."},
+{p:"Uma rota de host usa a máscara:",o:["255.255.255.255","255.255.255.0","0.0.0.0"],c:0,e:"255.255.255.255 é o /32: os 32 bits precisam conferir, e só um endereço serve."},
+{p:"O número no fim de ip route 0.0.0.0 0.0.0.0 10.0.13.2 5 é:",o:["A AD","A métrica","O número de saltos"],c:0,e:"É a distância administrativa. Sem o número, ela é 1."},
+{p:"Em Ethernet, a forma recomendada é:",o:["Próximo salto (ou as duas)","Só a interface","Null0"],c:0,e:"Com o próximo salto, o roteador faz ARP só pelo vizinho. Null0 descarta o pacote."},
+{p:"Só a interface, em Ethernet, depende de:",o:["Proxy ARP","DHCP","NAT"],c:0,e:"O roteador faz ARP por cada destino, e o vizinho precisa responder em nome deles."},
+{p:"A estática sai da tabela quando:",o:["A interface de saída cai","O vizinho perde a Internet","O cabo do outro lado do switch se solta"],c:0,e:"Com um switch no meio, a interface local continua up, e a rota fica na tabela."},
+{p:"Para ser reserva de uma rota RIP, a estática precisa de AD:",o:["Acima de 120","1","Abaixo de 120"],c:0,e:"A AD do RIP é 120. Com 121, a estática só entra quando a rota RIP sai."},
+{p:"No Exemplo 4.6.1, o que dá a volta da LAN do R2 para a LAN do R1?",o:["A estática do R2 para 10.1.1.0/24","A padrão do R1","A padrão do R2"],c:0,e:"A resposta passa pelo R2, e é a tabela dele que precisa conhecer 10.1.1.0/24."},
+{p:"Para ver as flutuantes que não estão na tabela:",o:["show running-config | include ip route","show ip route static","show ip interface brief"],c:0,e:"O show ip route static só mostra as estáticas instaladas; a configuração mostra todas."},
+{p:"O IP SLA com track:",o:["Retira a rota quando o teste ao vizinho falha","Muda a AD sozinho","Substitui o OSPF"],c:0,e:"O teste derruba o objeto, a rota principal sai da tabela e a reserva entra. A AD não muda."}],
+flash:[["Rota estática","Configurada à mão; AD 1."],["Sintaxe","ip route rede máscara próximo-salto [AD]"],["Rota de host","Máscara 255.255.255.255."],["Rota padrão","0.0.0.0 0.0.0.0."],["Flutuante","AD acima da rota que protege."],["Próximo salto","Consulta recursiva; ARP só por ele."],["Só interface","ARP por destino; proxy ARP."],["Totalmente especificada","Interface + próximo salto."],["Volta","Cada sentido precisa de rota."],["Sai da tabela","Interface cai ou próximo salto some."],["Falha além do vizinho","A principal fica: use track."],["IP SLA","Ping periódico; track Up/Down."],["Null0","Descarta o que sobra do agregado."],["Inconsistent address and mask","Rede com bits de host ligados."],["Configurada ≠ instalada","show run × show ip route."]],
+pratica:{aba:"Lab 4.2",html:`<div class="card"><h2>Lab 4.2 — Rotas estáticas, padrão e flutuante</h2>
+<p class="aviso"><b>Situação:</b> laboratório do curso, testado e aprovado no Packet Tracer 9.0.1 em 03/12/2026 (quatro 2911, um no papel do provedor, e dois PCs). Use o roteiro completo do texto do Módulo 4.</p>
+<p><b>Cenário:</b> matriz (R2) com saída para a Internet, filial A (R1) e filial B (R3). Um enlace direto R1–R3 liga as filiais e serve de reserva para a saída da filial A.</p>
+<ol><li>Endereços e ping entre vizinhos.</li><li>R1: LAN-B via R3 e padrão via R2. R3: LAN-A via R1 e padrão via R2.</li><li>R2: as duas LANs e a padrão para o ISP. ISP: 10.0.0.0/8 via R2 (no lugar do NAT).</li><li>Traceroute PC-A → PC-B e PC-A → 198.51.100.1.</li><li>Flutuantes com AD 5: padrão do R1 via R3 e LAN-A do R2 via R3.</li><li>Desligue a G0/1 do R1 e repita os testes. Religue.</li><li>Rota de host 10.3.3.50 via R2 no R1; compare os traceroutes para .50 e .51.</li></ol>
+<h3>Conferido no Packet Tracer</h3><ul><li>Rotas aceitas e mostradas com <code>[1/0]</code>; as flutuantes <code>[5/0]</code> ficam fora da tabela.</li><li>G0/1 do R1 desligada: <span class="mono">S* 0.0.0.0/0 [5/0] via 10.0.13.2</span> no R1 e <span class="mono">S 10.1.1.0/24 [5/0] via 10.0.23.2</span> no R2. Ida R1 → R3 → R2 → ISP; volta ISP → R2 → R3 → R1.</li><li>Sem a flutuante do R2, o ping para a Internet falha (laço R2 ↔ ISP).</li><li>Rota de host: .50 sai via 10.0.12.2; .51 via 10.0.13.2.</li><li>A máscara errada dá <code>%Inconsistent address and mask</code>.</li></ul>
+<h3>Critérios de aprovação</h3><ul><li>Cada rota da tabela de cada roteador explicada (fonte, AD, próximo salto).</li><li>A explicação de por que a flutuante do R2 é necessária.</li><li>Os dois traceroutes do passo da rota de host.</li></ul>
+<h3>Plataforma</h3><p>No Packet Tracer, <code>traceroute … source</code> não existe: use o traceroute estendido (<code>traceroute</code> + Enter) ou o <code>tracert</code> do PC. Com cabo direto, desligar qualquer ponta do enlace derruba as duas interfaces. O IP SLA com track (Exemplo 4.6.3) foi conferido no EVE-NG, não no Packet Tracer.</p></div>`}
+});
+</script>
+</body>
+</html>

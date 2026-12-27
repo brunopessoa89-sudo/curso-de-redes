@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 2.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.calc label{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0}
+.calc input,.calc select{font:inherit;padding:4px 6px;border-radius:8px}
+.calc input[type=number],.calc input.hex{width:7em}
+.quadro{display:flex;width:100%;border-radius:8px;overflow:hidden;margin:10px 0;font:12px system-ui,sans-serif;min-height:46px}
+.quadro div{display:flex;flex-direction:column;justify-content:center;align-items:center;color:#fff;padding:4px 2px;text-align:center;overflow:hidden;white-space:nowrap;border-right:2px solid rgba(255,255,255,.6)}
+.quadro div small{opacity:.9}
+.leg{font-size:13px}
+.big{font:700 20px ui-monospace,Consolas,monospace}
+.chips button{margin:4px}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const ETYPE={"0800":"IPv4","0806":"ARP","86DD":"IPv6","8100":"Etiqueta de VLAN 802.1Q (Módulo 3)","88CC":"LLDP (aula 2.7)"};
+const fmt=(x,d=0)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d});
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ---------- 1. montador de quadro ---------- */
+ const monta=()=>{const n=parseInt($("qD").value,10),vlan=$("qV").checked,et=$("qE").value;
+  if(!(n>=0&&n<=9000)){$("qOut").innerHTML="Digite um tamanho de dados entre 0 e 9.000 bytes.";$("qBar").innerHTML="";return}
+  const pad=Math.max(0,46-n),dados=n+pad,tag=vlan?4:0,quadro=6+6+tag+2+dados+4,fio=quadro+8+12;
+  const C=[["Preâmbulo + SFD",8,"#64748b",true],["MAC destino",6,mmCor("--c1")],["MAC origem",6,mmCor("--c1")]];
+  if(vlan)C.push(["Etiqueta 802.1Q",4,"#a855f7"]);
+  C.push([vlan?"Tipo":"Tipo "+et,2,mmCor("--c2")],[pad?`Dados ${n} + preench. ${pad}`:`Dados ${n}`,dados,mmCor("--c3")],["FCS",4,"#ef4444"]);
+  const tot=C.reduce((a,c)=>a+c[1],0);
+  $("qBar").innerHTML=C.map(c=>`<div style="background:${c[2]};flex:${Math.max(c[1]/tot*100,7)} 1 0${c[3]?";opacity:.55":""}" title="${c[0]}: ${c[1]} B"><b>${c[1]} B</b><small>${c[0]}</small></div>`).join("");
+  let t=`<b>Quadro:</b> 6 + 6${vlan?" + 4":""} + 2 + ${dados} + 4 = <span class="big">${fmt(quadro)} B</span> · <b>no fio</b> (+ 8 de preâmbulo e SFD + 12 de IFG): ${fmt(fio)} B = ${fmt(fio*8)} bits.`;
+  if(pad)t+=`<br>Os dados tinham ${n} B: a placa completa com ${pad} B de preenchimento para chegar aos 46 B mínimos.`;
+  if(quadro===64)t+="<br>Este é o <b>quadro mínimo</b>, 64 B. Um quadro menor que isso é um <i>runt</i> (aula 2.6).";
+  if(n===1500)t+=`<br>Dados no máximo da norma: o quadro tem ${vlan?"1522 B, com a etiqueta":"1518 B"}. O MTU de 1500 B é o tamanho dos <b>dados</b>, não do quadro.`;
+  if(n>1500)t+="<br><b>Acima de 1500 B de dados:</b> só com <i>jumbo frames</i>, que <b>não fazem parte da norma IEEE 802.3</b> e precisam estar configurados igualmente em todo o caminho.";
+  if(vlan)t+="<br>A etiqueta de VLAN acrescenta 4 B e é identificada pelo valor 0x8100; o formato dela está no Módulo 3.";
+  $("qOut").innerHTML=t};
+ ["qD","qV","qE"].forEach(i=>{$(i).oninput=monta;$(i).onchange=monta});
+ document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{$("qD").value=b.dataset.q;$("qV").checked=b.dataset.v==="1";monta()});
+ monta();
+ /* ---------- 2. tipo ou comprimento ---------- */
+ const tipo=()=>{let s=$("tH").value.trim().replace(/^0x/i,"").toUpperCase();
+  if(!/^[0-9A-F]{1,4}$/.test(s)){$("tOut").innerHTML="Digite um valor hexadecimal de até 4 dígitos, como 0800 ou 0x05DC.";return}
+  const v=parseInt(s,16),h="0x"+s.padStart(4,"0");
+  let t;if(v>=0x0600)t=`${h} = ${fmt(v)} ≥ 0x0600 (1536): é um <b>EtherType</b>, formato <b>Ethernet II</b>. `+(ETYPE[s.padStart(4,"0")]?`Protocolo: <b>${ETYPE[s.padStart(4,"0")]}</b>.`:"Não está na tabela de EtherTypes da aula.");
+  else if(v<=1500)t=`${h} = ${fmt(v)} ≤ 1500: é o <b>comprimento</b> dos dados, formato <b>IEEE 802.3</b>. O protocolo vem num cabeçalho LLC logo depois. É o formato do CDP e do STP.`;
+  else t=`${h} = ${fmt(v)}: fica entre 1501 e 1535, fora das duas faixas que a aula descreve.`;
+  $("tOut").innerHTML=t};
+ $("tH").oninput=tipo;document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{$("tH").value=b.dataset.t;tipo()});tipo();
+ /* ---------- 3. quadros por segundo ---------- */
+ const pps=()=>{const v=+$("pV").value,q=parseInt($("pQ").value,10),p=parseInt($("pP").value,10);
+  if(!(q>=64&&q<=1522)){$("pOut").innerHTML="Digite um tamanho de quadro entre 64 e 1.522 bytes.";return}
+  if(!(p>=1&&p<=96)){$("pOut").innerHTML="Digite um número de portas entre 1 e 96.";return}
+  const bits=(q+20)*8,f=v/bits;
+  const mi=x=>x>=1e6?`${fmt(x/1e6,2)} ${x<2e6?"milhão":"milhões"} de`:fmt(x);
+  $("pOut").innerHTML=`No fio: ${fmt(q)} + 20 = ${fmt(q+20)} B = ${fmt(bits)} bits por quadro.<br>${fmt(v)} ÷ ${fmt(bits)} ≈ <span class="big">${fmt(f)}</span> quadros por segundo por porta.<br>`+(p===1?`<b>Uma porta:</b> ≈ ${mi(f)} quadros por segundo`:`<b>${p} portas:</b> ${p} × ${fmt(f)} ≈ <b>${mi(p*f)} quadros por segundo</b>`)+`, o número a comparar com a capacidade de encaminhamento (Mpps) do datasheet.`};
+ ["pV","pQ","pP"].forEach(i=>{$(i).oninput=pps;$(i).onchange=pps});pps();
+ /* ---------- 4. nomes dos padrões ---------- */
+ const PAD={"1000BASE-T":["1000 Mb/s","banda base","par trançado (twisted pair)",""],"10GBASE-SR":["10 Gb/s","banda base","fibra multimodo de curto alcance (short reach)",""],"10GBASE-LR":["10 Gb/s","banda base","fibra monomodo de longo alcance (long reach)",""],"2.5GBASE-T":["2,5 Gb/s","banda base","par trançado, em Cat5e e Cat6","IEEE 802.3bz; comum em pontos de acesso Wi-Fi 6 e 7."],"5GBASE-T":["5 Gb/s","banda base","par trançado, em Cat5e e Cat6","IEEE 802.3bz; comum em pontos de acesso Wi-Fi 6 e 7."]};
+ $("nChips").innerHTML=Object.keys(PAD).map(k=>`<button class="btn sec" data-n="${k}">${k}</button>`).join("");
+ $("nChips").querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=b.dataset.n,P=PAD[k],m=k.match(/^([\d.]+G?)(BASE)-(.+)$/);
+  $("nChips").querySelectorAll("button").forEach(x=>x.classList.toggle("sec",x!==b));
+  $("nOut").innerHTML=`<b>${m[1]}</b> → taxa: ${P[0]} · <b>${m[2]}</b> → sinalização: ${P[1]} · <b>${m[3]}</b> → meio: ${P[2]}.${P[3]?"<br>"+P[3]:""}<br><span class="muted">As distâncias de cada meio estão na aula 1.3.</span>`});
+ /* ---------- 5. captura (Exemplo 2.3.2) ---------- */
+ const CAP=[["Ethernet II, Src: 00:00:5e:00:53:0a, Dst: 00:00:5e:00:53:01","O cabeçalho Ethernet II: MAC de origem e de destino (endereços de documentação)."],["    Type: IPv4 (0x0800)","O tipo 0x0800 diz que dentro do quadro há um pacote IPv4."],["Internet Protocol Version 4, Src: 10.1.1.10, Dst: 10.2.2.20","O pacote IPv4 que viaja na área de dados do quadro."],["Internet Control Message Protocol","O ICMP, dentro do pacote IP: um ping."]];
+ $("cap").innerHTML=CAP.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").innerHTML=CAP[d.dataset.i][1]});
+}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 2.3 — O quadro Ethernet e os padrões",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 2 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Quadro Ethernet","e padrões"],ramos:[["Cabeçalho",["MAC destino 6 B","MAC origem 6 B","tipo 2 B"]],["Dados e FCS",["46 a 1500 B","preenchimento até 46","FCS 4 B (CRC-32)"]],["EtherTypes",["0x0800 IPv4 · 0x0806 ARP","0x86DD IPv6","0x8100 VLAN · 0x88CC LLDP"]],["Tamanhos",["mínimo 64 B · runt","máximo 1518 / 1522 B","jumbo: fora da norma"]],["Tipo ou comprimento",["≥ 0x0600: EtherType","≤ 1500: comprimento + LLC","CDP e STP: 802.3"]],["No fio",["+ 8 B preâmbulo e SFD","+ 12 B de IFG","mínimo: 84 B"]],["Quadros por segundo",["1 Gb/s: ≈ 1,49 milhão","10 Gb/s: ≈ 14,88 milhões","comparar com Mpps"]],["Padrões",["taxa · BASE · meio","T: par trançado","SR / LR: fibra"]]]},
+anim:{html:`<div class="card calc"><h2>Monte um quadro</h2><label>Dados (bytes) <input type="number" id="qD" min="0" max="9000" value="28" aria-label="Tamanho dos dados em bytes"></label><label><input type="checkbox" id="qV"> com etiqueta de VLAN</label><label>EtherType <select id="qE" aria-label="EtherType"><option value="0x0800">0x0800 (IPv4)</option><option value="0x0806">0x0806 (ARP)</option><option value="0x86DD">0x86DD (IPv6)</option><option value="0x88CC">0x88CC (LLDP)</option></select></label>
+<div class="ops"><button class="btn sec" data-q="0" data-v="0">Dados vazios</button><button class="btn sec" data-q="46" data-v="0">Quadro mínimo</button><button class="btn sec" data-q="1500" data-v="0">Quadro máximo</button><button class="btn sec" data-q="1500" data-v="1">Máximo com VLAN</button><button class="btn sec" data-q="9000" data-v="0">Jumbo</button></div>
+<div class="quadro" id="qBar" aria-hidden="true"></div><p class="muted leg">Larguras aproximadas; o preâmbulo aparece mais claro porque não conta no tamanho do quadro.</p><p class="reco" id="qOut" aria-live="polite"></p></div>
+<div class="card calc"><h2>Tipo ou comprimento?</h2><p>O campo de 2 bytes depois dos MACs (em hexadecimal):</p><label>Valor <input class="hex" id="tH" value="0800" aria-label="Valor hexadecimal do campo"></label><div class="ops"><button class="btn sec" data-t="0800">0x0800</button><button class="btn sec" data-t="86DD">0x86DD</button><button class="btn sec" data-t="0600">0x0600</button><button class="btn sec" data-t="05DC">0x05DC</button><button class="btn sec" data-t="0026">0x0026</button></div><p class="reco" id="tOut" aria-live="polite"></p></div>
+<div class="card calc"><h2>Quadros por segundo (Exemplo 2.3.1)</h2><label>Enlace <select id="pV" aria-label="Velocidade do enlace"><option value="1e8">100 Mb/s</option><option value="1e9" selected>1 Gb/s</option><option value="2.5e9">2,5 Gb/s</option><option value="5e9">5 Gb/s</option><option value="1e10">10 Gb/s</option></select></label><label>Quadro (bytes) <input type="number" id="pQ" min="64" max="1522" value="64" aria-label="Tamanho do quadro"></label><label>Portas <input type="number" id="pP" min="1" max="96" value="24" aria-label="Número de portas"></label><p class="reco" id="pOut" aria-live="polite"></p></div>
+<div class="card"><h2>O que diz o nome do padrão?</h2><div class="chips" id="nChips"></div><p class="reco" id="nOut">Clique num nome.</p></div>
+<div class="card"><h2>Lendo um quadro numa captura (Exemplo 2.3.2)</h2><p class="muted">Valores ilustrativos. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">O Wireshark não mostra o preâmbulo nem, em geral, o FCS: a placa de rede os retira antes de entregar o quadro ao sistema.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Campos do quadro Ethernet II</h2><table><tr><th>Campo</th><th>Tamanho</th><th>Conteúdo</th></tr><tr><td>Preâmbulo e SFD</td><td>7 B + 1 B</td><td>Sincronização; marca o início do quadro (não conta no tamanho do quadro)</td></tr><tr><td>MAC de destino</td><td>6 B</td><td>Quem deve receber</td></tr><tr><td>MAC de origem</td><td>6 B</td><td>Quem enviou</td></tr><tr><td>Tipo (EtherType)</td><td>2 B</td><td>O protocolo dentro do quadro</td></tr><tr><td>Dados</td><td>46 a 1500 B</td><td>O pacote da camada de rede, com preenchimento se faltar para 46</td></tr><tr><td>FCS</td><td>4 B</td><td>O CRC-32 (aula 2.1)</td></tr></table></div>
+<div class="card"><h2>Tamanhos que você precisa saber de cor</h2><table><tr><th>Medida</th><th>Conta</th><th>Valor</th></tr><tr><td>Quadro mínimo</td><td>6 + 6 + 2 + 46 + 4</td><td>64 B</td></tr><tr><td>Quadro máximo</td><td>6 + 6 + 2 + 1500 + 4</td><td>1518 B</td></tr><tr><td>Máximo com VLAN</td><td>1518 + 4</td><td>1522 B</td></tr><tr><td>MTU</td><td>só os dados</td><td>1500 B</td></tr><tr><td>Mínimo no fio</td><td>64 + 8 + 12</td><td>84 B</td></tr><tr><td>Máximo no fio</td><td>1518 + 20</td><td>1538 B</td></tr></table></div>
+<div class="card"><h2>Quadros por segundo</h2><table><tr><th>Enlace e quadro</th><th>Bits no fio</th><th>Quadros por segundo</th></tr><tr><td>1 Gb/s, 64 B</td><td>672</td><td>≈ 1,49 milhão</td></tr><tr><td>10 Gb/s, 64 B</td><td>672</td><td>≈ 14,88 milhões</td></tr><tr><td>1 Gb/s, 1518 B</td><td>12.304</td><td>≈ 81.274</td></tr><tr><td>24 portas de 1 Gb/s, 64 B</td><td>—</td><td>≈ 35,7 milhões</td></tr></table></div>
+<div class="card"><h2>Nomes dos padrões</h2><table><tr><th>Nome</th><th>Taxa</th><th>Meio</th></tr><tr><td>1000BASE-T</td><td>1000 Mb/s</td><td>Par trançado</td></tr><tr><td>10GBASE-SR</td><td>10 Gb/s</td><td>Fibra multimodo, curto alcance</td></tr><tr><td>10GBASE-LR</td><td>10 Gb/s</td><td>Fibra monomodo, longo alcance</td></tr><tr><td>2.5GBASE-T, 5GBASE-T</td><td>2,5 e 5 Gb/s</td><td>Cat5e e Cat6 (802.3bz)</td></tr></table></div>`,
+sim:{titulo:"Simulação: quadros, MTU e capacidade",intro:"Escolha a resposta certa.",fim:"O MTU é dos dados; o quadro e o fio somam mais bytes.",casos:[
+{p:"🔍 Numa captura, o campo depois dos MACs vale 0x0806.",o:["ARP","IPv6"],c:0,e:"0x0806 é o EtherType do ARP."},
+{p:"🔍 O campo depois dos MACs vale 0x0026 (38).",o:["Um EtherType desconhecido","O comprimento dos dados: formato IEEE 802.3, com LLC em seguida"],c:1,e:"Valores até 1500 indicam comprimento."},
+{p:"📦 Um pacote de 28 B vai dentro de um quadro. Que tamanho tem o quadro?",o:["64 B, com 18 B de preenchimento","46 B"],c:0,e:"Os dados são completados até 46 B: 6 + 6 + 2 + 46 + 4 = 64."},
+{p:"🧾 O colega diz que o MTU da Ethernet é 1518 B.",o:["Correto","Errado: o MTU é 1500 B, os dados; 1518 é o quadro inteiro"],c:1,e:"MTU é o tamanho do pacote IP dentro do quadro."},
+{p:"🐘 Rede de armazenamento com jumbo frames: pings pequenos funcionam, cópias grandes travam.",o:["Algum equipamento do caminho não aceita jumbo","O cabo está ruim"],c:0,e:"Os quadros grandes são descartados nesse equipamento."},
+{p:"🛒 Switch de 24 portas de 1 Gb/s. Qual capacidade de encaminhamento mínima no datasheet?",o:["Cerca de 35,7 Mpps","Cerca de 1,49 Mpps"],c:0,e:"24 × 1,49 milhão de quadros por segundo, no pior caso."},
+{p:"🏷️ O que significa o “SR” em 10GBASE-SR?",o:["Fibra multimodo de curto alcance","Par trançado blindado"],c:0,e:"LR é monomodo de longo alcance."},
+{p:"📶 Um ponto de acesso Wi-Fi 6 precisa de mais de 1 Gb/s sobre o cabeamento Cat6 existente.",o:["2.5GBASE-T ou 5GBASE-T (802.3bz)","10GBASE-SR"],c:0,e:"2,5 e 5 Gb/s em Cat5e e Cat6."},
+{p:"🦈 O Wireshark não mostra o FCS do quadro. Defeito?",o:["Não: a placa retira o preâmbulo e, em geral, o FCS antes","Sim: a captura está corrompida"],c:0,e:"Exemplo 2.3.2."}]},
+quiz:[
+{p:"Quantos bytes tem um endereço MAC no quadro?",o:["4","6","8"],c:1,e:"Destino e origem: 6 B cada."},
+{p:"Qual EtherType indica IPv6?",o:["0x0800","0x86DD","0x8100"],c:1,e:"0x0800 é IPv4; 0x8100, etiqueta de VLAN."},
+{p:"Tamanho mínimo do quadro Ethernet:",o:["46 B","64 B","84 B"],c:1,e:"84 B é a ocupação mínima no fio."},
+{p:"Tamanho máximo do quadro com etiqueta de VLAN:",o:["1518 B","1522 B","1500 B"],c:1,e:"1518 + 4 B da etiqueta."},
+{p:"Jumbo frames:",o:["Fazem parte da IEEE 802.3","Não fazem parte da norma e exigem configuração igual em todo o caminho","Só existem em Wi-Fi"],c:1,e:"Um único equipamento sem suporte descarta os quadros grandes."},
+{p:"Valor 0x05DC (1500) no campo depois dos MACs indica:",o:["EtherType","Comprimento (IEEE 802.3)","Etiqueta de VLAN"],c:1,e:"EtherType começa em 0x0600."},
+{p:"Quantos bytes cada transmissão ocupa além do quadro?",o:["20 (8 de preâmbulo e SFD + 12 de IFG)","4","12"],c:0,e:"Quadro mínimo no fio: 84 B."},
+{p:"A 1 Gb/s com quadros mínimos, cerca de quantos quadros por segundo?",o:["81.274","1,49 milhão","14,88 milhões"],c:1,e:"10⁹ ÷ 672 bits."},
+{p:"O “T” em 1000BASE-T significa:",o:["Par trançado","Fibra","Token"],c:0,e:"Twisted pair."},
+{p:"Por que o Wireshark em geral não mostra o FCS?",o:["A placa o retira antes de entregar o quadro","O FCS não existe na Ethernet II","Só aparece com jumbo"],c:0,e:"O preâmbulo também não aparece."}],
+flash:[["Preâmbulo + SFD","7 + 1 B; sincronização; não conta no quadro."],["MACs","Destino 6 B, origem 6 B."],["EtherType","2 B; o protocolo dentro do quadro."],["Dados","46 a 1500 B; preenchimento até 46."],["FCS","4 B; CRC-32."],["0x0800 / 0x0806","IPv4 / ARP."],["0x86DD","IPv6."],["0x8100 / 0x88CC","Etiqueta de VLAN / LLDP."],["64 B","Quadro mínimo; menor = runt."],["1518 / 1522 B","Quadro máximo / com VLAN."],["MTU 1500","Tamanho dos dados, não do quadro."],["Jumbo","Até ~9000 B de dados; fora da norma; igual em todo o caminho."],["≥ 0x0600 / ≤ 1500","EtherType (Ethernet II) / comprimento (802.3 + LLC)."],["84 B no fio","64 + 8 de preâmbulo e SFD + 12 de IFG."],["1,49 Mpps","1 Gb/s com quadros mínimos."],["BASE","Banda base; T = par trançado; SR/LR = fibra curto/longo alcance."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: quadros numa captura e num datasheet</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. A Parte 1 só observa o tráfego do próprio computador e não muda nenhuma configuração.</p>
+<h3>Parte 1 — Captura (se o Wireshark já estiver instalado)</h3><ol><li>Inicie a captura na interface em uso e faça um <code>ping</code> ao gateway.</li><li>Num quadro do ping, anote os MACs, o campo Type e o tamanho que o Wireshark mostra.</li><li>Filtre por <code>arp</code> e anote o Type e o tamanho de um quadro ARP. O tamanho mostrado bate com 64 B? Lembre que o FCS em geral não aparece e que, nos quadros enviados pelo seu computador, o enchimento também não.</li><li>Procure um quadro com o campo de 2 bytes até 1500 (por exemplo, STP ou CDP, se o seu switch enviar). Use o leitor “Tipo ou comprimento?” para classificar.</li></ol>
+<h3>Parte 2 — Datasheet</h3><ol><li>Escolha o datasheet oficial de um switch de acesso de 24 ou 48 portas de 1 Gb/s.</li><li>Anote a capacidade de encaminhamento (Mpps) e a de comutação (Gb/s).</li><li>Calcule na calculadora o pior caso das portas e compare. O switch aguenta todas as portas com quadros mínimos?</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Tabela com os campos dos quadros capturados.</li><li>A conta do pior caso, com a fonte do datasheet.</li></ul>
+<p class="muted">Cuidado com privacidade: não publique MACs, IPs ou capturas da sua casa ou do trabalho.</p></div>`}
+});
+</script>
+</body>
+</html>

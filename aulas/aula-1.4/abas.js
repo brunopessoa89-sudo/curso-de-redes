@@ -1,0 +1,16 @@
+/* Explicação do professor própria de cada recurso — Aula 1.4. A teoria está em aula.js (abaixo dos slides); aqui não se repete. */
+window.AULA_ABAS={
+mapa:`<p>O mapa tem um eixo central e três desdobramentos.</p>
+<ul><li><b>O eixo:</b> <i>Pacotes</i> e <i>Circuitos</i> são as duas respostas à mesma pergunta — como compartilhar um enlace. Entre eles, o ramo <i>Silêncios</i> é o critério que decide a disputa: o que acontece com a banda quando ninguém transmite.</li>
+<li><b>A prova:</b> <i>Exemplo 1.4.1</i> transforma o critério em número. Ele liga “silêncios” a uma conta de probabilidade.</li>
+<li><b>O custo:</b> <i>Armazenar e repassar</i> e <i>Consequências</i> mostram o preço da escolha pelos pacotes: espera em cada nó, fila, atraso variável e perda. Esse ramo aponta para a Aula 1.5.</li>
+<li><b>A escala:</b> <i>Provedores</i> e <i>Interligação</i> levam a ideia do enlace para a Internet inteira: a comutação de pacotes, repetida rede a rede, forma a rede de redes.</li></ul>`,
+anim:`<p><b>Pacotes × circuitos ao vivo.</b> Os dois gráficos usam o mesmo cenário. No de circuitos, a diferença entre o laranja-claro e o laranja é a banda reservada que ninguém usa. No de pacotes, o enlace tem 10 Mb/s: quando os ativos somam mais que isso, a barra fica vermelha e forma-se fila. Simule com 10, 20 e 35 usuários e compare quantas vezes o azul fica vermelho.</p>
+<p><b>Armazenar e repassar.</b> Acompanhe a barra verde de cada roteador: ela precisa encher por completo antes de o pacote seguir. Mude primeiro só a taxa e depois só o número de enlaces, e veja qual dos dois pesa mais no tempo total.</p>
+<p><b>A rede de redes.</b> O desenho é esquemático. Clique primeiro nos provedores, de baixo para cima, e depois nas ligações entre eles: cada tipo de ligação tem uma regra comercial diferente.</p>`,
+info:`<p><b>Pacotes × circuitos.</b> Leia a tabela por linhas, não por colunas: cada linha é um critério de comparação, e as duas células mostram como cada técnica responde a ele. A última linha liga a teoria a tecnologias reais.</p>
+<p><b>Trânsito × peering.</b> A diferença está em <b>o que</b> é trocado e <b>quem paga</b>. Use essas duas perguntas para classificar qualquer ligação entre provedores.</p>
+<p><b>Chance de saturar.</b> A tabela mostra o mesmo cálculo do Exemplo 1.4.1 para outros números de usuários. Olhe como a probabilidade cresce de forma rápida e não linear: é por isso que a multiplexação estatística tem um limite. Só o caso de 20 usuários (e o de 10, que nunca satura) está na aula; os outros são o mesmo cálculo com outros números.</p>`,
+sim:`<p>Cada situação pede uma decisão de engenharia. Antes de escolher, identifique o tipo de tráfego (rajadas ou constante) e se há exigência rígida de atraso. A correção explica qual critério da aula decide o caso.</p>`,
+pratica:`<p>Esta aula é conceitual, por isso a prática tem duas partes de natureza diferente. A primeira fixa as contas: refazê-las à mão e conferir na animação mostra se você entendeu as fórmulas, e não só os resultados. A segunda é o primeiro contato com a rede real: o <code>tracert</code> mostra que o seu tráfego atravessa redes de vários provedores.</p>
+<p>Não se preocupe em interpretar cada salto do <code>tracert</code> agora; a leitura completa vem na Aula 1.8. O objetivo aqui é só perceber onde a sua rede termina e o provedor começa.</p>`};

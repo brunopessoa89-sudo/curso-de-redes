@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select,.form textarea{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select,.form textarea{width:100%}
+.par{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:5px 8px;align-items:center;font-size:13.5px;margin-top:8px}
+.par input,.par select{font:12.5px ui-monospace,Consolas,monospace;padding:3px 4px;border-radius:6px;width:100%;box-sizing:border-box;min-width:0}
+.par b{font-size:13px}
+.el{display:grid;grid-template-columns:auto auto minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1fr);gap:5px 8px;align-items:center;font-size:13.5px;margin-top:8px}
+.el input[type=text]{font:12.5px ui-monospace,Consolas,monospace;padding:3px 4px;border-radius:6px;width:100%;box-sizing:border-box;min-width:0}
+.tw{overflow-x:auto;max-width:100%}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const ip4=s=>{const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);if(!m)return null;const o=m.slice(1).map(Number);if(o.some(x=>x>255))return null;return((o[0]<<24)>>>0)+(o[1]<<16)+(o[2]<<8)+o[3]};
+const inteiro=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b;
+const area=s=>{s=String(s).trim();if(/^\d+$/.test(s)&&+s<=4294967295)return+s;const n=ip4(s);return n===null?null:n};
+
+/* ---------- Vizinhança ---------- */
+const VC=["ipA","ipB","arA","arB","hA","hB","dA","dB","sA","sB","auA","auB","ridA","ridB","mA","mB","pp"];
+function vizinho(v){const E=[],P=[];
+ const pa=v.ipA.split("/"),pb=v.ipB.split("/");
+ if(pa.length!==2||ip4(pa[0])===null||!inteiro(pa[1],8,31))E.push("Lado A: escreva endereço/prefixo, por exemplo 10.0.123.1/24 (prefixo de 8 a 31).");
+ if(pb.length!==2||ip4(pb[0])===null||!inteiro(pb[1],8,31))E.push("Lado B: escreva endereço/prefixo, por exemplo 10.0.123.2/24 (prefixo de 8 a 31).");
+ [["arA","Área do lado A"],["arB","Área do lado B"]].forEach(([k,n])=>{if(area(v[k])===null)E.push(n+": um número (0 a 4294967295) ou no formato de endereço, como 0.0.0.1.")});
+ [["hA","Hello A"],["hB","Hello B"],["dA","Dead A"],["dB","Dead B"]].forEach(([k,n])=>{if(!inteiro(v[k],1,65535))E.push(n+": inteiro de 1 a 65.535 segundos.")});
+ [["ridA","RID A"],["ridB","RID B"]].forEach(([k,n])=>{const x=ip4(v[k]);if(x===null||x===0)E.push(n+": endereço no formato IPv4, diferente de 0.0.0.0.")});
+ [["mA","MTU A"],["mB","MTU B"]].forEach(([k,n])=>{if(!inteiro(v[k],576,9216))E.push(n+": inteiro de 576 a 9216 bytes.")});
+ if(E.length)return{erro:E};
+ const a=ip4(pa[0]),b=ip4(pb[0]),la=+pa[1],lb=+pb[1],mk=l=>l?((~0<<(32-l))>>>0):0;
+ let etapa=7;const prob=(e,t)=>{P.push(t);etapa=Math.min(etapa,e)};
+ if(+v.hA>=+v.dA||+v.hB>=+v.dB)prob(0,'<span class="ruim">Dead menor ou igual ao hello</span> num dos lados: a vizinhança cairia antes do hello seguinte. Mantenha o dead maior (o padrão é 4 vezes o hello).');
+ if(a===b)prob(0,'<span class="ruim">Os dois lados têm o mesmo endereço:</span> conflito de IP, antes de qualquer OSPF.');
+ if(la!==lb)prob(0,`<span class="ruim">Máscaras diferentes</span> (/${la} e /${lb}): num segmento broadcast, o hello leva a máscara e precisa coincidir. Não há vizinhança.`);
+ else if(((a&mk(la))>>>0)!==((b&mk(lb))>>>0))prob(0,'<span class="ruim">Sub-redes diferentes:</span> os dois não estão no mesmo segmento IP. Não há vizinhança.');
+ if(area(v.arA)!==area(v.arB))prob(0,`<span class="ruim">Áreas diferentes</span> (${esc(v.arA)} e ${esc(v.arB)}): o hello é descartado e o vizinho não aparece em <span class="mono">show ip ospf neighbor</span>.`);
+ if(v.hA!==v.hB||v.dA!==v.dB)prob(0,`<span class="ruim">Temporizadores diferentes</span> (hello ${esc(v.hA)}/${esc(v.hB)}, dead ${esc(v.dA)}/${esc(v.dB)}). <span class="med">Medido:</span> no Lab 7.5 (Packet Tracer), com hello 5 num lado, a vizinhança caiu cerca de 30 s depois com <span class="mono">Dead timer expired</span>. No EVE-NG, <span class="mono">debug ip ospf hello</span> mostrou <span class="mono">Mismatched hello parameters … Dead R 20 C 40, Hello R 5 C 10</span>.`);
+ if((v.sA&&area(v.arA)===0)||(v.sB&&area(v.arB)===0))prob(0,'<span class="ruim">A área 0 não pode ser stub.</span> (Exemplo 7.3.2.)');
+ if(v.sA!==v.sB)prob(0,`<span class="ruim">Só um lado como stub:</span> o tipo de área viaja no hello. <span class="med">Medido no EVE-NG (IOL 15.5):</span> o lado alterado derrubou na hora (<span class="mono">Adjacency forced to reset</span>); o outro, cerca de 35 s depois (<span class="mono">Dead timer expired</span>). Voltou a Full com a stub nos dois.`);
+ if(v.auA!==v.auB)prob(0,'<span class="ruim">Autenticação diferente:</span> os pacotes de um lado são rejeitados pelo outro e a vizinhança não se forma (configuração na aula 12.4).');
+ if(ip4(v.ridA)===ip4(v.ridB))prob(0,'<span class="ruim">Router IDs iguais:</span> o OSPF não forma adjacência entre roteadores com o mesmo RID. Configure <span class="mono">router-id</span> e reinicie o processo.');
+ if(etapa>3&&v.mA!==v.mB)prob(3,`<span class="med">MTU diferente</span> (${esc(v.mA)} e ${esc(v.mB)}): os hellos passam, mas a troca de DBD não avança. <span class="med">Medido no Lab 7.5 (Packet Tracer):</span> com <span class="mono">mtu 1400</span> na interface, o R2 ficou em <span class="mono">EXSTART/DR</span>; com <span class="mono">ip mtu 1400</span>, o PT não mostrou sintoma.`);
+ const est=["Down","Init","2-Way","ExStart","Exchange","Loading","Full"];let fim,ex;
+ if(etapa===0){fim="Down";ex="O vizinho não aparece (ou some depois do dead)."}
+ else if(etapa===3){fim="ExStart";ex="Preso entre ExStart e Exchange: sem bancos iguais, sem rotas por esse vizinho."}
+ else if(v.pp==="dd"){fim="2-Way";ex='<span class="ok">Normal:</span> dois DROTHERs ficam em 2-Way entre si; cada um é Full com o DR e o BDR. Saída: <span class="mono">2WAY/DROTHER</span>.'}
+ else if(v.pp==="p2p"){fim="Full";ex='<span class="ok">Adjacência completa</span>, sem eleição. Saída como no Lab 7.1: <span class="mono">FULL/ -</span>, com prioridade 0 na coluna Pri.'}
+ else{fim="Full";ex='<span class="ok">Adjacência completa</span> com o DR ou o BDR. Saída: <span class="mono">FULL/DR</span> ou <span class="mono">FULL/BDR</span>.'}
+ const idx=est.indexOf(fim),barra=est.map((s,i)=>`<span class="${i<=idx?(fim==="Full"||fim==="2-Way"?"ok":i===idx?"ruim":""):"muted"}">${s}</span>`).join(" → ");
+ return{barra,fim,ex,P}}
+
+/* ---------- Eleição DR/BDR ---------- */
+const melhor=(lst)=>lst.filter(r=>r.p>0).sort((x,y)=>y.p-x.p||y.n-x.n)[0]||null;
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const V=()=>{const o=$("vOut"),v={};VC.forEach(k=>{const e=$("v"+k);v[k]=e.type==="checkbox"?e.checked:e.value.trim()});
+  const r=vizinho(v);if(r.erro){o.innerHTML=r.erro.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");return}
+  o.innerHTML=`<p class="mono" style="margin:0">${r.barra}</p><p style="margin:6px 0 0"><b>Estado final: ${r.fim}.</b> ${r.ex}</p>${r.P.length?`<ul style="margin:6px 0 0">${r.P.map(x=>`<li>${x}</li>`).join("")}</ul>`:'<p style="margin:6px 0 0">Todos os parâmetros coincidem.</p>'}`};
+ VC.forEach(k=>{const e=$("v"+k);e[e.tagName==="SELECT"||e.type==="checkbox"?"onchange":"oninput"]=V});
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const x=b.dataset.v.split(";");VC.forEach((k,i)=>{const e=$("v"+k);if(e.type==="checkbox")e.checked=x[i]==="1";else e.value=x[i]});V()});
+ document.querySelector("[data-v]").click();
+
+ /* eleição */
+ let seg=null,log=[],mudou=false;
+ const le=()=>{const R=[],E=[];for(let i=1;i<=5;i++){if(!$("eu"+i).checked)continue;const rid=$("er"+i).value.trim(),p=$("ep"+i).value.trim();
+   const n=ip4(rid);if(n===null||n===0){E.push(`R${i}: RID no formato IPv4, diferente de 0.0.0.0.`);continue}
+   if(!inteiro(p,0,255)){E.push(`R${i}: prioridade de 0 a 255.`);continue}R.push({nome:"R"+i,rid,n,p:+p})}
+  const vistos={};R.forEach(r=>{if(vistos[r.n])E.push(`${vistos[r.n]} e ${r.nome} têm o mesmo RID: não formariam adjacência.`);vistos[r.n]=r.nome});
+  if(!E.length&&R.length<2)E.push("Marque pelo menos dois roteadores.");return{R,E}};
+ const elegeBDR=()=>{const c=melhor(seg.R.filter(r=>r!==seg.DR));seg.BDR=c};
+ const entra=(r)=>{seg.R.push(r);
+  if(!seg.DR&&!seg.BDR){const d=melhor(seg.R);seg.DR=d;if(d)elegeBDR()}
+  else if(!seg.DR&&seg.BDR){seg.DR=seg.BDR;elegeBDR()}
+  else if(seg.DR&&!seg.BDR)elegeBDR()};
+ const sai=(r)=>{seg.R=seg.R.filter(x=>x!==r);
+  if(seg.DR===r){seg.DR=seg.BDR;seg.BDR=null;if(!seg.DR)seg.DR=melhor(seg.R);elegeBDR()}
+  else if(seg.BDR===r)elegeBDR()};
+ const papel=r=>r===seg.DR?"DR":r===seg.BDR?"BDR":"DROTHER";
+ const pinta=()=>{const o=$("eOut");if(!seg){return}
+  const vs=$("eV").value,vw=seg.R.find(r=>r.nome===vs)||seg.R[0];
+  const sel=$("eV"),atual=vw?vw.nome:"";sel.innerHTML=seg.R.map(r=>`<option>${r.nome}</option>`).join("");sel.value=atual;
+  const sR=$("eS"),aS=sR.value;sR.innerHTML=seg.R.concat(seg.fora).map(r=>`<option>${r.nome}</option>`).join("");if([...sR.options].some(x=>x.value===aS))sR.value=aS;
+  const N=seg.R.length,full=seg.R.reduce((s,r,i)=>s+seg.R.slice(i+1).filter(q=>[r,q].some(x=>x===seg.DR||x===seg.BDR)).length,0);
+  const viz=vw?seg.R.filter(r=>r!==vw).map(r=>{const f=[vw,r].some(x=>x===seg.DR||x===seg.BDR);return`<tr class="mono"><td>${esc(r.rid)}</td><td>${r.p}</td><td>${f?"FULL":"2WAY"}/${papel(r)}</td></tr>`}).join(""):"";
+  o.innerHTML=`<table><tr><th>Roteador</th><th>RID</th><th>Pri</th><th>Papel</th></tr>${seg.R.map(r=>`<tr><td>${r.nome}</td><td class="mono">${esc(r.rid)}</td><td>${r.p}</td><td>${papel(r)==="DROTHER"?"DROTHER":"<b>"+papel(r)+"</b>"}</td></tr>`).join("")}${seg.fora.map(r=>`<tr class="muted"><td>${r.nome}</td><td class="mono">${esc(r.rid)}</td><td>${r.p}</td><td>fora (processo parado)</td></tr>`).join("")}</table>
+  ${seg.DR?"":'<p style="margin:6px 0 0"><span class="ruim">Sem DR:</span> todos com prioridade 0. Ninguém passa de 2-Way, e o segmento não troca LSAs.</p>'}
+  <h3 style="margin:10px 0 4px">show ip ospf neighbor no ${vw?vw.nome:"—"} (${vw?papel(vw):""})</h3><div class="tw"><table><tr><th>Neighbor ID</th><th>Pri</th><th>State</th></tr>${viz}</table></div>
+  <p style="margin:6px 0 0">${N} roteadores: ${full} adjacências Full, contra ${N*(N-1)/2} se todos fossem Full com todos.</p>
+  <p style="margin:6px 0 0"><b>Histórico:</b> ${log.map(esc).join(" → ")}</p>${mudou?'<p style="margin:6px 0 0"><span class="med">A configuração mudou depois da eleição:</span> os papéis só mudam quando o processo reinicia (a eleição não é preemptiva).</p>':""}`};
+ const liga=()=>{const o=$("eOut"),{R,E}=le();if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");seg=null;return}
+  seg={R:[],DR:null,BDR:null,fora:[]};mudou=false;
+  if($("eM").value==="juntos"){seg.R=R.slice();seg.DR=melhor(R);elegeBDR();log=["todos juntos"]}
+  else{R.forEach(r=>entra(r));log=["um de cada vez: "+R.map(r=>r.nome).join(", ")]}
+  pinta()};
+ $("eL").onclick=liga;$("eV").onchange=pinta;
+ $("eX").onclick=()=>{if(!seg)return;const nome=$("eS").value,r=seg.R.find(x=>x.nome===nome),f=seg.fora.find(x=>x.nome===nome);
+  if(r){const era=papel(r);sai(r);seg.fora.push(r);log.push(`${nome} parou (era ${era})`)}
+  else if(f){seg.fora=seg.fora.filter(x=>x!==f);const {R}=le(),novo=R.find(x=>x.nome===nome)||f;entra(novo);log.push(`${nome} voltou como ${papel(novo)}`)}
+  pinta()};
+ ["eu","er","ep"].forEach(p=>{for(let i=1;i<=5;i++){const e=$(p+i);e[e.type==="checkbox"?"onchange":"oninput"]=()=>{if(seg){mudou=true;pinta()}}}});
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const x=b.dataset.e.split("|");for(let i=1;i<=5;i++){const y=(x[i-1]||"").split(",");$("eu"+i).checked=!!x[i-1];$("er"+i).value=y[0]||`${i}.${i}.${i}.${i}`;$("ep"+i).value=y[1]||"1"}$("eM").value=b.dataset.m;liga();if(b.dataset.x){$("eS").value=b.dataset.x;$("eX").click();if(b.dataset.y){$("eX").click()}}});
+ document.querySelector("[data-e]").click();
+
+ /* router ID */
+ const RI=()=>{const o=$("iOut"),cfg=$("iC").value.trim(),lst=id=>$(id).value.split(/[\s,;]+/).filter(Boolean),lo=lst("iL"),fi=lst("iF"),at=$("iA").value.trim(),E=[];
+  if(cfg&&(ip4(cfg)===null||ip4(cfg)===0))E.push("router-id: formato IPv4, diferente de 0.0.0.0, ou vazio.");
+  [...lo.map(x=>["loopback",x]),...fi.map(x=>["física",x])].forEach(([t,x])=>{if(ip4(x)===null)E.push(`Endereço ${t} inválido: ${x}`)});
+  if(at&&ip4(at)===null)E.push("RID atual: formato IPv4 ou vazio.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");return}
+  const mx=l=>l.slice().sort((a,b)=>ip4(b)-ip4(a))[0];let rid,porq;
+  if(cfg){rid=cfg;porq="O <span class=\"mono\">router-id</span> configurado vence tudo"}
+  else if(lo.length){rid=mx(lo);porq=`É o maior endereço entre as loopbacks ativas (${lo.map(esc).join(", ")})`}
+  else if(fi.length){rid=mx(fi);porq=`É o maior endereço entre as interfaces físicas ativas (${fi.map(esc).join(", ")}). <span class="med">Frágil:</span> se essa interface cair e o processo reiniciar, o RID muda`}
+  else{o.innerHTML='<span class="ruim">Sem router-id e sem nenhuma interface IPv4 ativa, o processo OSPF não tem RID para iniciar.</span>';return}
+  let t=`<p style="margin:0">RID: <b class="mono">${esc(rid)}</b>. ${porq}.</p>`;
+  if(at&&ip4(at)!==ip4(rid))t+=`<p style="margin:6px 0 0"><span class="med">O processo já roda com ${esc(at)}.</span> O novo valor só vale depois de <span class="mono">clear ip ospf process</span> (responda <span class="mono">yes</span>), que derruba as vizinhanças deste roteador. Faça numa janela de manutenção.</p>`;
+  else if(at)t+='<p style="margin:6px 0 0">Igual ao RID atual: nada a fazer.</p>';
+  o.innerHTML=t};
+ ["iC","iL","iF","iA"].forEach(i=>$(i).oninput=RI);
+ document.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const x=b.dataset.i.split(";");["iC","iL","iF","iA"].forEach((i,k)=>$(i).value=x[k]||"");RI()});
+ document.querySelector("[data-i]").click()}
+
+const linhaV=(rot,k,tipo,extra)=>`<b>${rot}</b>${["A","B"].map(l=>tipo==="chk"?`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="v${k}${l}" aria-label="${rot} ${l}"> stub</label>`:tipo==="au"?`<select id="v${k}${l}" aria-label="${rot} ${l}"><option value="n">nenhuma</option><option value="k1">chave 1</option><option value="k2">chave 2</option></select>`:`<input type="text" id="v${k}${l}" aria-label="${rot} ${l}"${extra||""}>`).join("")}`;
+const linhaE=i=>`<input type="checkbox" id="eu${i}" aria-label="Usar R${i}"><b>R${i}</b><input type="text" id="er${i}" aria-label="RID do R${i}"><input type="text" id="ep${i}" inputmode="numeric" aria-label="Prioridade do R${i}"><span></span>`;
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.3 — Como o OSPF funciona: vizinhos, DR/BDR, LSAs e áreas",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.3 · Conteúdo da aula; medições dos Labs 7.1 e 7.5 e do EVE-NG",
+deck:window.DECK,
+mapa:{centro:["Vizinhança","OSPF"],ramos:[["Pacotes",["Hello","DBD, LSR, LSU","LSAck"]],["Estados",["2-Way entre DROTHERs","ExStart: MTU","Full"]],["Condições",["sub-rede e área","hello e dead","RID diferente"]],["Eleição",["prioridade, RID","não preemptiva","wait timer"]],["LSAs",["1 e 2 na área","3 do ABR","5 do ASBR"]],["Áreas",["área 0","resumo no ABR","stub: O*IA"]]]},
+anim:{html:`<div class="card"><h2>Os dois vizinhos se entendem?</h2>
+<div class="par"><span></span><b>Lado A</b><b>Lado B</b>${linhaV("IP/prefixo","ip")}${linhaV("Área","ar")}${linhaV("Hello (s)","h","",' inputmode="numeric"')}${linhaV("Dead (s)","d","",' inputmode="numeric"')}${linhaV("Tipo de área","s","chk")}${linhaV("Autenticação","au","au")}${linhaV("Router ID","rid")}${linhaV("MTU","m","",' inputmode="numeric"')}</div>
+<div class="form"><label for="vpp">Papéis</label><select id="vpp"><option value="dr">um deles é DR ou BDR</option><option value="dd">os dois são DROTHER</option><option value="p2p">ponto a ponto</option></select></div>
+<div class="ops"><button class="btn sec" data-v="10.0.123.1/24;10.0.123.3/24;0;0;10;10;40;40;0;0;n;n;1.1.1.1;3.3.3.3;1500;1500;dr">Tudo certo</button><button class="btn sec" data-v="10.0.123.1/24;10.0.123.2/24;0;0;10;10;40;40;0;0;n;n;1.1.1.1;2.2.2.2;1500;1500;dd">Dois DROTHER</button><button class="btn sec" data-v="10.0.34.1/30;10.0.34.2/30;0;0;10;5;40;20;0;0;n;n;3.3.3.3;4.4.4.4;1500;1500;p2p">Hello 5 (Lab 7.5)</button><button class="btn sec" data-v="10.0.123.2/24;10.0.123.3/24;0;0;10;10;40;40;0;0;n;n;2.2.2.2;3.3.3.3;1400;1500;dr">MTU 1400 (Lab 7.5)</button><button class="btn sec" data-v="10.0.23.1/30;10.0.23.2/30;1;1;10;10;40;40;1;0;n;n;2.2.2.2;3.3.3.3;1500;1500;p2p">Stub num lado</button><button class="btn sec" data-v="10.0.34.1/30;10.0.34.2/30;0;1;10;10;40;40;0;0;n;n;3.3.3.3;4.4.4.4;1500;1500;p2p">Áreas diferentes</button><button class="btn sec" data-v="10.0.34.1/30;10.0.34.2/30;0;0;10;10;40;40;0;0;n;n;3.3.3.3;3.3.3.3;1500;1500;p2p">RID igual</button><button class="btn sec" data-v="10.0.123.1/24;10.0.123.2/25;0;0;10;10;40;40;0;0;n;n;1.1.1.1;2.2.2.2;1500;1500;dr">Máscara diferente</button><button class="btn sec" data-v="10.0.34.1/30;10.0.34.2/30;0;0;10;10;40;40;0;0;n;n;3.3.3.3;4.4.4.4;1500;1500;p2p">Ponto a ponto</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os sintomas marcados como medidos vêm das fichas dos Labs 7.5 e do exemplo 7.3.2 no EVE-NG. Os demais seguem o texto da aula.</p></div>
+<div class="card"><h2>Eleição no segmento</h2>
+<div class="el"><b>Usar</b><b></b><b>RID</b><b>Prioridade</b><span></span>${[1,2,3,4,5].map(linhaE).join("")}</div>
+<div class="form"><label for="eM">Como ligam</label><select id="eM"><option value="juntos">todos juntos (dentro do wait timer)</option><option value="seq">um de cada vez, na ordem da lista</option></select></div>
+<div class="ops"><button class="btn" id="eL">Ligar / reiniciar todos</button></div>
+<div class="form"><label for="eS">Parar ou religar</label><select id="eS"></select></div>
+<div class="ops"><button class="btn sec" id="eX">Parar / religar o processo</button></div>
+<div class="form"><label for="eV">Ver vizinhos do</label><select id="eV"></select></div>
+<div class="ops"><button class="btn sec" data-e="1.1.1.1,1|2.2.2.2,1|3.3.3.3,1" data-m="juntos">Lab 7.1: juntos</button><button class="btn sec" data-e="1.1.1.1,1|2.2.2.2,1|3.3.3.3,1" data-m="seq">Lab 7.1: um de cada vez</button><button class="btn sec" data-e="1.1.1.1,255|2.2.2.2,1|3.3.3.3,1" data-m="seq">Lab 7.1: R1 255, reinício</button><button class="btn sec" data-e="1.1.1.1,1|2.2.2.2,1|3.3.3.3,1|4.4.4.4,1|5.5.5.5,1" data-m="juntos" data-x="R5" data-y="1">DR cai e volta</button><button class="btn sec" data-e="1.1.1.1,0|2.2.2.2,0|3.3.3.3,200|4.4.4.4,150|5.5.5.5,0" data-m="juntos">Projeto: acesso com 0</button></div>
+<div class="reco" id="eOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo simplificado da RFC 2328: quem entra com DR e BDR já eleitos vira DROTHER; se o DR sai, o BDR assume e elege-se um BDR novo. No Lab 7.1, os resultados medidos foram R3 DR e R2 BDR (juntos), R1 DR (um de cada vez) e R1 DR, R2 BDR, R3 DROTHER (prioridade 255, R3 reiniciado por último).</p></div>
+<div class="card"><h2>Qual será o router ID?</h2>
+<div class="form"><label for="iC">router-id</label><input type="text" id="iC" placeholder="vazio = não configurado">
+<label for="iL">Loopbacks ativas</label><input type="text" id="iL" placeholder="separadas por vírgula">
+<label for="iF">Físicas ativas</label><input type="text" id="iF" placeholder="separadas por vírgula">
+<label for="iA">RID atual</label><input type="text" id="iA" placeholder="vazio = processo novo"></div>
+<div class="ops"><button class="btn sec" data-i="1.1.1.1;10.255.0.1;10.0.123.1, 10.1.1.1;">Configurado</button><button class="btn sec" data-i=";10.255.0.1, 10.255.0.9;10.0.123.1;">Só loopbacks</button><button class="btn sec" data-i=";;10.0.123.1, 10.1.1.1, 192.0.2.1;">Só físicas</button><button class="btn sec" data-i="1.1.1.1;;10.0.123.1;10.0.123.1">Mudei o router-id</button></div>
+<div class="reco" id="iOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Pacotes</h2><table><tr><th>Tipo</th><th>Pacote</th></tr><tr><td>1</td><td>Hello</td></tr><tr><td>2</td><td>DBD</td></tr><tr><td>3</td><td>LSR</td></tr><tr><td>4</td><td>LSU</td></tr><tr><td>5</td><td>LSAck</td></tr></table></div>
+<div class="card"><h2>Sintoma → onde olhar</h2><table><tr><th>Sintoma</th><th>Causa provável</th></tr><tr><td>Vizinho não aparece</td><td>Sub-rede, máscara, área, hello/dead, autenticação, stub, RID</td></tr><tr><td>Preso em ExStart/Exchange</td><td>MTU</td></tr><tr><td>2-Way</td><td>Normal entre DROTHERs</td></tr><tr><td>FULL/ -</td><td>Ponto a ponto</td></tr></table></div>
+<div class="card"><h2>LSAs e rotas</h2><table><tr><th>LSA</th><th>Na tabela</th></tr><tr><td>1 e 2</td><td>O</td></tr><tr><td>3</td><td>O IA</td></tr><tr><td>5</td><td>O E2 / O E1 (O*E2 para a padrão)</td></tr><tr><td>Padrão na stub</td><td>O*IA</td></tr></table></div>`,
+sim:{titulo:"Simulação: lendo a vizinhança",intro:"Escolha a melhor resposta.",fim:"Parâmetros, papel, ou comportamento normal?",casos:[
+{p:"👥 Num segmento com cinco roteadores, R4 e R5 estão em 2WAY/DROTHER entre si.",o:["Normal","Problema de MTU"],c:0,e:"Entre DROTHERs, 2-Way é o fim."},
+{p:"⬆️ Pus prioridade 255 no R1 e ele continua DROTHER.",o:["Falta reiniciar o processo","A prioridade máxima é 100"],c:0,e:"Medido no Lab 7.1."},
+{p:"🧱 Vizinho preso em EXSTART.",o:["MTU diferente","Área diferente"],c:0,e:"Área diferente nem chega a 2-Way."},
+{p:"⏱️ A vizinhança cai cerca de 30 s depois de mudar o hello num lado.",o:["Temporizadores diferentes","Eleição de DR"],c:0,e:"Dead timer expired (Lab 7.5)."},
+{p:"🔌 O primeiro roteador configurado virou DR, mesmo com o menor RID.",o:["Eleição não preemptiva","RID errado"],c:0,e:"Quem entra depois aceita o DR."},
+{p:"🌐 O R1 vê 0.0.0.0/0 como O*E2.",o:["Externa, de um ASBR","Interna de outra área"],c:0,e:"default-information originate."},
+{p:"🏝️ Numa área stub, a rota padrão aparece como:",o:["O*IA","O*E2"],c:0,e:"LSA tipo 3 do ABR."},
+{p:"🔗 Enlace com só dois roteadores Ethernet.",o:["ip ospf network point-to-point","Prioridade 0 nos dois"],c:0,e:"Sem eleição e sem LSA 2."}]},
+quiz:[
+{p:"O OSPF é o protocolo IP número:",o:["89","88","112"],c:0,e:"88 é o EIGRP, e 112, o VRRP. O OSPF não usa TCP nem UDP."},
+{p:"Multicast de todos os roteadores OSPF:",o:["224.0.0.5","224.0.0.6","224.0.0.9"],c:0,e:"224.0.0.6 é só para o DR e o BDR."},
+{p:"Pacote que confirma o recebimento de LSAs:",o:["LSAck","LSR","DBD"],c:0,e:"Sem TCP, o próprio OSPF precisa confirmar."},
+{p:"Estado final entre dois DROTHERs:",o:["2-Way","Full","ExStart"],c:0,e:"Eles só chegam a Full com o DR e o BDR."},
+{p:"MTU diferente prende a vizinhança em:",o:["ExStart/Exchange","Init","Down"],c:0,e:"Os hellos passam, mas o DBD com MTU maior é rejeitado."},
+{p:"Dead padrão em Ethernet:",o:["40 s","10 s","30 s"],c:0,e:"São quatro vezes o hello, de 10 s."},
+{p:"Sem router-id, o RID vem primeiro de:",o:["Maior loopback ativa","Maior física","Menor loopback"],c:0,e:"As interfaces físicas só entram se não houver loopback ativa."},
+{p:"Prioridade que nunca vira DR:",o:["0","1","255"],c:0,e:"Com 0, o roteador não participa da eleição."},
+{p:"LSA gerado pelo DR do segmento:",o:["Tipo 2","Tipo 1","Tipo 5"],c:0,e:"O tipo 1 é de todo roteador; o 3, do ABR; o 5, do ASBR."},
+{p:"A rota padrão vinda de default-information originate aparece como:",o:["O*E2","O*IA","S*"],c:0,e:"É externa, tipo 2 por padrão; o asterisco indica rota padrão candidata."}],
+flash:[["Protocolo 89","OSPF direto sobre o IP."],["224.0.0.5","Todos os roteadores OSPF."],["224.0.0.6","DR e BDR."],["Hello","Descobre e mantém vizinhos."],["2-Way","Fim entre DROTHERs."],["ExStart preso","MTU diferente."],["Hello/Dead","10 e 40 s."],["Router ID","router-id → loopback → física."],["clear ip ospf process","Aplica o RID e a eleição."],["DR/BDR","Prioridade, depois RID."],["Não preemptiva","Quem chega depois aceita."],["Wait timer","40 s ouvindo antes de eleger."],["LSA 1/2","Router / Network."],["LSA 3/5","Summary / External."],["Stub","Padrão como O*IA."]],
+pratica:{aba:"Lab 7.1",html:`<div class="card"><h2>Lab 7.1 — OSPFv2 em área única, DR/BDR e rota padrão</h2>
+<p class="aviso"><b>Situação:</b> executado no Packet Tracer 9.0.1 em 03/12/2026 e aprovado. As correções da ficha (custos a 100 Mb/s, sequência rápida no passo 3) estão no texto do lab. A configuração detalhada é da aula 7.4; aqui interessa a vizinhança. Ficha: <span class="mono">etapa3/fichas/lab-7.1.md</span>.</p>
+<ol><li>Configure R1, R2 e R3 no segmento compartilhado e observe quem virou DR (<span class="mono">show ip ospf neighbor</span>).</li>
+<li>Reinicie o processo nos três em menos de 40 s (<span class="mono">clear ip ospf process</span>, responda <span class="mono">yes</span>) e compare.</li>
+<li>Confira o R3–R4 em ponto a ponto.</li>
+<li>Prioridade 255 no R1: o que muda antes e depois do reinício?</li>
+<li><span class="mono">show ip ospf database</span>: conte os LSAs de cada tipo.</li></ol>
+<table><tr><th>Passo</th><th>Medido no PT</th></tr><tr><td>Um de cada vez</td><td>R1 (primeiro) DR; R2 BDR; R3 DROTHER</td></tr><tr><td>Reinício rápido</td><td>R3 DR, R2 BDR, R1 DROTHER (cerca de 45 s)</td></tr><tr><td>R3–R4</td><td class="mono">4.4.4.4 0 FULL/ -</td></tr><tr><td>Prioridade 255</td><td>Nada até reiniciar; depois R1 DR</td></tr><tr><td>Base</td><td>4 × tipo 1; 1 × tipo 2 (do DR); 1 × tipo 5 (0.0.0.0, do R2)</td></tr></table>
+<h3>Critério de aprovação</h3><p>Explicar cada papel observado pela prioridade, pelo RID e pela ordem em que os roteadores entraram, e associar cada LSA da base ao roteador que o gerou.</p></div>`}
+});
+</script>
+</body>
+</html>

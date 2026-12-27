@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+.rt{display:grid;grid-template-columns:auto minmax(0,1.4fr) minmax(0,.7fr) minmax(0,.9fr) minmax(0,1.3fr);gap:4px 6px;align-items:center;font-size:13px;margin-top:8px}
+.rt input,.rt select{font:12px ui-monospace,Consolas,monospace;padding:2px 4px;border-radius:6px;width:100%;box-sizing:border-box;min-width:0}
+.rt b{font-size:12px}
+.laco{background:rgba(220,38,38,.12)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const inteiro=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b;
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+/* Vetor de distâncias com três nós (A, B, C), destino C. Atualizações alternadas, como na narração do Kurose (5.2.2). */
+function dv(c,mud,pois,rip){const INF=rip?16:Infinity,cap=x=>rip?Math.min(x,16):x,sh=x=>x>=INF?"∞":String(x);
+ const st={A:{d:cap(c.AC),nh:"C"},B:{d:cap(c.BC),nh:"C"}};
+ const viz={A:"B",B:"A"},dir={A:"AC",B:"BC"};
+ const anun=(de)=>pois&&st[de].nh===viz[de]?INF:st[de].d;
+ function upd(X,reg){const v=viz[X],dr=cap(c[dir[X]]),an=anun(v),via=cap(c.AB+an);
+  const op=[{nh:"C",d:dr},{nh:v,d:via}],m=Math.min(dr,via);
+  let esc_=op.find(o=>o.nh===st[X].nh&&o.d===m)||op.find(o=>o.d===m);
+  const novo=m>=INF?{d:INF,nh:"—"}:{d:m,nh:esc_.nh};
+  const mudou=novo.d!==st[X].d||novo.nh!==st[X].nh;st[X]=novo;
+  if(reg)reg.push({X,conta:`mín(direto ${sh(dr)}, ${c.AB} + ${sh(an)}${an>=INF&&pois&&st[v].nh===X?" envenenado":""} de ${v}) = ${sh(novo.d)}${novo.nh==="—"?"":novo.nh==="C"?" direto":" via "+novo.nh}`,d:novo.d,nh:novo.nh,laco:st.A.nh==="B"&&st.B.nh==="A",mudou});
+  return mudou}
+ /* convergência inicial */
+ let semMud=0,X="A",n=0;while(semMud<2&&n<4000){semMud=upd(X)?0:semMud+1;X=viz[X];n++}
+ const ini={A:{...st.A},B:{...st.B}};
+ c[mud.l]=mud.v;
+ const reg=[];X=mud.l==="AC"?"A":"B";semMud=0;n=0;
+ while(semMud<2&&n<2000){semMud=upd(X,reg)?0:semMud+1;X=viz[X];n++}
+ return{ini,reg,fim:st,conv:semMud>=2,sh}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const D=()=>{const o=$("dOut"),v={AB:$("kAB").value,BC:$("kBC").value,AC:$("kAC").value},nv=$("kN").value,rip=$("kR").checked,lim=rip?16:999;
+  for(const k in v)if(!inteiro(v[k],1,lim)){o.innerHTML=`<span class="ruim">Cada custo é um inteiro de 1 a ${lim}${rip?" (no RIP, a métrica é a contagem de saltos, e 16 quer dizer sem caminho)":""}.</span>`;return}
+  if(!inteiro(nv,1,rip?16:9999)){o.innerHTML=`<span class="ruim">O novo custo é um inteiro de 1 a ${rip?"16 (16 = enlace inalcançável)":"9999"}.</span>`;return}
+  const l=$("kL").value,c={AB:+v.AB,BC:+v.BC,AC:+v.AC};
+  if(c[l]===+nv){o.innerHTML='<span class="med">O novo custo é igual ao atual: nada muda.</span>';return}
+  const r=dv(c,{l,v:+nv},$("kP").checked,rip),sh=r.sh,via=s=>s.nh==="—"?"inalcançável":s.nh==="C"?"direto":"via "+s.nh;
+  const muds=r.reg.filter(x=>x.mudou).length,lacos=r.reg.filter(x=>x.laco).length;
+  const linha=(x,i)=>`<tr class="${x.laco?"laco":""}"><td class="mono">${i+1}</td><td>${x.X}</td><td class="mono">${x.conta}</td><td>${x.laco?'<span class="ruim">laço A↔B</span>':"—"}</td></tr>`;
+  let corpo;if(r.reg.length>40){corpo=r.reg.slice(0,20).map(linha).join("")+`<tr><td colspan="4" class="muted">… ${r.reg.length-30} atualizações omitidas …</td></tr>`+r.reg.slice(-10).map((x,k)=>linha(x,r.reg.length-10+k)).join("")}else corpo=r.reg.map(linha).join("");
+  o.innerHTML=`<p style="margin:0 0 6px"><b>Antes:</b> A chega a C com ${sh(r.ini.A.d)} (${via(r.ini.A)}); B, com ${sh(r.ini.B.d)} (${via(r.ini.B)}). <b>Mudança:</b> ${l[0]}–${l[1]} passa de ${v[l]} a ${nv}.</p>
+  <table><tr><th>#</th><th>Quem</th><th>Conta</th><th>Laço?</th></tr>${corpo}</table>
+  <p style="margin:6px 0 0">${r.conv?`<b>Convergiu:</b> A com ${sh(r.fim.A.d)} (${via(r.fim.A)}), B com ${sh(r.fim.B.d)} (${via(r.fim.B)}). ${muds} atualizaç${muds===1?"ão":"ões"} com mudança${lacos?`; <span class="ruim">${lacos} com os pacotes em laço entre A e B</span>`:"; nenhum laço"}.`:`<span class="ruim">Não convergiu em 2000 atualizações:</span> a contagem ao infinito continua. Ligue o reverso envenenado ou o limite do RIP.`}${rip&&r.reg.some(x=>x.d>=16)?" No RIP, 16 encerra a contagem: a rede fica inalcançável em vez de contar para sempre.":""}</p>`};
+ ["kAB","kBC","kAC","kN"].forEach(i=>$(i).oninput=D);["kL","kP","kR"].forEach(i=>$(i).onchange=D);
+ document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const v=b.dataset.k.split(",");["kAB","kBC","kAC","kL","kN"].forEach((i,k)=>$(i).value=v[k]);$("kP").checked=v[5]==="1";$("kR").checked=v[6]==="1";D()});D();
+
+ const AD={con:0,est:1,ebgp:20,eigrp:90,ospf:110,isis:115,rip:120,ibgp:200};
+ const NOME={con:"Conectada",est:"Estática",ebgp:"eBGP",eigrp:"EIGRP",ospf:"OSPF",isis:"IS-IS",rip:"RIP",ibgp:"iBGP"};
+ const R=()=>{const o=$("rOut"),L=[];
+  for(let i=1;i<=4;i++){if(!$("u"+i).checked)continue;const t=$("t"+i).value,a=$("a"+i).value,m=$("m"+i).value,h=$("h"+i).value.trim();
+   if(!inteiro(a,0,255)){o.innerHTML=`<span class="ruim">Linha ${i}: a AD é um inteiro de 0 a 255.</span>`;return}
+   if(!inteiro(m,0,4294967295)){o.innerHTML=`<span class="ruim">Linha ${i}: a métrica é um inteiro a partir de 0.</span>`;return}
+   if(/[<>"'&]/.test(h)){o.innerHTML=`<span class="ruim">Linha ${i}: use só letras, números, pontos e barras no próximo salto.</span>`;return}
+   L.push({i,t,a:+a,m:+m,h:h||"—"})}
+  if(!L.length){o.innerHTML='<span class="med">Marque pelo menos uma rota.</span>';return}
+  const val=L.filter(x=>x.a<255),fora=L.filter(x=>x.a===255);
+  if(!val.length){o.innerHTML='<span class="ruim">Todas as rotas têm AD 255: nenhuma entra na tabela.</span>';return}
+  const mA=Math.min(...val.map(x=>x.a)),gA=val.filter(x=>x.a===mA),tipos=[...new Set(gA.map(x=>x.t))];
+  let msg,inst=[];
+  if(tipos.length>1){msg=`<span class="ruim">Empate de AD ${mA} entre fontes diferentes (${tipos.map(t=>NOME[t]).join(", ")}).</span> Evite essa situação: a AD existe justamente para desempatar fontes, e o resultado do empate depende da implementação.`}
+  else{const mM=Math.min(...gA.map(x=>x.m));inst=gA.filter(x=>x.m===mM);
+   msg=`Vence <b>${NOME[tipos[0]]}</b>, pela menor AD (${mA}).${gA.length>1?` Entre as ${gA.length} rotas ${NOME[tipos[0]]}, decide a métrica: ${mM}.`:""}${inst.length>1?` <span class="ok">Empate na métrica: ${inst.length} próximos saltos (ECMP).</span>`:""}`;
+   const perdeu=val.filter(x=>x.a>mA&&x.m<mM);if(perdeu.length)msg+=` <span class="med">Repare:</span> ${perdeu.map(x=>NOME[x.t]+" tinha métrica "+x.m).join(", ")}, menor, e perdeu mesmo assim: métricas de protocolos diferentes não se comparam.`;
+   const res=val.filter(x=>x.a>mA);if(res.length)msg+=` Fica${res.length>1?"m":""} de reserva: ${res.map(x=>`${NOME[x.t]} (AD ${x.a})`).join(", ")}. Se a vencedora sair da tabela, a de menor AD entre elas entra.`}
+  const cod={con:"C",est:"S",ebgp:"B",eigrp:"D",ospf:"O",isis:"i",rip:"R",ibgp:"B"};
+  o.innerHTML=`<table><tr><th>Linha</th><th>Fonte</th><th>[AD/métrica]</th><th>Próximo salto</th><th>Resultado</th></tr>${L.map(x=>`<tr><td>${x.i}</td><td>${NOME[x.t]}</td><td class="mono">[${x.a}/${x.m}]</td><td class="mono">${esc(x.h)}</td><td>${x.a===255?'<span class="ruim">nunca entra (255)</span>':inst.includes(x)?'<span class="ok">instalada</span>':"fora da tabela"}</td></tr>`).join("")}</table>
+  <p style="margin:6px 0 0">${msg}</p>${inst.length?`<p class="mono" style="margin:6px 0 0">${inst.map((x,k)=>`${k?"&nbsp;&nbsp;":cod[x.t]+" 10.4.4.0/24 "}[${x.a}/${x.m}] via ${esc(x.h)}`).join("<br>")}</p>`:""}<p class="muted" style="margin:6px 0 0">Todas as linhas oferecem o mesmo prefixo, 10.4.4.0/24; prefixos diferentes não competem (o mais longo vence, aula 4.5). A AD vem da tabela da aula 4.5 e pode ser editada, como numa rota flutuante.</p>`};
+ for(let i=1;i<=4;i++){$("t"+i).onchange=()=>{$("a"+i).value=AD[$("t"+i).value];R()};["a","m","h"].forEach(p=>$(p+i).oninput=R);$("u"+i).onchange=R}
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const rows=b.dataset.r.split("|");for(let i=1;i<=4;i++){const v=(rows[i-1]||"").split(";");$("u"+i).checked=!!rows[i-1];if(rows[i-1]){$("t"+i).value=v[0];$("a"+i).value=v[1];$("m"+i).value=v[2];$("h"+i).value=v[3]}}R()});
+ document.querySelector("[data-r]").click()}
+
+const linhaRota=i=>`<input type="checkbox" id="u${i}" aria-label="Usar a linha ${i}"><select id="t${i}" aria-label="Fonte da linha ${i}"><option value="con">Conectada</option><option value="est">Estática</option><option value="ebgp">eBGP</option><option value="eigrp">EIGRP</option><option value="ospf">OSPF</option><option value="isis">IS-IS</option><option value="rip">RIP</option><option value="ibgp">iBGP</option></select><input type="text" id="a${i}" inputmode="numeric" aria-label="AD da linha ${i}"><input type="text" id="m${i}" inputmode="numeric" aria-label="Métrica da linha ${i}"><input type="text" id="h${i}" aria-label="Próximo salto da linha ${i}">`;
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.1 — Roteamento dinâmico: estado de enlace e vetor de distâncias",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.1 · Conteúdo da aula; medições dos Labs 7.1 e 7.2",
+deck:window.DECK,
+mapa:{centro:["Roteamento","dinâmico"],ramos:[["Controle",["por roteador","centralizado (SDN)","plano de controle"]],["Estado de enlace",["inunda os enlaces","mapa inteiro","Dijkstra"]],["Vetor de distâncias",["só vizinhos","Bellman-Ford","convergência lenta"]],["Problemas",["contagem ao infinito","laço temporário","erro que se espalha"]],["Defesas",["horizonte dividido","reverso envenenado","16 no RIP"]],["Escolha da rota",["IGP × EGP","AD entre fontes","métrica dentro"]]]},
+anim:{html:`<div class="card"><h2>Vetor de distâncias passo a passo</h2>
+<p class="muted" style="margin:0">Roteadores A, B e C; destino: a rede de C.</p>
+<div class="form"><label for="kAB">Custo A–B</label><input type="text" id="kAB" inputmode="numeric" value="1">
+<label for="kBC">Custo B–C</label><input type="text" id="kBC" inputmode="numeric" value="3">
+<label for="kAC">Custo A–C</label><input type="text" id="kAC" inputmode="numeric" value="6">
+<label for="kL">Enlace que muda</label><select id="kL"><option value="BC">B–C</option><option value="AC">A–C</option><option value="AB">A–B</option></select>
+<label for="kN">Novo custo</label><input type="text" id="kN" inputmode="numeric" value="50">
+<label for="kP">Defesa</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="kP"> reverso envenenado</label>
+<label for="kR">RIP</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="kR"> 16 = inalcançável</label></div>
+<div class="ops"><button class="btn sec" data-k="1,3,6,BC,50,0,0">Exemplo 7.1.1</button><button class="btn sec" data-k="1,3,6,BC,50,1,0">… com reverso</button><button class="btn sec" data-k="1,4,50,BC,60,0,0">Kurose: 4 → 60</button><button class="btn sec" data-k="1,4,50,BC,60,1,0">Kurose com reverso</button><button class="btn sec" data-k="1,4,50,BC,1,0,0">Boa notícia: 4 → 1</button><button class="btn sec" data-k="1,1,16,BC,16,0,1">RIP: C some</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo: A e B recalculam alternadamente, cada um com o último anúncio do outro; com empate, cada um mantém o próximo salto que já usava. No preset do Kurose, A faz o papel de z, B o de y e C o de x; o simulador conta cada recálculo, e o Kurose descreve o mesmo laço como 44 trocas de mensagens: muda só a forma de contar. Em "RIP: C some", A–C = 16 quer dizer que A não tem enlace com C.</p></div>
+<div class="card"><h2>Qual rota entra na tabela?</h2>
+<div class="rt"><b>Usar</b><b>Fonte</b><b>AD</b><b>Métrica</b><b>Próximo salto</b>${[1,2,3,4].map(linhaRota).join("")}</div>
+<div class="ops"><button class="btn sec" data-r="rip;120;2;10.0.12.2|ospf;110;2100;10.0.123.3">Migração RIP → OSPF</button><button class="btn sec" data-r="ospf;110;1020;10.0.12.2|ospf;110;1020;10.0.14.2">Lab 7.2: ECMP</button><button class="btn sec" data-r="ospf;110;1020;10.0.12.2|ospf;110;1100;10.0.14.2">Lab 7.2: custos</button><button class="btn sec" data-r="ospf;110;1020;10.0.12.2|est;130;0;10.0.14.2">Flutuante de reserva</button><button class="btn sec" data-r="ospf;110;1020;10.0.12.2|est;1;0;10.0.14.2">Estática esquecida</button></div>
+<div class="reco" id="rOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>As duas famílias</h2><table><tr><th></th><th>Estado de enlace</th><th>Vetor de distâncias</th></tr><tr><td>Conhece</td><td>Topologia da área</td><td>Anúncios dos vizinhos</td></tr><tr><td>Algoritmo</td><td>Dijkstra</td><td>Bellman-Ford</td></tr><tr><td>Exemplos</td><td>OSPF, IS-IS</td><td>RIP (e a origem do EIGRP)</td></tr></table></div>
+<div class="card"><h2>Defesas do vetor de distâncias</h2><table><tr><th>Técnica</th><th>Faz</th></tr><tr><td>Horizonte dividido</td><td>Não devolve a rota a quem a ensinou</td></tr><tr><td>Reverso envenenado</td><td>Devolve com custo ∞</td></tr><tr><td>Infinito = 16 (RIP)</td><td>Encerra a contagem</td></tr><tr><td>Limite</td><td>Não resolve laços de 3 ou mais</td></tr></table></div>
+<div class="card"><h2>AD</h2><table><tr><th>Fonte</th><th>AD</th></tr><tr><td>Conectada · estática</td><td>0 · 1</td></tr><tr><td>eBGP · EIGRP</td><td>20 · 90</td></tr><tr><td>OSPF · IS-IS · RIP</td><td>110 · 115 · 120</td></tr><tr><td>iBGP · não confiável</td><td>200 · 255</td></tr></table></div>`,
+sim:{titulo:"Simulação: escolhas de roteamento",intro:"Escolha a melhor resposta.",fim:"AD entre fontes; métrica dentro da fonte.",casos:[
+{p:"🔀 RIP oferece 10.4.4.0 com 2 saltos; OSPF, com custo 2100.",o:["Entra a do OSPF: AD 110 < 120","Entra a do RIP: 2 < 2100"],c:0,e:"Métricas de protocolos diferentes não se comparam."},
+{p:"⚖️ Duas rotas OSPF de custo 1020.",o:["As duas entram (ECMP)","Só a mais antiga"],c:0,e:"Medido no Lab 7.2."},
+{p:"📌 Uma estática esquecida (AD 1) e o OSPF para a mesma rede.",o:["A estática vence e o OSPF fica de fora","O OSPF vence por ser dinâmico"],c:0,e:"AD 1 ganha de 110."},
+{p:"🛟 Quero uma estática só para quando o OSPF falhar.",o:["Flutuante: AD acima de 110","AD 1"],c:0,e:"Ela só entra se o OSPF sair."},
+{p:"🐌 No vetor de distâncias, um enlace piorou e os custos sobem de 1 em 1.",o:["Contagem ao infinito","Convergência normal"],c:0,e:"Más notícias andam devagar."},
+{p:"☠️ Como evitar o laço entre dois vizinhos?",o:["Reverso envenenado","Aumentar a AD"],c:0,e:"Anuncia ∞ de volta."},
+{p:"🔺 O laço envolve três roteadores.",o:["O reverso envenenado não resolve","Resolve igual"],c:0,e:"Só resolve entre dois vizinhos."},
+{p:"🏢 Rede corporativa com roteadores de vários fabricantes.",o:["OSPF: padrão aberto","EIGRP"],c:0,e:"RFC 2328."}]},
+quiz:[
+{p:"No estado de enlace, cada roteador conhece:",o:["A topologia da área","Só os vizinhos","Só a rota padrão"],c:0,e:"Os anúncios são inundados pela área, e todos montam o mesmo mapa."},
+{p:"O vetor de distâncias usa:",o:["Bellman-Ford","Dijkstra","Spanning tree"],c:0,e:"Dijkstra é do estado de enlace; spanning tree é da camada 2."},
+{p:"A–B = 1, B–C = 3, A–C = 6: A chega a C com:",o:["4, via B","6, direto","3"],c:0,e:"1 + 3 = 4, menor que os 6 do enlace direto."},
+{p:"Contagem ao infinito acontece quando um custo:",o:["Aumenta","Diminui","Fica igual"],c:0,e:"Custo que diminui se espalha em poucas trocas."},
+{p:"Reverso envenenado anuncia a rota de volta com:",o:["Custo infinito","Custo zero","Nada"],c:0,e:"Não anunciar nada é o horizonte dividido simples."},
+{p:"No RIP, o infinito é:",o:["16","15","255"],c:0,e:"15 é o maior número de saltos válido."},
+{p:"AD do OSPF:",o:["110","120","90"],c:0,e:"120 é o RIP, e 90, o EIGRP interno."},
+{p:"Dentro do mesmo protocolo, decide:",o:["A métrica","A AD","O próximo salto"],c:0,e:"A AD só compara fontes diferentes."},
+{p:"Protocolo entre organizações:",o:["BGP (EGP)","OSPF","RIP"],c:0,e:"OSPF e RIP são IGP: ficam dentro da organização."},
+{p:"Em [110/2100], o 2100 é:",o:["A métrica","A AD","O tempo"],c:0,e:"O primeiro número, 110, é a AD."}],
+flash:[["Roteamento dinâmico","Descobre, calcula e reage sozinho."],["Estado de enlace","Inunda enlaces; mapa inteiro."],["Dijkstra","Cálculo local do estado de enlace."],["Vetor de distâncias","Tabela só para os vizinhos."],["Bellman-Ford","D(y) = mín{c(x,v) + Dv(y)}."],["Contagem ao infinito","Más notícias devagar; laço."],["Horizonte dividido","Não devolve a rota."],["Reverso envenenado","Devolve com ∞."],["16","Infinito do RIP."],["IGP","Dentro de um sistema autônomo."],["EGP","Entre organizações: BGP."],["AD","Desempata fontes."],["OSPF 110","RIP 120."],["ECMP","Custos iguais, vários saltos."],["Flutuante","Estática com AD alta."]],
+pratica:{aba:"Leitura",html:`<div class="card"><h2>Leitura dos Labs 7.1 e 7.2</h2>
+<p class="aviso"><b>Situação:</b> a aula não tem laboratório próprio. Os Labs 7.1 e 7.2 foram executados no Packet Tracer 9.0.1 em 03/12/2026 e aprovados, cada um com um ajuste de texto (custos de LAN a 100 Mb/s). A configuração do OSPF é das aulas 7.4 e seguintes; aqui só se lê o resultado. Fichas em <span class="mono">etapa3/fichas/lab-7.1.md</span> e <span class="mono">lab-7.2.md</span>.</p>
+<table><tr><th>Saída medida</th><th>O que mostra</th></tr>
+<tr><td class="mono">O 10.4.4.0 [110/2100] via 10.0.123.3</td><td>Rota aprendida por OSPF: AD 110, métrica 2100</td></tr>
+<tr><td class="mono">O*E2 0.0.0.0/0 [110/1] via 10.0.123.2</td><td>Rota padrão divulgada pelo OSPF, ainda com AD 110</td></tr>
+<tr><td class="mono">metric 1020 … via 10.0.12.2 e via 10.0.14.2</td><td>Dois caminhos de custo igual: ECMP</td></tr>
+<tr><td class="mono">ping -n 60: 59 recebidos, 1 perdido</td><td>Com o <span class="mono">shutdown</span> de um enlace, o vizinho caiu no mesmo segundo e o OSPF desviou</td></tr></table>
+<h3>Exercício no simulador</h3>
+<ol><li>Rode o preset "Kurose: 4 → 60" e conte as atualizações com laço.</li><li>Ligue o reverso envenenado e repita.</li><li>Mude para A–B = 1, B–C = 4, A–C = 10 e aumente B–C para 60: quantas atualizações são necessárias agora, com e sem a defesa?</li></ol>
+<h3>Critério de aprovação</h3><p>Explicar, para cada saída da tabela, qual número é a AD e qual é a métrica, e por que o reverso envenenado encurta a convergência no cenário de dois vizinhos.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.pkt{border-left:4px solid #64748b;padding:6px 10px;margin-top:6px;border-radius:6px;background:rgba(148,163,184,.12);font-size:14px}
+.pkt.rs{border-color:#0ea5e9}.pkt.ra{border-color:#16a34a}.pkt.ns{border-color:#d97706}.pkt.na{border-color:#7c3aed}.pkt.nota{border-color:#94a3b8}.pkt.mal{border-color:#dc2626}
+.pkt.velho{opacity:.55}
+.rt{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}.rt td,.rt th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.cap td select{font-size:12px;max-width:150px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function v6(s){s=String(s).trim().toLowerCase().replace(/%.*$/,"").replace(/\/\d+$/,"");if(!s||/[^0-9a-f:]/.test(s)||s.includes(":::"))return null;const d=s.split("::");if(d.length>2)return null;
+ const sp=x=>x===""?[]:x.split(":");const a=sp(d[0]),b=d.length===2?sp(d[1]):[];if([...a,...b].some(g=>!/^[0-9a-f]{1,4}$/.test(g)))return null;
+ const fal=8-a.length-b.length;if(d.length===1&&a.length!==8)return null;if(d.length===2&&fal<1)return null;return [...a,...Array(d.length===2?fal:0).fill("0"),...b].map(g=>parseInt(g,16))}
+function canon(g){let bi=-1,bl=0;for(let i=0;i<8;){if(g[i]===0){let j=i;while(j<8&&g[j]===0)j++;if(j-i>bl&&j-i>1){bi=i;bl=j-i}i=j}else i++}
+ const h=g.map(x=>x.toString(16));return bi<0?h.join(":"):h.slice(0,bi).join(":")+"::"+h.slice(bi+bl).join(":")}
+const h2=x=>x.toString(16).padStart(2,"0");
+const mac33=g=>"33:33:"+[g[6]>>8,g[6]&255,g[7]>>8,g[7]&255].map(h2).join(":");
+const sn=g=>[0xff02,0,0,0,0,1,0xff00|(g[6]&255),g[7]];
+/* Cenários: nós R1 fe80::1 (MAC …:01), PC (MAC …:50), SRV (MAC …:0a), PC2 (MAC …:51), FALSO (MAC …:99). MACs de documentação (RFC 9542). */
+const PCLL="fe80::200:5eff:fe00:5350",PCG="2001:db8:acad:10:200:5eff:fe00:5350";
+const CEN={
+entra:{t:"Um host entrando na rede",tab:"PC",passos:[
+{k:"ns",m:"NS (DAD do link-local)",de:"::",para:"ff02::1:ff00:5350",mac:"33:33:ff:00:53:50",d:`O PC criou o link-local <span class="mono">${PCLL}</span> (EUI-64, aula 5.4) e pergunta se alguém já o usa. Origem :: porque ainda não pode usar o endereço.`},
+{k:"nota",m:"Ninguém respondeu",d:"Sem NA, o link-local é adotado."},
+{k:"rs",m:"RS",de:PCLL,para:"ff02::2",mac:"33:33:00:00:00:02",d:"\"Há algum roteador aqui?\" Assim o PC não espera o próximo RA periódico."},
+{k:"ra",m:"RA",de:"fe80::1",para:"ff02::1",mac:"33:33:00:00:00:01",d:"Prefixo 2001:db8:acad:10::/64 com A = 1; M = 0, O = 0; vida do roteador 1800 s.",tab:[["fe80::1","00:00:5e:00:53:01","STALE","o RA trouxe o MAC do roteador"]],gw:"fe80::1"},
+{k:"ns",m:"NS (DAD do global)",de:"::",para:"ff02::1:ff00:5350",mac:"33:33:ff:00:53:50",d:`O PC montou <span class="mono">${PCG}</span>. Repare: mesmo grupo solicited-node do link-local, porque os últimos 24 bits são os mesmos.`},
+{k:"nota",m:"Ninguém respondeu",d:"O global é adotado. O PC tem link-local, global e gateway fe80::1."}]},
+resolve:{t:"Resolução de endereço (Exemplo 5.5.1)",tab:"PC (2001:db8:acad:10::50)",passos:[
+{k:"ns",m:"NS (resolução)",de:"2001:db8:acad:10::50",para:"ff02::1:ff00:530a",mac:"33:33:ff:00:53:0a",d:"O PC quer o MAC de 2001:db8:acad:10:200:5eff:fe00:530a. Últimos 24 bits 00:530a → grupo e MAC 33:33.",tab:[["2001:db8:acad:10:200:5eff:fe00:530a","—","INCMP","esperando o NA"]]},
+{k:"na",m:"NA (solicitado)",de:"2001:db8:acad:10:200:5eff:fe00:530a",para:"2001:db8:acad:10::50",mac:"00:00:5e:00:53:50 (unicast)",d:"O servidor responde só ao PC, com o próprio MAC. Ele também anota o PC na tabela dele (em STALE), porque o NS trouxe o MAC do PC.",tab:[["2001:db8:acad:10:200:5eff:fe00:530a","00:00:5e:00:53:0a","REACH","confirmado agora"]]},
+{k:"nota",m:"Dados",d:"Os pacotes seguem em unicast, para o MAC aprendido."}]},
+nud:{t:"Confirmar um vizinho (NUD)",tab:"PC",gw0:"fe80::1",ini:[["fe80::1","00:00:5e:00:53:01","STALE","sem confirmação recente"]],passos:[
+{k:"nota",m:"ping -6 fe80::1%13",d:"O PC usa a entrada STALE na hora (não espera) e entra em DELAY: dá alguns segundos para alguma confirmação chegar.",tab:[["fe80::1","00:00:5e:00:53:01","DELAY","aguardando confirmação"]]},
+{k:"ns",m:"NS (NUD, unicast)",de:PCLL,para:"fe80::1",mac:"00:00:5e:00:53:01 (unicast)",d:"Sem confirmação, PROBE: o NS vai direto ao roteador, não ao grupo. Ele já sabe o MAC; só quer confirmar.",tab:[["fe80::1","00:00:5e:00:53:01","PROBE","verificando"]]},
+{k:"na",m:"NA (solicitado)",de:"fe80::1",para:PCLL,mac:"00:00:5e:00:53:50 (unicast)",d:"Confirmado.",tab:[["fe80::1","00:00:5e:00:53:01","REACH","confirmado agora"]]},
+{k:"nota",m:"No Lab 5.1",d:"Na captura real, foi o gateway que confirmou o PC com um NS unicast, e o PC respondeu com NA: a mesma conversa, no outro sentido."}]},
+dup:{t:"Endereço duplicado (DAD)",tab:"PC2",passos:[
+{k:"ns",m:"NS (DAD)",de:"::",para:"ff02::1:ff00:50",mac:"33:33:ff:00:00:50",d:"O PC2 recebeu à mão 2001:db8:acad:10::50 e pergunta se alguém já o usa."},
+{k:"na",m:"NA",de:"2001:db8:acad:10::50",para:"ff02::1",mac:"33:33:00:00:00:01",d:"O PC, dono do endereço, responde. Como o NS veio de ::, o NA vai a todos os nós (ff02::1): não há endereço para quem responder (RFC 4862).",mal:1},
+{k:"nota",m:"Endereço não adotado",d:"O PC2 marca o endereço como duplicado e não o usa. Corrija o plano de endereços."}]},
+falso:{t:"Um RA falso",tab:"PC",gw0:"fe80::1",ini:[["fe80::1","00:00:5e:00:53:01","REACH","gateway legítimo"]],passos:[
+{k:"ra",m:"RA legítimo",de:"fe80::1",para:"ff02::1",mac:"33:33:00:00:00:01",d:"Prefixo 2001:db8:acad:10::/64; vida do roteador 1800 s.",gw:"fe80::1"},
+{k:"ra",m:"RA de um roteador doméstico ligado na rede",de:"fe80::200:5eff:fe00:5399",para:"ff02::1",mac:"33:33:00:00:00:01",d:"Prefixo 2001:db8:beef:1::/64 e vida 1800 s. Os hosts ganham um segundo endereço e um <b>segundo gateway</b>; parte do tráfego pode ir para ele.",mal:1,tab:[["fe80::200:5eff:fe00:5399","00:00:5e:00:53:99","STALE","gateway NÃO autorizado"]],gw:"fe80::1 e fe80::200:5eff:fe00:5399"},
+{k:"nota",m:"Compare: vida do roteador 0",d:"No Lab 5.1, um segundo aparelho da casa mandava RA com vida 0 e um prefixo ULA próprio: anunciava o prefixo, mas não virava gateway. Não era ataque."},
+{k:"nota",m:"Defesa",d:"RA guard no switch: só a porta do roteador pode mandar RA (Módulo 12, CCNA 4.7)."}]}};
+const CAP=[
+["fe80::… → ff02::2","33:33:00:00:00:02","ICMPv6 133","rs","Lab 5.1"],
+["fe80::1 → ff02::1","33:33:00:00:00:01","ICMPv6 134, vida 1800 s","ra","Lab 5.1"],
+[":: → ff02::1:ffxx:xxxx","33:33:ff:…","ICMPv6 135","dad","Lab 5.1"],
+["fe80::1 → fe80::… (do PC)","MAC do PC","ICMPv6 135, logo após o ping","nud","Lab 5.1"],
+["fe80::… (do PC) → fe80::1","MAC do gateway","ICMPv6 136","na","Lab 5.1"],
+["fe80::… → ff02::1","33:33:00:00:00:01","ICMPv6 134, vida 0, prefixo ULA","ra0","Lab 5.1"],
+["2001:db8:acad:10::50 → ff02::1:ff00:530a","33:33:ff:00:53:0a","ICMPv6 135","res","Ex. 5.5.1"],
+["fe80::1 → 2001:db8:acad:10::50","MAC do PC","ICMPv6 137","red","texto"]];
+const OPC={rs:"RS",ra:"RA (gateway)",ra0:"RA sem ser gateway",dad:"NS de DAD",res:"NS de resolução",nud:"NS de confirmação (NUD)",na:"NA",red:"Redirect"};
+const EXP={rs:"Pedido de RA, a ff02::2.",ra:"Anúncio de roteador com vida > 0: é o gateway.",ra0:"Vida do roteador 0: anuncia prefixo, não é gateway.",dad:"Origem :: = DAD.",res:"Origem real e destino solicited-node = resolução.",nud:"NS em unicast = confirmar vizinho conhecido.",na:"Tipo 136 = resposta.",red:"Tipo 137: \"use outro roteador\"."};
+
+function initAnim(){const $=id=>document.getElementById(id);let cen="entra",pos=0;
+ const tabela=(lin)=>`<table class="rt"><tr><th>Vizinho</th><th>MAC</th><th>Estado</th><th></th></tr>${lin.length?lin.map(l=>`<tr><td class="mono">${l[0]}</td><td class="mono">${l[1]}</td><td><b>${l[2]}</b></td><td>${l[3]}</td></tr>`).join(""):'<tr><td colspan="4" class="muted">vazia</td></tr>'}</table>`;
+ const desenha=()=>{const C=CEN[cen];let tab=[...(C.ini||[])].map(x=>[...x]),gw=C.gw0||"—";let html="";
+  C.passos.slice(0,pos).forEach((p,i)=>{(p.tab||[]).forEach(t=>{const j=tab.findIndex(x=>x[0]===t[0]);if(j>=0)tab[j]=t;else tab.push(t)});if(p.gw)gw=p.gw;
+   html+=`<div class="pkt ${p.mal?"mal":p.k} ${i<pos-1?"velho":""}"><b>${i+1}. ${p.m}</b>${p.de?`<br><span class="mono">${p.de} → ${p.para}</span><br>MAC de destino: <span class="mono">${p.mac}</span>`:""}<br>${p.d}</div>`});
+  $("cP").innerHTML=html||'<p class="muted">Clique em "Próxima mensagem".</p>';
+  $("cT").innerHTML=`<b>Tabela de vizinhos do ${C.tab}</b>${tabela(tab)}${C.gw0||C.passos.some(p=>p.gw)?`<p style="margin:6px 0 0"><b>Gateway(s) do PC:</b> <span class="mono">${gw}</span></p>`:""}`;
+  $("cN").disabled=pos>=C.passos.length;$("cS").textContent=`${pos}/${C.passos.length}`};
+ $("cC").innerHTML=Object.entries(CEN).map(([k,v])=>`<option value="${k}">${v.t}</option>`).join("");
+ $("cC").onchange=()=>{cen=$("cC").value;pos=0;desenha()};$("cN").onclick=()=>{pos++;desenha()};$("cR").onclick=()=>{pos=0;desenha()};desenha();
+ const al=()=>{const g=v6($("aE").value),o=$("aOut");if(!g){o.innerHTML='<span class="ruim">Endereço IPv6 inválido.</span>';return}
+  if(g[0]>>8===0xff){o.innerHTML=`<b>${canon(g)}</b> já é multicast. MAC de destino no Ethernet: <b class="mono">${mac33(g)}</b> (33:33 + os últimos 32 bits).`;return}
+  if(g.every(x=>!x)){o.innerHTML="<span class=\"med\">:: não é alvo de NS:</span> é a origem usada na DAD.";return}
+  const s=sn(g);o.innerHTML=`Alvo <span class="mono">${canon(g)}</span><br>Últimos 24 bits: <b class="mono">${h2(g[6]&255)}:${g[7].toString(16).padStart(4,"0")}</b><br>Grupo solicited-node: <b class="mono">${canon(s)}</b><br>MAC de destino do NS: <b class="mono">${mac33(s)}</b><br><span class="muted">Na DAD, a origem do NS é ::; na resolução, é o endereço de quem pergunta.</span>`};
+ $("aE").oninput=al;document.querySelectorAll("[data-al]").forEach(b=>b.onclick=()=>{$("aE").value=b.dataset.al;al()});al();
+ $("lT").innerHTML=`<tr><th>Origem → destino</th><th>MAC de destino</th><th>Detalhe</th><th>É…</th></tr>`+CAP.map((c,i)=>`<tr><td class="mono">${c[0]}</td><td class="mono">${c[1]}</td><td>${c[2]} <span class="muted">(${c[4]})</span></td><td><select id="lS${i}" aria-label="Mensagem da linha ${i+1}"><option value="">—</option>${Object.entries(OPC).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></td></tr>`).join("");
+ $("lV").onclick=()=>{let ok=0,vaz=0;const r=CAP.map((c,i)=>{const v=$("lS"+i).value;if(!v){vaz++;return`${i+1}: <span class="med">sem resposta</span>`}if(v===c[3]){ok++;return`${i+1}: <span class="ok">✔</span> ${EXP[c[3]]}`}return`${i+1}: <span class="ruim">✖ é ${OPC[c[3]]}.</span> ${EXP[c[3]]}`});
+  $("lOut").innerHTML=`<b>${ok}/${CAP.length}</b>${vaz?` (${vaz} sem resposta)`:""}<br>`+r.join("<br>")}}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.5 — Descoberta de vizinhos (NDP)",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; captura real do Lab 5.1",
+deck:window.DECK,
+mapa:{centro:["NDP","ICMPv6"],ramos:[["Roteadores",["RS 133","RA 134","gateway = origem do RA"]],["Vizinhos",["NS 135","NA 136","solicited-node"]],["DAD",["origem ::","NA = duplicado","antes de usar"]],["Tabela",["REACH","STALE","NUD unicast"]],["Ethernet",["33:33","últimos 32 bits","sem broadcast"]],["Riscos",["RA falso","vida 0 não é gateway","RA guard"]]]},
+anim:{html:`<div class="card"><h2>Uma conversa NDP</h2>
+<div class="ops"><label for="cC">Cenário</label><select id="cC"></select><button class="btn" id="cN">Próxima mensagem</button><button class="btn sec" id="cR">Reiniciar</button><span class="muted" id="cS"></span></div>
+<div id="cP" aria-live="polite"></div><div class="reco" id="cT"></div></div>
+<div class="card"><h2>Do alvo ao quadro</h2>
+<div class="ops"><button class="btn sec" data-al="2001:db8:acad:10:200:5eff:fe00:530a">Servidor do Ex. 5.5.1</button><button class="btn sec" data-al="2001:db8:acad:10::50">2001:db8:acad:10::50</button><button class="btn sec" data-al="fe80::1">fe80::1</button><button class="btn sec" data-al="ff02::2">ff02::2</button></div>
+<div class="form"><label for="aE">Endereço</label><input id="aE" value="2001:db8:acad:10:200:5eff:fe00:530a"></div><div class="reco" id="aOut" aria-live="polite"></div></div>
+<div class="card"><h2>Leia a captura</h2><p>Linhas do Lab 5.1 (captura real, prefixos omitidos) e dos exemplos do texto.</p>
+<table class="rt cap" id="lT"></table><div class="ops"><button class="btn" id="lV">Conferir</button></div><div class="reco" id="lOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>As mensagens</h2><table><tr><th>Tipo</th><th>Nome</th><th>Destino típico</th></tr><tr><td>133</td><td>RS</td><td>ff02::2</td></tr><tr><td>134</td><td>RA</td><td>ff02::1</td></tr><tr><td>135</td><td>NS</td><td>solicited-node (ou unicast, no NUD)</td></tr><tr><td>136</td><td>NA</td><td>quem perguntou (ff02::1 na DAD)</td></tr><tr><td>137</td><td>Redirect</td><td>o host</td></tr></table></div>
+<div class="card"><h2>Estados</h2><table><tr><th>Estado</th><th>Quer dizer</th></tr><tr><td>INCMP</td><td>esperando o NA</td></tr><tr><td>REACH</td><td>confirmado há pouco</td></tr><tr><td>STALE</td><td>válido, a confirmar no próximo uso</td></tr><tr><td>DELAY</td><td>em uso, esperando confirmação</td></tr><tr><td>PROBE</td><td>NS unicast enviado</td></tr></table></div>
+<div class="card"><h2>Multicast no Ethernet</h2><table><tr><th>Grupo</th><th>MAC</th></tr><tr><td>ff02::1</td><td>33:33:00:00:00:01</td></tr><tr><td>ff02::2</td><td>33:33:00:00:00:02</td></tr><tr><td>ff02::1:ffxx:xxxx</td><td>33:33:ff:xx:xx:xx</td></tr></table></div>`,
+sim:{titulo:"Simulação: o NDP no suporte",intro:"Escolha a melhor resposta.",fim:"Link-local, RA, gateway, vizinho: nessa ordem.",casos:[
+{p:"📵 Um host tem só link-local e nenhum gateway IPv6.",o:["Não está chegando RA","O DHCPv6 falhou ao entregar o gateway"],c:0,e:"Gateway vem do RA."},
+{p:"🕵️ O gateway IPv6 de vários hosts virou um fe80 desconhecido.",o:["RA não autorizado na rede","Normal"],c:0,e:"Procure a origem dos RAs."},
+{p:"🧱 Depois de bloquear todo ICMPv6 no firewall interno, o IPv6 local parou.",o:["O NDP é ICMPv6","Coincidência"],c:0,e:"Não bloqueie o NDP."},
+{p:"🟡 A tabela de vizinhos mostra STALE para o gateway.",o:["Normal: será verificado no próximo uso","O gateway caiu"],c:0,e:"STALE não é erro."},
+{p:"🔍 Na captura, um NS de :: para ff02::1:ff00:50.",o:["DAD de um endereço terminado em 00:50","Resolução normal"],c:0,e:"Origem :: = DAD."},
+{p:"🏠 Um aparelho manda RA com vida do roteador 0.",o:["Anuncia prefixo, mas não é gateway","É um ataque certo"],c:0,e:"Como no Lab 5.1."},
+{p:"⚠️ O sistema avisa que um endereço manual está duplicado.",o:["A DAD recebeu resposta: outro equipamento usa o endereço","O roteador recusou"],c:0,e:"Corrija o plano."},
+{p:"📨 Um NS com destino unicast ao gateway.",o:["Confirmação de vizinho (NUD)","Erro de implementação"],c:0,e:"RFC 4861, 7.3."}]},
+quiz:[
+{p:"O NDP é formado por mensagens:",o:["ICMPv6","UDP","ARP"],c:0,e:"São os tipos 133 a 137. Por isso, bloquear o ICMPv6 para a rede local."},
+{p:"RA é o tipo:",o:["134","133","136"],c:0,e:"133 é o RS, e 136, o NA."},
+{p:"O RS vai para:",o:["ff02::2","ff02::1","o gateway em unicast"],c:0,e:"É o grupo de todos os roteadores do enlace."},
+{p:"O gateway padrão do host IPv6 é:",o:["A origem link-local do RA","Entregue pelo DHCPv6","Sempre ::1"],c:0,e:"O DHCPv6 não entrega gateway."},
+{p:"Grupo solicited-node de …:fe00:530a:",o:["ff02::1:ff00:530a","ff02::1:530a","ff02::530a"],c:0,e:"ff02::1:ff mais os últimos 24 bits do endereço."},
+{p:"MAC de destino de ff02::1:ff00:530a:",o:["33:33:ff:00:53:0a","ff:ff:ff:ff:ff:ff","01:00:5e:00:53:0a"],c:0,e:"33:33 mais os últimos 32 bits do grupo."},
+{p:"Na DAD, a origem do NS é:",o:["::","o link-local","ff02::1"],c:0,e:"O aparelho ainda não pode usar o endereço que está testando."},
+{p:"Estado que não é erro e será verificado no próximo uso:",o:["STALE","INCMP","FAILED"],c:0,e:"INCMP ainda espera a primeira resposta."},
+{p:"RA com vida do roteador 0:",o:["Não se oferece como gateway","É inválido","Desliga o IPv6"],c:0,e:"Ele ainda pode anunciar prefixos."},
+{p:"Defesa contra RA falso no switch:",o:["RA guard","PortFast","BPDU guard"],c:0,e:"Só as portas dos roteadores podem enviar RA. Os outros dois protegem o STP."}],
+flash:[["NDP","Descoberta de vizinhos, RFC 4861, ICMPv6."],["RS 133","Host → ff02::2."],["RA 134","Roteador → ff02::1."],["NS 135","Pergunta pelo MAC."],["NA 136","Resposta com o MAC."],["Redirect 137","Use outro roteador."],["Gateway","Origem link-local do RA."],["Vida 0","Anuncia, mas não é gateway."],["Solicited-node","ff02::1:ff + 24 bits."],["33:33","Multicast IPv6 no Ethernet."],["DAD","NS com origem ::."],["STALE","Válido, a confirmar."],["NUD","NS unicast para confirmar."],["RA falso","Vira gateway; defesa: RA guard."],["ICMPv6","Não bloquear no interno."]],
+pratica:{aba:"Lab 5.1",html:`<div class="card"><h2>Lab 5.1 — O NDP no Wireshark</h2>
+<p class="aviso"><b>Situação:</b> aprovado com adaptação num Windows 11 real com Wi-Fi em 09/12/2026 (tshark, 6 min de captura; ficha em <span class="mono">etapa3/fichas/lab-5.1.md</span>). Os passos 1 e 2 (endereços) foram a prática da aula 5.2.</p>
+<ol><li>Inicie a captura com o filtro <code>icmpv6</code>.</li><li>Desative e reative a interface (ou desconecte e reconecte o Wi-Fi). Se não puder (acesso remoto, por exemplo), deixe a captura aberta alguns minutos: o roteador manda RAs periódicos, e os aparelhos que entram na rede mostram o RS e a DAD.</li><li>Identifique o RS, o RA, os NS de DAD e, depois de um <code>ping -6</code> ao gateway (com <code>%índice</code>), um NS e um NA.</li><li>No RA, anote o prefixo, o tamanho, as flags M e O e a vida do roteador.</li></ol>
+<p>Filtros: <code>icmpv6.type == 134</code> · <code>icmpv6.type == 135 || icmpv6.type == 136</code></p>
+<h3>O que a execução mostrou</h3><ul><li>RA periódico de <span class="mono">fe80::1</span> para <span class="mono">ff02::1</span> (MAC 33:33:00:00:00:01): M = 0, O = 1, vida 1800 s, prefixos global e ULA /64 com A = 1 → SLAAC + DHCPv6 sem estado (aula 5.6).</li><li>RS (para ff02::2) e NS de DAD (de ::) de outro aparelho que entrou na rede.</li><li>Depois do <code>ping -6 fe80::1%13</code> (3/3), com o vizinho em Stale: NS unicast do gateway e NA do PC.</li><li>Um segundo aparelho mandava RA com vida 0 e um prefixo ULA próprio.</li><li>Todos os multicasts com MAC 33:33.</li></ul>
+<h3>Critério de aprovação</h3><p>O RA "traduzido" (prefixo, flags, vida e a conclusão) e a identificação de RS, RA, NS de DAD e do par NS/NA.</p></div>`}
+});
+</script>
+</body>
+</html>

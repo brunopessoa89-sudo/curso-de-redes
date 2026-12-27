@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:6px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,9}$/.test(String(s).trim())?+s:NaN;
+const ip=s=>{const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim());if(!m||m.slice(1).some(x=>+x>255))return null;return((+m[1]*256+ +m[2])*256+ +m[3])*256+ +m[4]};
+
+/* ---------- 1. tabela de estado × ACL com established ---------- */
+const cv=p=>[p.pr,p.s,p.sp,p.d,p.dp].join("|"),inv=p=>[p.pr,p.d,p.dp,p.s,p.sp].join("|");
+function estado(T,p){if(T.has(cv(p))||T.has(inv(p))){if(p.f==="RST"){T.delete(cv(p));T.delete(inv(p));return[1,"Conversa encerrada, e a anotação é apagada."]}return[1,"Está no caderno: faz parte de uma conversa."]}if(p.dir==="in")return[0,"Ninguém de dentro chamou."];if(p.pr==="tcp"&&p.f!=="SYN")return[0,"Conversa sem começo: falta o SYN."];T.add(cv(p));return[1,"Conversa nova, aberta de dentro. Anotada."]}
+const semEst=p=>p.dir==="out"?[1,"De dentro para fora, tudo é liberado."]:p.pr==="tcp"&&p.f!=="SYN"?[1,"Tem ACK ou RST: established aceita."]:[0,p.pr==="tcp"?"É um SYN de fora.":"UDP não tem established."];
+
+/* ---------- 2. zonas: Cisco, documento 98628 ---------- */
+function zona(o,d,a,r){const S=o==="self"||d==="self";if(o==="self"&&d==="self")return[0,0,"Escolha duas pontas diferentes.",""];if(S&&a==="none")return[1,1,"O tráfego do próprio roteador é liberado enquanto não houver regra para ele.","Liberada também."];if(S&&(o==="sem"||d==="sem"))return[1,1,"A outra interface não está em zona, e por isso não existe par com ela. A ação não se aplica.","Liberada também."];if(o==="sem"&&d==="sem")return[1,1,"Nenhuma das duas está em zona: é roteamento comum, sem firewall.","Igual à ida."];if(o==="sem"||d==="sem")return[0,0,"Uma interface está em zona, e a outra não: nada passa entre elas.","Nem há ida."];if(o===d)return[1,1,"As duas estão na mesma zona: liberado por padrão.","Igual à ida."];if(a==="none")return[0,0,"Zonas diferentes e sem par: negado por padrão.","Nem há ida."];if(a==="drop")return[0,0,"O drop descarta em silêncio. Quem enviou não recebe aviso.","Nem há ida."];if(a==="inspect")return[1,1,"O inspect deixa ir e anota a conversa.","Entra por estar anotada. Não precisa de outra regra."];return r||S?[1,1,"O pass deixa ir, sem anotar.",r?"Entra porque o par da volta também tem pass.":"O caminho do roteador de volta é liberado por padrão."]:[1,0,"O pass deixa ir, sem anotar.","Não entra: ninguém anotou, e falta o par da volta."]}
+
+/* ---------- 3. fila de conexões (RFC 4987) e enlace ---------- */
+const FIO=84; /* um SYN ocupa o quadro mínimo: 64 B + 8 de preâmbulo + 12 de intervalo */
+function fila(q,t,v,ck,mb){const uso=Math.min(q,v*t),cheia=v*t>=q&&v>0,seg=cheia?q/v:null,mbps=v*FIO*8/1e6;return{uso,cheia:cheia&&!ck,seg,mbps,linha:mbps>=mb}}
+
+/* ---------- 4. regra de IDS ---------- */
+const VAR={"$HOME_NET":"10.3.0.0/16","$EXTERNAL_NET":"!10.3.0.0/16",any:"any"};
+function end(e,x){if(e in VAR)e=VAR[e];if(e==="any")return true;const n=e[0]==="!";if(n)e=e.slice(1);const[a,m]=e.split("/"),v=ip(a),b=m===undefined?32:int(m);if(v===null||!(b>=0&&b<=32))return null;const k=2**(32-b),r=Math.floor(v/k)===Math.floor(x/k);return n?!r:r}
+function porta(e,x){if(e==="any")return true;const n=e[0]==="!";if(n)e=e.slice(1);const m=/^(\d*)(:?)(\d*)$/.exec(e);if(!m||(!m[1]&&!m[3]))return null;const a=m[1]?+m[1]:0,b=m[2]?(m[3]?+m[3]:65535):a;if(a>65535||b>65535||a>b)return null;const r=x>=a&&x<=b;return n?!r:r}
+function regra(t){const m=/^(alert|drop|reject|pass)\s+(tcp|udp|icmp|ip)\s+(\S+)\s+(\S+)\s+(->|<>)\s+(\S+)\s+(\S+)\s*\((.*)\)$/i.exec(String(t).trim());if(!m)return{E:["Formato: ação protocolo origem porta -> destino porta (opções)"]};const R={ac:m[1].toLowerCase(),pr:m[2].toLowerCase(),o:m[3],op:m[4],dir:m[5],d:m[6],dp:m[7]},E=[],O=m[8];const g=k=>{const q=new RegExp("(?:^|;)\\s*"+k+"\\s*:\\s*(\"[^\"]*\"|[^;]*)\\s*;").exec(O);return q?q[1].trim():null};R.msg=(g("msg")||"").replace(/^"|"$/g,"");R.flags=g("flags");R.sid=g("sid");R.rev=g("rev");[[R.o,"origem"],[R.d,"destino"]].forEach(([e,n])=>{if(end(e,0)===null)E.push(`Endereço de ${n} inválido: ${e}.`)});[[R.op,"origem"],[R.dp,"destino"]].forEach(([e,n])=>{if(porta(e,0)===null)E.push(`Porta de ${n} inválida: ${e}.`)});if(R.sid===null||isNaN(int(R.sid)))E.push("Falta o sid, o número da regra, seguido de ponto e vírgula.");if(R.flags!==null&&!/^[SAFRPU]+$/.test(R.flags))E.push("Em flags, use letras como S, A, F ou R.");if(R.flags!==null&&R.pr!=="tcp")E.push("A opção flags só faz sentido em regra de TCP.");R.E=E;return R}
+const FL={SYN:"S","SYN+ACK":"SA",ACK:"A",RST:"R"},ord=s=>[...new Set(s)].sort().join("");
+function dispara(R,p){const t=(a,ap,b,bp)=>{const N=[];if(!end(R.o,a))N.push("a origem não casa");if(!porta(R.op,ap))N.push("a porta de origem não casa");if(!end(R.d,b))N.push("o destino não casa");if(!porta(R.dp,bp))N.push("a porta de destino não casa");return N};const N=[];if(R.pr!=="ip"&&R.pr!==p.pr)N.push("o protocolo não casa");if(R.flags!==null&&p.pr==="tcp"&&ord(R.flags)!==ord(FL[p.f]))N.push("as flags não casam");let A=t(p.s,p.sp,p.d,p.dp);if(A.length&&R.dir==="<>"){const B=t(p.d,p.dp,p.s,p.sp);if(!B.length)A=B}return N.concat(A)}
+
+/* ---------- 5. capturas dos dois lados ---------- */
+function culpa(e,s,v,r){if(!e&&s)return["med","Confira as capturas.","O pacote saiu sem ter entrado. O filtro da captura ou o relógio está errado."];if(!v&&r)return["med","Confira as capturas.","A resposta saiu para dentro sem ter chegado de fora. Pode ser o próprio firewall respondendo, com um RST por exemplo."];if(!e)return v?["ruim","Caminhos diferentes.","A resposta chegou, mas a ida não passou por aqui. Saiu por outro firewall: é assimetria."+(r?" Este equipamento deixou passar assim mesmo.":" Sem a conversa anotada, este descarta.")]:["ok","O firewall é inocente.","O pacote nem chegou a ele. Veja o computador, a VLAN, o gateway e a rota."];if(!s)return v?["med","Confira as capturas.","Há resposta para um pedido que não saiu por aqui. Veja se ele saiu por outra interface."]:["ruim","Parou no firewall.","Entrou e não saiu. Leia o contador da regra e o registro, compare com a política e confira rota e NAT."];if(!v)return["ok","O firewall é inocente.","O pedido saiu, e a resposta não voltou. Veja o servidor, o caminho de volta ou um bloqueio adiante."];if(!r)return["ruim","Parou no firewall, na volta.","A resposta chegou e não saiu para dentro. Veja a tabela de estado, o tempo limite e a regra da volta."];return["ok","O firewall é inocente.","Ida e volta passaram. Procure na aplicação, no certificado ou no nome."]}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>"),sn=(b,s,n)=>`<span class="${b?"ok":"ruim"}">${b?s:n}</span>`;
+ let T=new Set(),H=[];const pinta=()=>{$("tOut").innerHTML=H.length?`<div class="tw"><table><tr><th>Pacote</th><th>Com memória</th><th>ACL sem memória</th></tr>${H.map(h=>`<tr><td class="mono">${h[0]}</td><td>${sn(h[1][0],"passa","barra")}<br>${h[1][1]}</td><td>${sn(h[2][0],"passa","barra")}<br>${h[2][1]}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0"><b>Caderno:</b> ${T.size?[...T].map(x=>{const q=x.split("|");return`<span class="mono">${q[0]} ${q[1]}:${q[2]} → ${q[3]}:${q[4]}</span>`}).join("; "):"vazio"}</p>`:""};
+ const manda=p=>{H.push([`${p.dir==="out"?"sai":"entra"} ${p.pr}${p.pr==="tcp"?" "+p.f:""}<br>${p.s}:${p.sp} → ${p.d}:${p.dp}`,estado(T,p),semEst(p)]);if(H.length>6)H.shift();pinta()};
+ const pk=(dir,pr,f,a,ap,b,bp)=>({dir,pr,f,s:a,sp:ap,d:b,dp:bp});const C="10.1.1.10",W="192.0.2.10";const PT=[[pk("out","tcp","SYN",C,50100,W,443),pk("in","tcp","SYN+ACK",W,443,C,50100)],[pk("out","udp","",C,51234,W,53),pk("in","udp","",W,53,C,51234)],[pk("in","tcp","SYN","198.51.100.9",40000,C,3389)],[pk("in","tcp","ACK","198.51.100.9",443,C,3389)],[pk("in","tcp","SYN+ACK",W,443,C,50200)]];
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{T=new Set();H=[];PT[+b.dataset.t].forEach(manda)});
+ $("tVai").onclick=()=>{const p={dir:$("tD").value,pr:$("tP").value,f:$("tF").value,s:$("tS").value.trim(),sp:int($("tSp").value),d:$("tT").value.trim(),dp:int($("tDp").value)},E=[];if(ip(p.s)===null||ip(p.d)===null)E.push("Origem e destino devem ser IPv4.");if(!(p.sp>=1&&p.sp<=65535&&p.dp>=1&&p.dp<=65535))E.push("As portas vão de 1 a 65535.");$("tEr").innerHTML=er(E);if(!E.length)manda(p)};$("tLi").onclick=()=>{T=new Set();H=[];$("tEr").innerHTML="";pinta()};document.querySelector("[data-t]").click();
+ const R2=()=>{const r=zona($("zO").value,$("zD").value,$("zA").value,$("zR").checked);$("zOut").innerHTML=r[3]?`<p style="margin:0"><b>Ida:</b> ${sn(r[0],"passa","barra")}. ${r[2]}</p><p style="margin:6px 0 0"><b>Volta:</b> ${sn(r[1],"passa","barra")}. ${r[3]}</p>`:er([r[2]])};["zO","zD","zA","zR"].forEach(i=>$(i).onchange=R2);const PZ=[["d","f","inspect",0],["d","f","pass",0],["d","sem","inspect",0],["f","d","none",0],["f","self","none",0]];document.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{const p=PZ[+b.dataset.z];$("zO").value=p[0];$("zD").value=p[1];$("zA").value=p[2];$("zR").checked=!!p[3];R2()});document.querySelector("[data-z]").click();
+ const nf=x=>x.toLocaleString("pt-BR",{maximumFractionDigits:x<10?2:0}),R3=()=>{const q=int($("qQ").value),t=int($("qT").value),v=int($("qV").value),mb=int($("qL").value),c=$("qC").checked,E=[],o=$("qOut");if(!(q>=1&&q<=1e6))E.push("Fila: de 1 a 1000000 lugares.");if(!(t>=1&&t<=600))E.push("Espera: de 1 a 600 segundos.");if(!(v>=0&&v<=1e8))E.push("Ataque: de 0 a 100000000 SYN por segundo.");if(!(mb>=1&&mb<=1e6))E.push("Linha: de 1 a 1000000 Mbit/s.");if(E.length){o.innerHTML=er(E);return}const r=fila(q,t,v,c,mb);o.innerHTML=`<p style="margin:0"><b>Fila:</b> ${c?`<span class="ok">não é ocupada.</span> Com SYN cookies, o servidor não guarda quem ainda não confirmou.`:r.cheia?`<span class="ruim">enche em ${nf(r.seg)} s.</span> Clientes honestos ficam de fora.`:`<span class="ok">aguenta.</span> Uso de ${nf(r.uso)} em ${nf(q)} lugares.`}</p><p style="margin:6px 0 0"><b>Linha:</b> o ataque ocupa ${r.mbps>0&&r.mbps<.01?"menos de 0,01":nf(r.mbps)} de ${nf(mb)} Mbit/s. ${r.linha?`<span class="ruim">Cheia.</span> Nem cookie nem firewall resolvem aqui: a defesa é no provedor.`:`<span class="ok">Ainda cabe.</span>`}</p>`};["qQ","qT","qV","qL"].forEach(i=>$(i).oninput=R3);$("qC").onchange=R3;const PQ=[[256,75,2,0],[256,75,500,0],[256,75,500,1],[256,75,2000000,1]];document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const p=PQ[+b.dataset.q];$("qQ").value=p[0];$("qT").value=p[1];$("qV").value=p[2];$("qC").checked=!!p[3];$("qL").value=1000;R3()});document.querySelector("[data-q]").click();
+ const R4=()=>{const R=regra($("rR").value),o=$("rOut");if(R.E.length){o.innerHTML=er(R.E);return}const p={pr:$("rP").value,f:$("rF").value,s:ip($("rS").value),sp:int($("rSp").value),d:ip($("rD").value),dp:int($("rDp").value)},ic=p.pr==="icmp";if(p.s===null||p.d===null){o.innerHTML=er(["No pacote, origem e destino devem ser IPv4."]);return}if(!ic&&!(p.sp>=1&&p.sp<=65535&&p.dp>=1&&p.dp<=65535)){o.innerHTML=er(["No pacote, as portas vão de 1 a 65535."]);return}if(ic)p.sp=p.dp=0;const N=dispara(R,p),q=e=>esc(e)+(VAR[e]&&e!=="any"?` (${VAR[e].replace("!","tudo menos ")})`:"");o.innerHTML=`<p style="margin:0">${N.length?`<span class="med">Não dispara:</span> ${N.join("; ")}.`:`<span class="ok">Dispara</span>${R.msg?`: “${esc(R.msg)}”`:""}. ${R.ac==="alert"?"Só avisa.":R.ac==="pass"?"A ação pass manda ignorar este tráfego.":"Só bloqueia se o equipamento estiver no caminho, como IPS."}`}</p><p style="margin:6px 0 0"><b>Lida em português:</b> ${{alert:"avise",drop:"descarte",reject:"recuse",pass:"ignore"}[R.ac]} quando houver ${R.pr.toUpperCase()} de ${q(R.o)}, porta ${esc(R.op)}, ${R.dir==="->"?"para":"de ou para"} ${q(R.d)}, porta ${esc(R.dp)}${R.flags?`, só com as flags ${esc(R.flags)}`:""}.</p>${+R.sid<1e6?`<p style="margin:6px 0 0"><span class="med">Atenção ao sid:</span> de 0 a 999999, os números são das regras do Snort. As suas começam em 1000000.</p>`:""}`};["rR","rS","rSp","rD","rDp"].forEach(i=>$(i).oninput=R4);["rP","rF"].forEach(i=>$(i).onchange=R4);const RG='alert tcp $EXTERNAL_NET any -> $HOME_NET 23 (msg:"Telnet vindo de fora"; flags:S; sid:1000001; rev:1;)',PR=[[RG,"tcp","SYN","198.51.100.9","10.3.3.10",23],[RG,"tcp","SYN","198.51.100.9","10.3.3.10",22],[RG,"tcp","SYN","10.3.3.20","10.3.3.10",23],['alert udp $HOME_NET any -> !192.0.2.10 53 (msg:"DNS fora do resolvedor"; sid:1000002; rev:1;)',"udp","SYN","10.3.3.10","198.51.100.53",53]];document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const p=PR[+b.dataset.r];$("rR").value=p[0];$("rP").value=p[1];$("rF").value=p[2];$("rS").value=p[3];$("rSp").value=40000;$("rD").value=p[4];$("rDp").value=p[5];R4()});document.querySelector("[data-r]").click();
+ const DI=["dE","dS","dV","dR"],R5=()=>{const r=culpa(...DI.map(i=>$(i).checked));$("dOut").innerHTML=`<span class="${r[0]}">${r[1]}</span> ${r[2]}`};DI.forEach(i=>$(i).onchange=R5);const PD=[[1,0,0,0],[1,1,0,0],[1,1,1,0],[0,0,1,0],[1,1,1,1]];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{PD[+b.dataset.d].forEach((x,i)=>$(DI[i]).checked=!!x);R5()});document.querySelector("[data-d]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const se=(id,t,L)=>`<label for="${id}">${t}</label>${op(id,L)}`;
+const ci=(id,t,v)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false"${v?` value="${v}"`:""}>`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+const ZN=[["d","DENTRO"],["f","FORA"],["m","DMZ"],["sem","interface sem zona"],["self","o próprio roteador (self)"]],FG=["SYN","SYN+ACK","ACK","RST"].map(x=>[x,x]);
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.8 — Firewalls, IDS/IPS, zonas e diagnóstico",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCST 6.1 · apoio ao CCNA 4.6",
+deck:window.DECK,
+mapa:{centro:["Firewall","e zonas"],ramos:[["Tipos",["sem estado","com estado","proxy","NGFW"]],["Zonas",["interna","DMZ","visitantes","Internet"]],["No IOS",["zone-pair","inspect","self"]],["Detectar",["IDS e IPS","assinatura","anomalia","SIEM"]],["Resistir",["SYN cookies","provedor","BCP 38"]],["Provar",["testar a porta","capturar dos dois lados","assimetria"]]]},
+anim:{html:`<div class="card"><h2>Com ou sem memória?</h2><p>A ACL de entrada só tem <code>permit tcp any any established</code>.</p>
+${bt("t",["Página da web","Resposta do DNS","SYN de fora","ACK forjado","Volta sem ida"])}
+<div class="form">${se("tD","Sentido",[["out","sai da rede"],["in","entra na rede"]])}${se("tP","Protocolo",[["tcp","TCP"],["udp","UDP"]])}${se("tF","Flags (TCP)",FG)}${ci("tS","Origem","10.1.1.10")}${ci("tSp","Porta de origem","50300")}${ci("tT","Destino","192.0.2.10")}${ci("tDp","Porta de destino","443")}</div>
+<div class="ops"><button class="btn" id="tVai">Enviar pacote</button><button class="btn sec" id="tLi">Limpar</button></div><div id="tEr" aria-live="polite"></div><div class="reco" id="tOut" aria-live="polite"></div></div>
+<div class="card"><h2>Entre zonas, passa?</h2>
+<div class="form">${se("zO","Origem",ZN)}${se("zD","Destino",ZN)}${se("zA","Par origem → destino",[["none","não existe"],["inspect","inspect"],["pass","pass"],["drop","drop"]])}</div>${ck("zR","Existe o par da volta, com pass")}
+${bt("z",["Com inspect","Com pass","Zona esquecida","Da Internet para dentro","Para o roteador"])}<div class="reco" id="zOut" aria-live="polite"></div></div>
+<div class="card"><h2>A fila aguenta?</h2>
+<div class="form">${ci("qQ","Lugares na fila")}${ci("qT","Espera por conexão (s)")}${ci("qV","Ataque (SYN por segundo)")}${ci("qL","Sua linha (Mbit/s)")}</div>${ck("qC","SYN cookies ligados")}
+${bt("q",["Movimento leve","Ataque à fila","Com SYN cookies","Ataque à linha"])}<div class="reco" id="qOut" aria-live="polite"></div></div>
+<div class="card"><h2>A regra dispara?</h2><p>Aqui, <code>$HOME_NET</code> é 10.3.0.0/16, e <code>$EXTERNAL_NET</code> é todo o resto.</p>
+<label for="rR">Regra</label><textarea id="rR" class="mono larg" rows="3" spellcheck="false"></textarea>
+<div class="form">${se("rP","Pacote: protocolo",[["tcp","TCP"],["udp","UDP"],["icmp","ICMP"]])}${se("rF","Flags (TCP)",FG)}${ci("rS","Origem")}${ci("rSp","Porta de origem")}${ci("rD","Destino")}${ci("rDp","Porta de destino")}</div>
+${bt("r",["Telnet de fora","SSH de fora","Telnet interno","DNS por fora"])}<div class="reco" id="rOut" aria-live="polite"></div></div>
+<div class="card"><h2>Foi o firewall?</h2><p>O que as duas capturas mostraram?</p>
+${ck("dE","O pedido chegou ao firewall, do lado de dentro")}${ck("dS","O pedido saiu para fora")}${ck("dV","A resposta chegou de fora")}${ck("dR","A resposta saiu para dentro")}
+${bt("d",["Entrou e não saiu","Sem resposta","Parou na volta","Só a volta apareceu","Tudo passou"])}<div class="reco" id="dOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Ações entre zonas no IOS</h2><table><tr><td>inspect</td><td>passa e anota; a volta é automática</td></tr><tr><td>pass</td><td>passa sem anotar; a volta pede outro par</td></tr><tr><td>drop</td><td>descarta sem avisar; é o padrão da class-default</td></tr></table></div>
+<div class="card"><h2>Onde ligar</h2><table><tr><td>IDS</td><td>numa cópia do tráfego: SPAN (espelhamento de porta) ou TAP (derivador)</td></tr><tr><td>IPS</td><td>no caminho, atrás do firewall</td></tr><tr><td>SIEM</td><td>recebe os registros de todos</td></tr></table></div>
+<div class="card"><h2>Comandos de prova</h2><table><tr><td>Test-NetConnection</td><td>testa a porta no Windows</td></tr><tr><td>nc -vz</td><td>testa a porta no Linux</td></tr><tr><td>show access-lists</td><td>contadores da ACL</td></tr><tr><td>show policy-map type inspect zone-pair sessions</td><td>a tabela de estado</td></tr></table></div>`,
+sim:{titulo:"Simulação: plantão de segurança",intro:"Qual é o próximo passo?",fim:"Prova primeiro, regra depois.",casos:[
+{p:"📞 \"O firewall está bloqueando o sistema!\" É tudo o que o chamado diz.",o:["Pedir origem, destino, porta e horário","Liberar tudo e ver se melhora"],c:0,e:"Sem o fluxo, não há o que testar."},
+{p:"🏓 O ping responde, mas a página não abre.",o:["Testar a porta 443","Concluir que a rede está boa"],c:0,e:"Ping não passa pela mesma regra."},
+{p:"🔀 Com dois provedores, algumas conexões travam no começo.",o:["Procurar volta por outro firewall","Trocar o cabo"],c:0,e:"O segundo não conhece a conversa."},
+{p:"🛑 O IPS novo derrubou o sistema de vendas no primeiro dia.",o:["Voltar a só avisar e ajustar","Desligar para sempre"],c:0,e:"Faltou o período de ajuste."},
+{p:"🌊 A linha está 100% ocupada por lixo.",o:["Acionar o provedor","Criar mais regras no firewall"],c:0,e:"Quando chega ao firewall, já ocupou a linha."},
+{p:"🧩 Pus uma interface numa zona, e a outra rede parou.",o:["Pôr a outra interface numa zona e criar o par","Reiniciar o roteador"],c:0,e:"Com zona e sem zona não conversam."},
+{p:"🖥️ O site público será instalado na rede interna, \"por enquanto\".",o:["Pôr na DMZ","Aceitar"],c:0,e:"Se for invadido, o invasor já estará dentro."},
+{p:"📚 Há 300 regras, e 80 sem uso há um ano.",o:["Achar o dono e remover pela gestão de mudança","Apagar todas hoje"],c:0,e:"Uma delas pode ser do fechamento anual."}]},
+quiz:[
+{p:"O que o firewall com estado guarda?",o:["As conexões abertas","As senhas dos usuários","O conteúdo dos arquivos"],c:0,e:"Assim, ele sabe se a resposta que chega foi pedida."},
+{p:"Quem termina a conexão e abre outra em nome do usuário?",o:["O proxy","A ACL","O switch"],c:0,e:"Por isso, ele consegue examinar a aplicação."},
+{p:"Um servidor web público deve ficar:",o:["Na DMZ","Na rede interna","Na rede de visitantes"],c:0,e:"Se for invadido, o atacante ainda não está na rede interna."},
+{p:"Entre duas zonas diferentes sem zone-pair, o tráfego é:",o:["Negado","Permitido","Inspecionado"],c:0,e:"É preciso criar o par e a política."},
+{p:"Qual ação libera o retorno automaticamente?",o:["inspect","pass","drop"],c:0,e:"Ela anota a conexão; o pass não anota."},
+{p:"Quem recebe só uma cópia do tráfego?",o:["IDS","IPS","Proxy"],c:0,e:"Ele avisa. O IPS fica no caminho e bloqueia."},
+{p:"Detecção por assinatura não reconhece:",o:["Ataques novos","Ataques conhecidos","Varreduras comuns"],c:0,e:"Ela compara com padrões já conhecidos."},
+{p:"Silêncio total num teste de porta sugere:",o:["Descarte no caminho","Porta aberta","Porta fechada com RST"],c:0,e:"Uma porta fechada costuma responder com RST, na hora."},
+{p:"Para cifrar um e-mail, usa-se a chave:",o:["Pública do destinatário","Privada do destinatário","Pública do remetente"],c:0,e:"Só a chave privada de quem recebe abre."},
+{p:"A regra padrão entre zonas deve ser:",o:["Negar","Permitir","Só registrar"],c:0,e:"Depois, libera-se só o necessário."}],
+flash:[["Firewall com estado","Lembra das conexões."],["Tabela de estado","O caderno de conversas."],["Proxy","Vai lá fora no seu lugar."],["NGFW","Reconhece programa e usuário."],["DMZ","O balcão: serviços públicos."],["Matriz de política","De onde, para onde, o quê."],["zone-pair","O par de zonas, com sentido."],["Zona self","O próprio roteador."],["IDS","Vê a cópia e avisa."],["IPS","Fica no caminho e barra."],["Falso positivo","Alarme para algo legítimo."],["SIEM","Junta e relaciona os registros."],["SYN cookies","Sem lugar na fila antes de confirmar."],["Assimetria","Ida por um firewall, volta por outro."],["S/MIME","E-mail protegido com certificados."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Do porteiro sem memória ao com memória (Lab 12.2)</h2>
+<ol class="passos"><li>Com a ACL de borda, faça uma consulta de DNS. Ela falha.</li><li>Tire a ACL e monte o firewall por zonas no R2: duas zonas, um par, <code>inspect</code>.</li><li>Repita o DNS, o ping e a página. Nenhuma regra de entrada foi criada.</li><li>Do lado de fora, tente um ping para dentro. Deve falhar.</li><li>Com a página aberta, mostre a tabela de estado.</li><li>Publique a porta 8080: crie o par de fora para dentro. Na ACL, escreva o endereço e a porta <b>internos</b> do servidor, porque a zona olha o pacote depois do NAT. Com o endereço público, a página não abre.</li></ol>
+<p>Esta parte foi aprovada no EVE-NG, com roteador IOL. O DNS funcionou, e o ping de fora perdeu 3 de 3.</p></div>
+<div class="card"><h2>2. Uma câmera na rede</h2>
+<ol class="passos"><li>Num Linux seu, com o Suricata, ative a regra de telnet da aba Animação.</li><li>Ajuste <code>HOME_NET</code> para a sua rede de laboratório.</li><li>Abra um telnet de fora e procure o alerta em <code>fast.log</code>.</li><li>Tente a porta 22. Não deve haver alerta.</li></ol></div>
+<div class="card"><h2>3. No papel</h2>
+<p>a) Visitantes precisam só de Internet. Escreva as linhas da matriz. b) A fila tem 256 lugares, e cada um espera 75 s. A partir de quantos SYN por segundo ela enche? c) Por que o <code>pass</code> de dentro para fora não basta para abrir uma página?</p>
+<details><summary>Gabarito</summary><p>a) Visitantes → Internet: web e DNS, permitir com estado. Visitantes → rede interna: negar e registrar. b) 256 ÷ 75 ≈ 3,4: com 4 por segundo, ela já enche. c) O pass não anota a conversa, e a resposta chega sem par que a aceite.</p></details>
+<h3>Critério de aprovação</h3><p>DNS funcionando sem regra de entrada, a sessão mostrada na tabela de estado e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops input,.ops select{font:inherit;padding:4px 6px;border-radius:6px}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:4em}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+.portas{width:100%;font-size:14px;border-collapse:collapse}.portas td,.portas th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+.portas select{font:inherit;padding:2px;border-radius:6px}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- simulador: um switch com VLANs (rede do Exemplo 3.1.1, reduzida; nomes e portas ilustrativos) ---------- */
+const NOMES_FIXOS={1:"default",1002:"fddi-default",1003:"token-ring-default",1004:"fddinet-default",1005:"trnet-default"};
+const CORES={1:"#94a3b8",10:"#2563eb",20:"#16a34a",30:"#d97706",40:"#9333ea",99:"#0891b2",999:"#64748b"};
+const cor=v=>CORES[v]||"#be185d";
+function initAnim(){const $=id=>document.getElementById(id);
+ let vlans,portas;
+ const DISP=[["PC1","Fa0/1"],["TEL1","Fa0/1"],["PC2","Fa0/2"],["PC3","Fa0/3"],["VIS1","Fa0/4"],["IMP1","Fa0/21"],["LIVRE","Fa0/23"]];
+ const reset=()=>{vlans={1:"default",10:"USUARIOS",20:"VOZ",30:"IMPRESSORAS",40:"VISITANTES",99:"GERENCIA",999:"SEM-USO"};
+  portas={"Fa0/1":{acc:10,voz:20},"Fa0/2":{acc:10},"Fa0/3":{acc:10},"Fa0/4":{acc:40},"Fa0/21":{acc:30},"Fa0/23":{acc:999,desl:true}}};
+ reset();
+ const ativa=p=>!portas[p].desl&&vlans[portas[p].acc]!==undefined;
+ const vlanDe=d=>{const [n,p]=DISP.find(x=>x[0]===d);return n==="TEL1"?portas[p].voz:portas[p].acc};
+ const ativoDisp=d=>{const [n,p]=DISP.find(x=>x[0]===d);const v=vlanDe(d);return v!==undefined&&vlans[v]!==undefined};
+ const desenha=()=>{const W=600,H=230;let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Switch SW1 com as portas e os aparelhos coloridos pela VLAN"><rect x="40" y="20" width="520" height="46" rx="8" fill="none" stroke="currentColor"/><text x="300" y="48" text-anchor="middle" font-weight="700">SW1</text>`;
+  const pos={"Fa0/1":70,"Fa0/2":160,"Fa0/3":250,"Fa0/4":340,"Fa0/21":430,"Fa0/23":520};
+  for(const p in pos){const x=pos[p],v=portas[p].acc,on=ativa(p);s+=`<line x1="${x}" y1="66" x2="${x}" y2="${p==="Fa0/1"?120:150}" stroke="${on||portas[p].desl?cor(v):"#dc2626"}" stroke-width="3" ${on?"":'stroke-dasharray="5 4"'}/><text x="${x}" y="82" text-anchor="middle">${p}</text>`;}
+  const caixa=(x,y,n,v,on,desl)=>`<rect id="d-${n}" x="${x-34}" y="${y}" width="68" height="28" rx="6" fill="${on||desl?cor(v):"#fee2e2"}" fill-opacity="${on||desl?0.18:1}" stroke="${on||desl?cor(v):"#dc2626"}" ${desl?'stroke-dasharray="5 4"':""}/><text x="${x}" y="${y+18}" text-anchor="middle">${n}</text><text x="${x}" y="${y+44}" text-anchor="middle" font-size="11">${desl?v+" · desligada":on?"VLAN "+v:"inativa"}</text>`;
+  s+=caixa(70,120,"TEL1",portas["Fa0/1"].voz,ativoDisp("TEL1"))+`<line x1="70" y1="148" x2="70" y2="170" stroke="${cor(portas["Fa0/1"].acc)}" stroke-width="3"/>`+caixa(70,172,"PC1",portas["Fa0/1"].acc,ativoDisp("PC1"));
+  [["PC2","Fa0/2"],["PC3","Fa0/3"],["VIS1","Fa0/4"],["IMP1","Fa0/21"],["LIVRE","Fa0/23"]].forEach(([n,p])=>{s+=caixa(pos[p],150,n,portas[p].acc,ativa(p),portas[p].desl)});
+  $("sw").innerHTML=s+"</svg>";
+  $("tabP").innerHTML="<tr><th>Porta</th><th>Aparelho</th><th>VLAN de acesso</th><th>VLAN de voz</th></tr>"+Object.keys(portas).map(p=>`<tr><td>${p}</td><td>${DISP.filter(d=>d[1]===p).map(d=>d[0]).join(" + ")}</td><td><select data-p="${p}" aria-label="VLAN de acesso da ${p}">${opcoes(portas[p].acc)}</select></td><td>${portas[p].voz?portas[p].voz:"—"}</td></tr>`).join("");
+  $("tabP").querySelectorAll("select").forEach(se=>se.onchange=()=>{const p=se.dataset.p,v=se.value;if(v==="nova"){const n=parseInt($("novaN").value,10);if(!n){$("msg").innerHTML="Para usar outro número, digite-o no campo <b>Criar</b> (sem clicar em vlan) e escolha “outra…” de novo.";desenha();return}atribui(p,n)}else atribui(p,+v)});
+  ["sOrig","pA","pB"].forEach(id=>{const sel=$(id),ant=sel.value;sel.innerHTML=DISP.filter(d=>d[0]!=="LIVRE").map(d=>`<option>${d[0]}</option>`).join("");if(ant)sel.value=ant});
+  $("delV").innerHTML=Object.keys(vlans).map(v=>`<option>${v}</option>`).join("");
+  $("tVb").textContent=showVlan();mostraIf()};
+ const opcoes=a=>{const l=Object.keys(vlans).map(Number);if(!l.includes(a))l.push(a);return l.sort((x,y)=>x-y).map(v=>`<option value="${v}" ${v===a?"selected":""}>${v}${vlans[v]?" "+vlans[v]:" (não existe)"}</option>`).join("")+`<option value="nova">outra…</option>`};
+ const atribui=(p,n)=>{if(n<1||n>4094||(n>=1002&&n<=1005)){$("msg").innerHTML=`<span class="ruim">VLAN ${n}:</span> número fora do que uma porta de acesso aceita.`;desenha();return}
+  let m=`SW1(config-if)# switchport access vlan ${n}`;
+  if(!vlans[n]){if($("autoCria").checked){vlans[n]="VLAN"+String(n).padStart(4,"0");m+=`\n% Access VLAN does not exist. Creating vlan ${n}`}else m+=`\n(a VLAN ${n} não existe: a porta fica inativa)`}
+  if(p==="Fa0/23"&&portas[p].desl!==(n===999)){portas[p].desl=n===999;m+=`\nSW1(config-if)# ${n===999?"shutdown":"no shutdown"}`}
+  portas[p].acc=n;$("msg").innerHTML=`<pre class="term" style="min-height:0">${m}</pre>`;desenha()};
+ const showVlan=()=>{const L=["SW1# show vlan brief","","VLAN Name                             Status    Ports","---- -------------------------------- --------- -------------------------------"];
+  const todas={...vlans,...NOMES_FIXOS};Object.keys(todas).map(Number).sort((a,b)=>a-b).forEach(v=>{const ps=Object.keys(portas).filter(p=>portas[p].acc===v||portas[p].voz===v);const st=v>=1002?"act/unsup":"active";L.push(`${String(v).padEnd(5)}${todas[v].padEnd(33)}${st.padEnd(10)}${ps.join(", ")}`)});return L.join("\n")};
+ const mostraIf=()=>{const p=$("ifSel").value,c=portas[p];const a=vlans[c.acc]!==undefined?`${c.acc} (${vlans[c.acc]})`:`${c.acc} (Inactive)`;
+  $("tIf").textContent=`SW1# show interfaces ${p.toLowerCase()} switchport\nName: ${p}\nSwitchport: Enabled\nAdministrative Mode: static access\nOperational Mode: ${p==="Fa0/23"?"down":"static access"}\nNegotiation of Trunking: Off\nAccess Mode VLAN: ${a}\nTrunking Native Mode VLAN: 1 (default)\nVoice VLAN: ${c.voz?`${c.voz} (${vlans[c.voz]||"Inactive"})`:"none"}`};
+ $("ifSel").innerHTML=["Fa0/1","Fa0/2","Fa0/3","Fa0/4","Fa0/21","Fa0/23"].map(p=>`<option>${p}</option>`).join("");$("ifSel").onchange=mostraIf;
+ $("bBc").onclick=()=>{const o=$("sOrig").value;if(!ativoDisp(o)){$("res").innerHTML=`<span class="ruim">${o} está numa porta inativa:</span> o quadro nem entra no switch.`;return}
+  const v=vlanDe(o),rec=DISP.filter(d=>d[0]!==o&&d[0]!=="LIVRE"&&ativoDisp(d[0])&&vlanDe(d[0])===v).map(d=>d[0]);
+  const portasRec=[...new Set(DISP.filter(d=>rec.includes(d[0])).map(d=>d[1]))].filter(p=>p!==DISP.find(d=>d[0]===o)[1]);
+  const livre=portas["Fa0/23"].acc===v&&ativa("Fa0/23");
+  $("res").innerHTML=`Broadcast de <b>${o}</b> na VLAN ${v}: recebido por <b>${rec.length?rec.join(", "):"ninguém"}</b>${livre?" (a Fa0/23 também está nessa VLAN, mas sem aparelho não transmite)":""}. Todas as outras portas ficam de fora: são outro domínio de broadcast.`;
+  rec.forEach(n=>{const r=document.getElementById("d-"+n);if(r){r.setAttribute("stroke-width","4");setTimeout(()=>r.setAttribute("stroke-width","1"),1200)}})};
+ $("bPing").onclick=()=>{const a=$("pA").value,b=$("pB").value;if(a===b){$("res").textContent="Escolha dois aparelhos diferentes.";return}
+  if(!ativoDisp(a)||!ativoDisp(b)){$("res").innerHTML=`<span class="ruim">Sem resposta:</span> ${!ativoDisp(a)?a:b} está numa porta inativa (VLAN inexistente).`;return}
+  const va=vlanDe(a),vb=vlanDe(b);$("res").innerHTML=va===vb?`<span class="ok">Responde.</span> ${a} e ${b} estão na VLAN ${va}: o switch entrega pela camada 2.`:`<span class="ruim">Sem resposta.</span> ${a} está na VLAN ${va} e ${b} na VLAN ${vb}. Para conversar, precisam de um roteador ou switch de camada 3 (aula 3.3).`};
+ $("bDel").onclick=()=>{const v=+$("delV").value;if(v===1){$("msg").innerHTML=`<pre class="term" style="min-height:0">SW1(config)# no vlan 1\n%Default VLAN 1 may not be deleted.</pre>`;return}
+  delete vlans[v];const afet=Object.keys(portas).filter(p=>portas[p].acc===v),soVoz=Object.keys(portas).filter(p=>portas[p].acc!==v&&portas[p].voz===v);
+  $("msg").innerHTML=`<pre class="term" style="min-height:0">SW1(config)# no vlan ${v}</pre>${afet.length?`<span class="ruim">Portas afetadas: ${afet.join(", ")}.</span> Continuam associadas ao número ${v} e ficam inativas, sem aviso no computador. Veja no <code>show interfaces switchport</code>.`:soVoz.length?`<span class="ruim">Era a VLAN de voz da ${soVoz.join(", ")}.</span> O telefone para, mas o computador continua na VLAN de acesso.`:"Nenhuma porta estava nela."}`;desenha()};
+ $("bCria").onclick=()=>{const n=parseInt($("novaN").value,10),nome=($("novaNome").value||"").trim().toUpperCase().replace(/\s+/g,"-");
+  const r=classe(n);if(!r.cria){$("msg").innerHTML=`<span class="ruim">${r.t}</span>`;return}
+  vlans[n]=nome||("VLAN"+String(n).padStart(4,"0"));$("msg").innerHTML=`<pre class="term" style="min-height:0">SW1(config)# vlan ${n}${nome?`\nSW1(config-vlan)# name ${vlans[n]}`:""}</pre>Criada. ${r.t}`;desenha()};
+ $("bRe").onclick=()=>{reset();$("msg").textContent="";$("res").textContent="";desenha()};
+ desenha();
+ /* ---------- classificador de números ---------- */
+ $("bCl").onclick=()=>{const n=parseInt($("clN").value,10);$("clOut").innerHTML=isNaN(n)?"Digite um número inteiro.":`<b>VLAN ${n}:</b> ${classe(n).t}`};
+ /* ---------- mudei de mesa ---------- */
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const c=b.dataset.m==="a";document.querySelectorAll("[data-m]").forEach(y=>y.classList.toggle("sec",y!==b));
+  $("mesaOut").innerHTML=c?`<span class="ok">Isso.</span> <code>Access Mode VLAN: 40 (VISITANTES)</code>: a porta da mesa nova está na VLAN dos visitantes. Correção: <code>interface fa0/7</code>, <code>switchport access vlan 10</code>. Depois, confirme com o mesmo comando e peça ao usuário para renovar o endereço.`:`<span class="ruim">Não.</span> A saída mostra <code>Operational Mode: static access</code> (a porta está em operação, como acesso) e a VLAN de acesso diferente da do usuário. Releia a linha <code>Access Mode VLAN</code>.`});
+ /* ---------- leitor do show vlan brief (Exemplo 3.1.1, saída ilustrativa) ---------- */
+ const CAP=[["SW1# show vlan brief","Lista as VLANs e as portas de acesso de cada uma."],["VLAN Name                             Status    Ports","Colunas: número, nome, estado e portas de acesso. Portas em trunk não aparecem."],["1    default                          active    ","A VLAN 1 existe sempre, mas não tem nenhuma porta: o plano do andar não a usa."],["10   USUARIOS                         active    Fa0/1, Fa0/2, ... Fa0/20","As portas de usuário."],["20   VOZ                              active    Fa0/1, Fa0/2, ... Fa0/20","As mesmas portas aparecem de novo na VLAN de voz: é o telefone atrás de cada uma."],["30   IMPRESSORAS                      active    Fa0/21, Fa0/22","As impressoras têm a sua VLAN."],["99   GERENCIA                         active    ","Sem portas de acesso: a gerência é a SVI do switch."],["999  SEM-USO                          active    Fa0/23, Fa0/24","As portas sem uso, que também estão desligadas."],["1002 fddi-default                     act/unsup ","As VLANs 1002 a 1005 existem sempre e não são usadas (Token Ring e FDDI)."]];
+ $("cap").innerHTML=CAP.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").innerHTML=CAP[d.dataset.i][1]});
+}
+function classe(n){if(isNaN(n)||n<0||n>4095)return{cria:false,t:"Fora do campo de 12 bits: o VID vai de 0 a 4095."};
+ if(n===0||n===4095)return{cria:false,t:"Reservada pela norma IEEE 802.1Q. Não pode ser usada."};
+ if(n===1)return{cria:false,t:"A VLAN padrão. Já existe, todas as portas começam nela e não pode ser apagada."};
+ if(n<=1001)return{cria:true,t:"Faixa normal (2 a 1001)."};
+ if(n<=1005)return{cria:false,t:"Reservada para Token Ring e FDDI (1002 a 1005). Já existe e não pode ser usada nem apagada."};
+ return{cria:true,t:"Faixa estendida (1006 a 4094)."}}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.1 — VLANs e portas de acesso",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Fey e Gauer, 3. ed.)",
+deck:window.DECK,
+mapa:{centro:["VLAN","domínio de broadcast"],ramos:[["Números",["0 e 4095 reservadas","1 padrão","2–1001 normal; 1006–4094 estendida"]],["Funções",["dados","voz","gerência (SVI)","nativa (aula 3.2)"]],["Porta de acesso",["uma VLAN de dados","sem etiqueta","+ VLAN de voz"]],["Configurar",["vlan / name","switchport mode access","switchport access vlan"]],["Verificar",["show vlan brief","show interfaces switchport"]],["Guardado",["vlan.dat na flash","no vlan → portas inativas","VTP com cuidado"]],["Entre VLANs",["só pela camada 3","aula 3.3","filtro: Módulo 12"]],["Erros comuns",["VLAN não é segurança","brief não mostra trunk","porta em VLAN inexistente"]]]},
+anim:{html:`<div class="card"><h2>Simulador: o switch do andar</h2>
+<p class="muted">Rede reduzida do Exemplo 3.1.1, com uma VLAN de visitantes acrescentada para o teste (ilustrativa). Saídas ilustrativas.</p>
+<div id="sw"></div>
+<table class="portas" id="tabP"></table>
+<div class="ops"><b>Broadcast</b> de <select id="sOrig" aria-label="Origem do broadcast"></select><button class="btn" id="bBc">Enviar</button></div>
+<div class="ops"><b>Ping</b> de <select id="pA" aria-label="Origem do ping"></select> para <select id="pB" aria-label="Destino do ping"></select><button class="btn" id="bPing">Testar</button></div>
+<p class="reco" id="res" aria-live="polite">Escolha um teste.</p>
+<div class="ops"><b>Criar</b> <input id="novaN" type="number" min="0" max="4095" placeholder="número" style="width:90px" aria-label="Número da nova VLAN"><input id="novaNome" placeholder="nome" style="width:120px" aria-label="Nome da nova VLAN"><button class="btn sec" id="bCria">vlan</button>
+<b>Apagar</b> <select id="delV" aria-label="VLAN a apagar"></select><button class="btn sec" id="bDel">no vlan</button></div>
+<div class="ops"><label><input type="checkbox" id="autoCria" checked> o switch cria a VLAN que falta (muitos modelos)</label><button class="btn sec" id="bRe">↺ Recomeçar</button></div>
+<div id="msg" aria-live="polite"></div>
+<div class="term" id="tVb"></div>
+<div class="ops">Ver <select id="ifSel" aria-label="Porta"></select><code>show interfaces … switchport</code></div>
+<div class="term" id="tIf"></div></div>
+<div class="card"><h2>Posso usar este número?</h2><div class="ops"><input id="clN" type="number" placeholder="VLAN" style="width:100px" aria-label="Número da VLAN"><button class="btn" id="bCl">Classificar</button></div><p class="reco" id="clOut" aria-live="polite">Digite um número de 0 a 4095.</p></div>
+<div class="card"><h2>“Mudei de mesa e fiquei sem rede”</h2><p>O usuário é da VLAN 10. Na porta da mesa nova:</p>
+<div class="term">SW1# show interfaces fa0/7 switchport
+Name: Fa0/7
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: static access
+Negotiation of Trunking: Off
+Access Mode VLAN: 40 (VISITANTES)
+Voice VLAN: none</div><p>Qual é a causa?</p>
+<div class="ops"><button class="btn sec" data-m="a">A porta está na VLAN errada</button><button class="btn sec" data-m="b">A porta virou trunk</button><button class="btn sec" data-m="c">O cabo está com defeito</button></div><p class="reco" id="mesaOut" aria-live="polite">Escolha uma resposta.</p></div>
+<div class="card"><h2>Lendo <code>show vlan brief</code> (Exemplo 3.1.1)</h2><p class="muted">Saída ilustrativa. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">Clique numa linha.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Faixas de VLAN</h2><table><tr><th>Faixa</th><th>Uso</th><th>Pode criar? Pode apagar?</th></tr><tr><td>0 e 4095</td><td>Reservadas pela IEEE 802.1Q</td><td>Não</td></tr><tr><td>1</td><td>VLAN padrão</td><td>Já existe; não se apaga</td></tr><tr><td>2 a 1001</td><td>Normal</td><td>Sim</td></tr><tr><td>1002 a 1005</td><td>Token Ring e FDDI</td><td>Já existem; não se apagam</td></tr><tr><td>1006 a 4094</td><td>Estendida</td><td>Sim</td></tr></table></div>
+<div class="card"><h2>Configurar e verificar</h2><table><tr><th>Para</th><th>Configurar</th><th>Verificar</th></tr><tr><td>Criar e nomear</td><td><code>vlan 10</code> / <code>name USUARIOS</code></td><td><code>show vlan brief</code></td></tr><tr><td>Fixar como acesso</td><td><code>switchport mode access</code></td><td><code>show interfaces fa0/1 switchport</code></td></tr><tr><td>VLAN de dados</td><td><code>switchport access vlan 10</code></td><td>idem</td></tr><tr><td>VLAN de voz</td><td><code>switchport voice vlan 20</code></td><td>idem</td></tr><tr><td>Apagar</td><td><code>no vlan 30</code></td><td>portas da VLAN 30 aparecem “Inactive”</td></tr></table>
+<p class="muted">Sintaxe antiga: <code>vlan database</code>, modo que o próprio IOS desaconselha (Fey e Gauer, <i>Configuração de Roteadores e Switches Cisco Nível Intermediário</i>, 3. ed., p. 184).</p></div>
+<div class="card"><h2>Plano do andar (Exemplo 3.1.1)</h2><table><tr><th>VLAN</th><th>Nome</th><th>Rede</th><th>Gateway</th><th>Portas</th></tr><tr><td>10</td><td>USUARIOS</td><td>10.10.10.0/24</td><td>10.10.10.1</td><td>Fa0/1–20</td></tr><tr><td>20</td><td>VOZ</td><td>10.10.20.0/24</td><td>10.10.20.1</td><td>Fa0/1–20 (voz)</td></tr><tr><td>30</td><td>IMPRESSORAS</td><td>10.10.30.0/24</td><td>10.10.30.1</td><td>Fa0/21–22</td></tr><tr><td>99</td><td>GERENCIA</td><td>10.10.99.0/24</td><td>10.10.99.1</td><td>SVI do switch</td></tr><tr><td>999</td><td>SEM-USO</td><td>—</td><td>—</td><td>Fa0/23–24, desligadas</td></tr></table></div>`,
+sim:{titulo:"Simulação: VLANs no dia a dia",intro:"Escolha a resposta certa.",fim:"Mesma VLAN: camada 2. VLANs diferentes: camada 3.",casos:[
+{p:"🖥️ Dois PCs no mesmo switch, um na VLAN 10 e outro na 30, não se pingam.",o:["Normal: falta um roteador ou switch de camada 3","O switch está com defeito"],c:0,e:"Cada VLAN é um domínio de broadcast."},
+{p:"🧹 Você apagou a startup-config e reiniciou o switch, mas as VLANs continuam lá.",o:["Elas ficam no vlan.dat, na flash","O reload falhou"],c:0,e:"Apague também o vlan.dat."},
+{p:"🗑️ Depois de no vlan 30, a impressora parou.",o:["A porta continua na VLAN 30 e ficou inativa","A porta voltou para a VLAN 1"],c:0,e:"Reatribua a porta."},
+{p:"☎️ Telefone e PC na mesma tomada.",o:["switchport access vlan 10 e switchport voice vlan 20","Trunk com todas as VLANs"],c:0,e:"A porta continua de acesso."},
+{p:"🔎 O uplink Gi0/1 não aparece no show vlan brief.",o:["Normal: portas em trunk não aparecem","A porta está sem VLAN"],c:0,e:"Use show interfaces trunk (aula 3.2)."},
+{p:"🔢 Criar a VLAN 1003 para um projeto novo.",o:["Não: 1002–1005 são reservadas","Sim, é faixa normal"],c:0,e:"Use a faixa normal ou a estendida."},
+{p:"🔐 “Separei os visitantes numa VLAN, então estão bloqueados.”",o:["Só se houver regras na camada 3","Sim, VLAN é firewall"],c:0,e:"VLAN separa broadcast; filtro é no Módulo 12."},
+{p:"🚪 Portas sem uso no andar.",o:["VLAN sem gateway e shutdown","Deixar na VLAN 1, ligadas"],c:0,e:"Exemplo 3.1.1."}]},
+quiz:[
+{p:"Cada VLAN é um:",o:["Domínio de colisão","Domínio de broadcast","Enlace físico"],c:1,e:"Broadcast não passa para outra VLAN."},
+{p:"A porta de acesso envia quadros:",o:["Com etiqueta","Sem etiqueta","Cifrados"],c:1,e:"O computador não sabe que existe VLAN."},
+{p:"Faixa normal de VLAN:",o:["1 a 4094","2 a 1001","1006 a 4094"],c:1,e:"1006–4094 é a estendida."},
+{p:"A VLAN que não pode ser apagada e onde todas as portas começam:",o:["0","1","99"],c:1,e:"A VLAN padrão."},
+{p:"Comando que fixa a porta como acesso:",o:["switchport access vlan 10","switchport mode access","vlan 10"],c:1,e:"Sem ele, a porta pode negociar trunk."},
+{p:"Onde ficam as VLANs da faixa normal nos Catalyst?",o:["startup-config","vlan.dat na flash","NVRAM do roteador"],c:1,e:"Apagar a startup-config não as apaga."},
+{p:"Depois de no vlan 30, as portas que estavam nela:",o:["Vão para a VLAN 1","Ficam inativas","São desligadas com aviso"],c:1,e:"Precisam ser reatribuídas."},
+{p:"show vlan brief não mostra:",o:["As VLANs de voz","As portas em trunk","Os nomes"],c:1,e:"Trunks: aula 3.2."},
+{p:"Na porta com telefone e PC, o tráfego do telefone vai:",o:["Na VLAN de voz, com etiqueta","Na VLAN de dados, sem etiqueta","Num trunk"],c:0,e:"O PC fica na VLAN de dados, sem etiqueta."},
+{p:"Dois PCs em VLANs diferentes no mesmo switch se comunicam:",o:["Diretamente","Só pela camada 3","Nunca"],c:1,e:"Roteador ou switch de camada 3 (aula 3.3)."}],
+flash:[["VLAN","Rede local lógica; um domínio de broadcast."],["Porta de acesso","Uma VLAN de dados, sem etiqueta."],["VLAN de voz","Telefone com etiqueta; PC sem etiqueta, na de dados."],["0 e 4095","Reservadas."],["VLAN 1","Padrão; não se apaga."],["2–1001","Faixa normal."],["1002–1005","Token Ring e FDDI; reservadas."],["1006–4094","Faixa estendida."],["vlan.dat","Onde ficam as VLANs (flash)."],["no vlan 30","Portas da 30 ficam inativas."],["show vlan brief","VLANs e portas de acesso; sem trunks."],["show interfaces switchport","Modo e VLANs de uma porta."],["VTP","Propaga VLANs; perigoso se mal configurado."],["Entre VLANs","Só pela camada 3."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: o plano do andar</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. É a primeira parte do Lab 3.1 do curso (VLANs e portas de acesso). O trunk e o roteador ficam para as aulas 3.2 e 3.3. Packet Tracer (switch 2960) ou EVE-NG (IOSvL2).</p>
+<ol><li>Crie as VLANs 10 USUARIOS, 20 VOZ, 30 IMPRESSORAS, 99 GERENCIA e 999 SEM-USO.</li><li>Ponha a Fa0/1 a Fa0/20 como acesso na VLAN 10, com voz na 20.</li><li>Ponha a Fa0/21 e a Fa0/22 na VLAN 30.</li><li>Ponha a Fa0/23 e a Fa0/24 na VLAN 999 e desligue-as com <code>shutdown</code>.</li><li>Confira com <code>show vlan brief</code> e com <code>show interfaces fa0/1 switchport</code>.</li><li>Ligue dois PCs na VLAN 10 e um na 30, com endereços do plano. Teste os pings e explique os resultados.</li><li>Apague a VLAN 30, veja o estado da porta e crie a VLAN de novo.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>As saídas dos dois comandos batendo com o plano.</li><li>A explicação de por que o ping entre VLANs falha.</li><li>O registro do estado da porta depois do <code>no vlan 30</code>.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

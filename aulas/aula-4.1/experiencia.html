@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ops input[type=number]{width:6em}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mud{background:rgba(234,179,8,.25)}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.duas{grid-template-columns:1fr}}
+.hex{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.hex button{font:13px/1.2 ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;border:1px solid rgba(148,163,184,.6);cursor:pointer;color:#0b1220}
+.hex button.sel{outline:3px solid #2563eb}
+.c0{background:#dbeafe}.c1{background:#fde68a}.c2{background:#e9d5ff}.c3{background:#bbf7d0}.c4{background:#fecaca}.c5{background:#fed7aa}.c6{background:#a5f3fc}.c7{background:#f5d0fe}.c8{background:#d9f99d}
+.cab td{border:1px solid rgba(148,163,184,.7);text-align:center;font-size:13px;padding:4px}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilitários: checksum do cabeçalho IPv4 (RFC 791: complemento de um da soma das palavras de 16 bits) ---------- */
+const ip2n=s=>s.split(".").reduce((a,b)=>a*256+(+b),0);
+function palavras(h){const s=ip2n(h.src),d=ip2n(h.dst);
+ return [0x4500|h.tos,h.len,h.id,h.flags,(h.ttl<<8)|h.proto,h.ck||0,Math.floor(s/65536),s%65536,Math.floor(d/65536),d%65536]}
+function soma(ws){let s=0;for(const w of ws){s+=w;s=(s&0xffff)+(s>>>16)}return s}
+const checksum=h=>(~soma(palavras({...h,ck:0})))&0xffff;
+const hx=(n,d=4)=>"0x"+n.toString(16).padStart(d,"0");
+/* ---------- 1. viagem do pacote ---------- */
+const NOS=[{n:"PC1",ip:"10.1.1.10",x:50},{n:"R1",x:215},{n:"R2",x:385},{n:"SRV",ip:"10.2.2.20",x:550}];
+const ENL=[{de:"PC1",para:"R1",smac:"0000.5e00.5310",dmac:"0000.5e00.5301",rede:"10.1.1.0/24"},{de:"R1",para:"R2",smac:"0000.5e00.5302",dmac:"0000.5e00.5303",rede:"10.0.12.0/30"},{de:"R2",para:"SRV",smac:"0000.5e00.5304",dmac:"0000.5e00.5320",rede:"10.2.2.0/24"}];
+const RIP={R1:"10.1.1.1",R2:"10.0.12.2"};
+const V={ttl0:64,semRota:false,passo:0};
+function simula(){/* devolve a lista de estados, um por enlace percorrido, e o desfecho */
+ const base={tos:0,len:84,id:0x1c46,flags:0x4000,proto:1,src:"10.1.1.10",dst:"10.2.2.20"};
+ const est=[];let ttl=V.ttl0;
+ est.push({enl:0,h:{...base,ttl},acao:`PC1 monta o pacote com TTL ${ttl} e o entrega ao gateway R1 (10.1.1.1). O MAC de destino é o do R1, descoberto pelo ARP.`});
+ for(const [i,r] of [[1,"R1"],[2,"R2"]]){
+  if(r==="R2"&&V.semRota)return {est,fim:`<span class="ruim">R2 não tem rota para 10.2.2.20.</span> Procura o destino na tabela, não encontra e descarta. Responde à origem com ICMP tipo 3, <i>Destination unreachable</i>, saindo de ${RIP.R2}. Os passos 2 a 4 nem acontecem: o problema é da tabela, do plano de controle.`,
+   icmp:{tipo:3,de:RIP.R2}};
+  ttl-=1;
+  if(ttl<=0)return {est,fim:`<span class="ruim">No ${r}, o TTL chegou a 0.</span> O pacote é descartado, e o ${r} responde à origem com ICMP tipo 11, <i>Time exceeded</i>, saindo de ${RIP[r]}. É assim que o traceroute descobre o endereço de cada roteador.`,icmp:{tipo:11,de:RIP[r]}};
+  est.push({enl:i,h:{...base,ttl},acao:`${r}: (1) procura 10.2.2.20 na tabela: sai por ${i===1?"G0/1, próximo salto 10.0.12.2":"G0/1, rede diretamente conectada"}; (2) pega no ARP o MAC de ${i===1?"R2":"SRV"}; (3) TTL ${ttl+1} → ${ttl} e checksum recalculado; (4) quadro novo com os MACs do enlace ${ENL[i].rede} e FCS novo.`})}
+ return {est,fim:`<span class="ok">Entregue.</span> SRV recebe o pacote com TTL ${ttl}: ${V.ttl0} − ${ttl} = ${V.ttl0-ttl} roteadores no caminho. Origem e destino IP foram os mesmos do começo ao fim.`}}
+/* ---------- 2. decodificador ---------- */
+const PKT=[
+ {nome:"Ping de um servidor Linux (Exemplo 4.1.1)",h:{tos:0,len:84,id:0x1c46,flags:0x4000,ttl:63,proto:1,src:"10.1.1.10",dst:"10.2.2.20"},ttl0:64,q:1},
+ {nome:"Resposta HTTPS de um servidor Windows",h:{tos:0,len:1500,id:0x7a10,flags:0x4000,ttl:116,proto:6,src:"203.0.113.10",dst:"10.1.1.10"},ttl0:128,q:12},
+ {nome:"Resposta DNS de um servidor Linux",h:{tos:0,len:76,id:0x3b2e,flags:0x4000,ttl:57,proto:17,src:"198.51.100.53",dst:"10.1.1.10"},ttl0:64,q:7},
+ {nome:"Hello do OSPF entre dois roteadores",h:{tos:0xc0,len:64,id:0x0a41,flags:0,ttl:1,proto:89,src:"10.0.12.1",dst:"224.0.0.5"},ttl0:null,q:null}];
+const PROTN={1:"ICMP",6:"TCP",17:"UDP",89:"OSPF"};
+function campos(h){const ck=checksum(h),b=[];const w=palavras({...h,ck});w.forEach(x=>b.push(x>>8,x&255));
+ const s=(i,j)=>b.slice(i,j);
+ return [
+  {n:"Versão e comprimento do cabeçalho",c:0,by:s(0,1),v:`Versão ${b[0]>>4}; comprimento ${b[0]&15} × 4 = ${(b[0]&15)*4} bytes, sem opções.`},
+  {n:"DSCP e ECN",c:1,by:s(1,2),v:`${hx(b[1],2)}: DSCP ${b[1]>>2}${b[1]>>2===48?" (CS6, a classe do controle de rede)":b[1]>>2===0?" (CS0, sem prioridade)":""}, ECN ${b[1]&3}.`},
+  {n:"Comprimento total",c:2,by:s(2,4),v:`${h.len} bytes: 20 de cabeçalho + ${h.len-20} de dados.`},
+  {n:"Identificação",c:3,by:s(4,6),v:`${hx(h.id)}: identifica os fragmentos de um mesmo pacote (Módulo 6).`},
+  {n:"Flags e deslocamento",c:4,by:s(6,8),v:h.flags&0x4000?"0x4000: flag DF ligada (não fragmente), deslocamento 0.":"0x0000: sem flags, deslocamento 0."},
+  {n:"TTL",c:5,by:s(8,9),v:`${h.ttl}.`},
+  {n:"Protocolo",c:6,by:s(9,10),v:`${h.proto} = ${PROTN[h.proto]}.`},
+  {n:"Checksum do cabeçalho",c:7,by:s(10,12),v:`${hx(ck)}. Conferência: somando as 10 palavras de 16 bits do cabeçalho, com o checksum incluído, dá ${hx(soma(w))}: confere.`},
+  {n:"Origem",c:8,by:s(12,16),v:h.src},
+  {n:"Destino",c:8,by:s(16,20),v:h.dst+(h.dst.startsWith("224.")?" (multicast: todos os roteadores OSPF do enlace, Módulo 7)":"")}]}
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- viagem --- */
+ let R=simula();
+ const desenha=()=>{const n=R.est.length,cur=Math.min(V.passo,n-1),acabou=V.passo>=n;
+  let s=`<svg viewBox="0 0 600 120" width="100%" role="img" aria-label="PC1, R1, R2 e SRV em linha">`;
+  ENL.forEach((e,i)=>{const a=NOS[i].x,b=NOS[i+1].x,ativo=!acabou&&R.est[cur].enl===i;s+=`<line x1="${a}" y1="55" x2="${b}" y2="55" stroke="${ativo?"#2563eb":"currentColor"}" stroke-width="${ativo?5:2}"/><text x="${(a+b)/2}" y="45" text-anchor="middle" font-size="10">${e.rede}</text>`});
+  NOS.forEach(o=>{s+=`<rect x="${o.x-32}" y="38" width="64" height="34" rx="8" fill="var(--bg,#fff)" stroke="currentColor"/><text x="${o.x}" y="60" text-anchor="middle" font-weight="700">${o.n}</text>`;if(o.ip)s+=`<text x="${o.x}" y="90" text-anchor="middle" font-size="10">${o.ip}</text>`});
+  if(acabou&&R.icmp){const r=R.icmp.de===RIP.R1?NOS[1]:NOS[2];s+=`<text x="${r.x}" y="108" text-anchor="middle" fill="#dc2626" font-size="11">✗ ICMP tipo ${R.icmp.tipo} → PC1</text>`}
+  $("vTopo").innerHTML=s+"</svg>";
+  if(acabou){$("vAcao").innerHTML=R.fim;$("vIp").innerHTML="";$("vEth").innerHTML="";$("vProx").disabled=true;return}
+  $("vProx").disabled=false;
+  const e=R.est[cur],ant=cur>0?R.est[cur-1]:null,h=e.h,ck=checksum(h),ckA=ant?checksum(ant.h):null,en=ENL[e.enl],enA=ant?ENL[ant.enl]:null;
+  const lin=(n,v,m)=>`<tr class="${m?"mud":""}"><td>${n}</td><td><code>${v}</code></td></tr>`;
+  $("vIp").innerHTML=`<tr><th colspan="2">Cabeçalho IPv4 no enlace ${en.rede}</th></tr>`+lin("Origem",h.src,false)+lin("Destino",h.dst,false)+lin("TTL",h.ttl,!!ant)+lin("Protocolo","1 (ICMP)",false)+lin("Checksum",hx(ck),ant&&ck!==ckA);
+  $("vEth").innerHTML=`<tr><th colspan="2">Cabeçalho Ethernet</th></tr>`+lin("MAC de origem",en.smac,!!enA)+lin("MAC de destino",en.dmac,!!enA)+lin("EtherType","0x0800 (IPv4)",false)+lin("FCS","recalculado",!!enA);
+  $("vAcao").innerHTML=`<b>Salto ${cur+1}.</b> ${e.acao}`+(ant?` <span class="muted">Em amarelo, o que mudou desde o enlace anterior.</span>`:"")};
+ const reinicia=()=>{V.ttl0=+$("vTtl").value;V.semRota=$("vRota").checked;V.passo=0;R=simula();desenha()};
+ $("vProx").onclick=()=>{V.passo++;desenha()};$("vRst").onclick=reinicia;$("vTtl").onchange=reinicia;$("vRota").onchange=reinicia;
+ desenha();
+ /* --- decodificador --- */
+ $("dSel").innerHTML=PKT.map((p,i)=>`<option value="${i}">${p.nome}</option>`).join("");
+ const abreD=()=>{const p=PKT[+$("dSel").value],C=campos(p.h);
+  $("dHex").innerHTML=C.map((c,i)=>`<button class="c${c.c}" data-f="${i}" aria-label="${c.n}">${c.by.map(x=>x.toString(16).padStart(2,"0")).join(" ")}</button>`).join("");
+  $("dOut").innerHTML="Clique num grupo de bytes.";
+  document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-f]").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");const c=C[+b.dataset.f];$("dOut").innerHTML=`<b>${c.n}:</b> ${c.v}`});
+  $("dQ").innerHTML=p.q===null?`Pergunta: por que o TTL é 1? <button class="btn sec" id="dVer">Ver resposta</button>`:`Pergunta: o servidor de origem usa TTL inicial ${p.ttl0}. Por quantos roteadores o pacote passou? <input type="number" id="dIn" min="0" max="255" aria-label="Número de roteadores"> <button class="btn sec" id="dVer">Conferir</button>`;
+  $("dR").innerHTML="";
+  $("dVer").onclick=()=>{if(p.q===null){$("dR").innerHTML="O OSPF só conversa com o vizinho do mesmo enlace. Com TTL 1, o primeiro roteador que tentasse repassar o pacote o descartaria: ele nunca sai do enlace.";return}
+   const v=$("dIn").value;if(v===""){$("dR").innerHTML="Digite um número.";return}
+   $("dR").innerHTML=+v===p.q?`<span class="ok">Certo:</span> ${p.ttl0} − ${p.h.ttl} = ${p.q}.`:`<span class="ruim">Ainda não.</span> Subtraia o TTL que chegou (${p.h.ttl}) do inicial.`}};
+ $("dSel").onchange=abreD;abreD();
+ /* --- peso dos cabeçalhos --- */
+ const TR={tcp:["TCP",20],udp:["UDP",8],rtp:["UDP + RTP",20]};
+ const calc=()=>{const d=+$("pD").value,t=$("pT").value,pps=+$("pP").value;
+  if(!(d>=0&&d<=1480)||!(pps>0)){$("pOut").innerHTML=`<span class="ruim">Use dados de 0 a 1.480 bytes e pacotes por segundo maior que zero.</span>`;return}
+  const cab=20+TR[t][1],tot=cab+d,pc=cab/tot*100,kb=tot*8*pps/1000,ku=d*8*pps/1000;
+  $("pOut").innerHTML=`Pacote IP: <b>${tot} B</b> (IP 20 + ${TR[t][0]} ${TR[t][1]} + dados ${d}).<br>Peso dos cabeçalhos: <b>${pc.toLocaleString("pt-BR",{maximumFractionDigits:1})}%</b>.<br>Com ${pps} pacotes/s: <b>${kb.toLocaleString("pt-BR",{maximumFractionDigits:1})} kbit/s</b> no nível IP, dos quais ${ku.toLocaleString("pt-BR",{maximumFractionDigits:1})} kbit/s são dados.`+(tot>1500?` <span class="ruim">Passa de 1.500 B.</span>`:"")};
+ const pre=(d,t,p)=>{$("pD").value=d;$("pT").value=t;$("pP").value=p;calc()};
+ $("pA").onclick=()=>pre(1460,"tcp",100);$("pB").onclick=()=>pre(0,"tcp",100);$("pC").onclick=()=>pre(160,"rtp",50);
+ ["pD","pT","pP"].forEach(id=>$(id).oninput=calc);pre(160,"rtp",50)}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.1 — Repasse, roteamento e o cabeçalho IPv4",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula; complementos citados (Kurose e Ross, Silvério)",
+deck:window.DECK,
+mapa:{centro:["Roteador IPv4","lê o destino, consulta, repassa"],ramos:[["Repasse",["plano de dados","local, por pacote","ns a µs, hardware"]],["Roteamento",["plano de controle","a rede toda","estática · OSPF · BGP · SDN"]],["Serviço",["melhor esforço","garantias: TCP, QoS"]],["Fica igual",["origem e destino IP","protocolo"]],["Muda a cada salto",["TTL −1","checksum","MACs e FCS"]],["Ligação",["EtherType 0x0800","protocolo 1 · 6 · 17 · 89"]],["TTL",["64 ou 128 de início","traceroute","pista de saltos"]]]},
+anim:{html:`<div class="card"><h2>A viagem do pacote</h2>
+<p class="muted">Um ping de PC1 para SRV. Endereços na convenção do curso; checksums calculados de verdade sobre os campos mostrados.</p>
+<div class="ops"><label>TTL inicial <select id="vTtl" aria-label="TTL inicial"><option value="64">64 (Linux, macOS)</option><option value="128">128 (Windows)</option><option value="1">1 (traceroute, 1ª sonda)</option><option value="2">2 (traceroute, 2ª sonda)</option></select></label><label><input type="checkbox" id="vRota"> R2 sem rota para 10.2.2.0/24</label></div>
+<div id="vTopo"></div>
+<div class="ops"><button class="btn" id="vProx">Próximo salto</button><button class="btn sec" id="vRst">Recomeçar</button></div>
+<p class="reco" id="vAcao" aria-live="polite"></p>
+<div class="duas"><table class="res" id="vIp"></table><table class="res" id="vEth"></table></div></div>
+<div class="card"><h2>Decodifique o cabeçalho</h2>
+<p class="muted">Os 20 bytes do cabeçalho em hexadecimal, agrupados por campo. Valores ilustrativos; o checksum é calculado.</p>
+<div class="ops"><label>Pacote <select id="dSel" aria-label="Pacote"></select></label></div>
+<div class="hex" id="dHex"></div>
+<p class="reco" id="dOut" aria-live="polite"></p>
+<p id="dQ"></p><p class="reco" id="dR" aria-live="polite"></p></div>
+<div class="card"><h2>O peso dos cabeçalhos</h2>
+<div class="ops"><button class="btn sec" id="pA">Download (1.460 B)</button><button class="btn sec" id="pB">ACK sem dados</button><button class="btn sec" id="pC">Voz G.711</button></div>
+<div class="ops"><label>Dados por pacote (B) <input type="number" id="pD" min="0" max="1480"></label><label>Transporte <select id="pT" aria-label="Transporte"><option value="tcp">TCP (20 B)</option><option value="udp">UDP (8 B)</option><option value="rtp">UDP + RTP (20 B)</option></select></label><label>Pacotes/s <input type="number" id="pP" min="1"></label></div>
+<p class="reco" id="pOut" aria-live="polite"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>O cabeçalho IPv4 em linhas de 32 bits</h2><table class="cab" style="width:100%;border-collapse:collapse"><tr><td colspan="4" class="c0">Versão (4)</td><td colspan="4" class="c0">Compr. (4)</td><td colspan="8" class="c1">DSCP (6) · ECN (2)</td><td colspan="16" class="c2">Comprimento total (16)</td></tr><tr><td colspan="16" class="c3">Identificação (16)</td><td colspan="3" class="c4">Flags (3)</td><td colspan="13" class="c4">Deslocamento (13)</td></tr><tr><td colspan="8" class="c5">TTL (8)</td><td colspan="8" class="c6">Protocolo (8)</td><td colspan="16" class="c7">Checksum do cabeçalho (16)</td></tr><tr><td colspan="32" class="c8">Endereço de origem (32)</td></tr><tr><td colspan="32" class="c8">Endereço de destino (32)</td></tr><tr><td colspan="32">Opções (variável, raras)</td></tr></table></div>
+<div class="card"><h2>Muda no caminho?</h2><table><tr><th>Campo</th><th>A cada salto</th></tr><tr><td>TTL</td><td class="ruim">Sempre: −1</td></tr><tr><td>Checksum</td><td class="ruim">Sempre: recalculado</td></tr><tr><td>DSCP e ECN</td><td class="med">Só por política</td></tr><tr><td>Origem e destino</td><td class="ok">Não (só com NAT)</td></tr><tr><td>Protocolo, versão, comprimento</td><td class="ok">Não</td></tr><tr><td>MACs e FCS (enlace)</td><td class="ruim">Sempre: quadro novo</td></tr></table></div>`,
+sim:{titulo:"Simulação: o roteador no plantão",intro:"Escolha a resposta certa.",fim:"Tabela errada é plano de controle; pacote que não passa com a tabela certa é plano de dados.",casos:[
+{p:"🔌 O OSPF caiu entre dois roteadores, mas o tráfego seguiu por alguns minutos.",o:["O plano de dados usou a tabela antiga até as rotas expirarem","O tráfego passou pelo plano de controle"],c:0,e:"Os planos são separados."},
+{p:"📉 Um pacote chega ao destino com TTL 120 vindo de um Windows.",o:["Passou por 8 roteadores","Levou 120 ms"],c:0,e:"TTL conta saltos: 128 − 120."},
+{p:"🔍 Uma captura no meio do caminho mostra o IP de destino do servidor e o MAC de destino de um roteador.",o:["Normal: o MAC é do próximo salto; o IP é do destino final","O roteador trocou o IP de destino"],c:0,e:"IP fim a fim, MAC salto a salto."},
+{p:"🧭 Um traceroute mostra um endereço por linha.",o:["Cada linha, menos a última, é um roteador que descartou uma sonda; a última é o destino","Cada linha é um servidor DNS"],c:0,e:"ICMP Time exceeded."},
+{p:"⚠️ Um roteador descartou o pacote e respondeu Destination unreachable.",o:["Não havia rota para o destino","O TTL acabou"],c:0,e:"TTL esgotado gera Time exceeded."},
+{p:"🧮 Por que o roteador recalcula o checksum em todo salto?",o:["Porque o TTL mudou e o checksum cobre o cabeçalho","Porque os dados mudaram"],c:0,e:"Os dados não mudam."},
+{p:"📦 Pacote com Protocolo 17. O que vai dentro?",o:["UDP","TCP"],c:0,e:"6 seria TCP."},
+{p:"🖥️ CPU do roteador em 90%, mas o tráfego flui.",o:["Provavelmente plano de controle ou tráfego para o próprio roteador","O repasse parou"],c:0,e:"Com repasse em hardware, a CPU alta não significa repasse parado."}]},
+quiz:[
+{p:"Repasse é:",o:["Mover um pacote da entrada para a saída consultando a tabela","Calcular os caminhos da rede","Distribuir endereços IP"],c:0,e:"Calcular os caminhos é o roteamento; distribuir endereços é o DHCP."},
+{p:"O roteamento pertence ao plano:",o:["De controle","De dados","Físico"],c:0,e:"Ele calcula os caminhos e preenche a tabela. O plano de dados só a usa."},
+{p:"Melhor esforço significa:",o:["Sem garantia de entrega, ordem, atraso ou banda","Entrega garantida pelo IP","Prioridade para voz"],c:0,e:"O IP tenta entregar, sem promessa. As garantias vêm do TCP ou da QoS."},
+{p:"Comprimento do cabeçalho igual a 5 significa:",o:["20 bytes","5 bytes","40 bytes"],c:0,e:"5 × 4 bytes."},
+{p:"Qual campo diminui a cada salto?",o:["TTL","Identificação","Protocolo"],c:0,e:"Cada roteador tira 1 do TTL; em zero, o pacote é descartado."},
+{p:"Protocolo 6 indica:",o:["TCP","UDP","ICMP"],c:0,e:"17 é UDP e 1 é ICMP."},
+{p:"O checksum do IPv4 cobre:",o:["Só o cabeçalho","O pacote inteiro","O quadro Ethernet"],c:0,e:"Os dados são verificados pelo checksum do TCP ou do UDP, no destino."},
+{p:"No roteamento comum, o que fica igual do início ao fim?",o:["Os IPs de origem e destino","Os MACs","O TTL"],c:0,e:"Os MACs mudam em cada enlace, e o TTL cai em cada roteador."},
+{p:"Uma resposta de servidor Linux chega com TTL 58. Saltos:",o:["6","58","70"],c:0,e:"64 − 58."},
+{p:"O EtherType 0x0800 indica:",o:["IPv4","IPv6","ARP"],c:0,e:"0x86DD seria IPv6."}],
+flash:[["Repasse","Plano de dados: um pacote, local, rápido."],["Roteamento","Plano de controle: preenche a tabela, a rede toda."],["Formas de preencher a tabela","Estáticas, protocolos dinâmicos, controlador SDN."],["Melhor esforço","O IP não garante entrega, ordem, atraso nem banda."],["Cabeçalho IPv4","20 bytes sem opções (RFC 791)."],["IHL 5","5 palavras de 32 bits = 20 bytes."],["DSCP / ECN","Classe de QoS / aviso de congestionamento."],["TTL","Limite de saltos; −1 por roteador; em 0, descarte e ICMP."],["Protocolo","1 ICMP · 6 TCP · 17 UDP · 89 OSPF."],["Checksum do IPv4","Só o cabeçalho; recalculado a cada salto."],["Muda a cada salto","TTL, checksum, MACs e FCS."],["Fica igual","IPs de origem e destino (sem NAT)."],["TTL inicial","64 Linux/macOS; 128 Windows."],["Traceroute","TTL 1, 2, 3…; cada roteador responde Time exceeded."],["40 bytes","IP + TCP: 2,7% de um pacote cheio; 100% de um ACK."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: o TTL no seu computador</h2>
+<p class="aviso"><b>Situação:</b> atividade de leitura no seu próprio computador. Não altera nenhuma configuração e não foi executada como laboratório do curso. Os módulos 4 a 6 trazem os laboratórios com roteadores.</p>
+<ol><li>No Prompt de Comando do Windows, rode <code>ipconfig</code> e anote o gateway padrão.</li><li>Rode <code>ping</code> para o gateway e anote o TTL das respostas.</li><li>Rode <code>ping</code> para um site que você usa e anote o TTL.</li><li>Rode <code>tracert</code> para o mesmo site e conte as linhas.</li><li>Com o TTL recebido, estime os saltos supondo início 64 ou 128 e compare com o tracert.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Os dois TTLs anotados, com a estimativa de saltos de cada um.</li><li>A comparação com o número de linhas do tracert, explicando uma eventual diferença (o caminho de ida e o de volta podem ser diferentes).</li><li>Uma frase dizendo qual campo do cabeçalho o tracert usa e por quê.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

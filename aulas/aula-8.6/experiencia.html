@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form input[type=checkbox]{width:auto}
+.form select{width:100%;max-width:220px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.barra{height:10px;border-radius:5px;background:#16a34a;min-width:2px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const num=(v,a,b)=>{const s=String(v).trim().replace(",",".");return /^\d+(\.\d+)?$/.test(s)&&+s>=a&&+s<=b?+s:null};
+const br=x=>(Math.round(x*100)/100).toLocaleString("pt-BR");
+const razao=(a,b)=>`${br(a/b)} : 1`;
+
+/* ---------- 2. Fluxos grandes ---------- */
+function distribui(n,fora,fl){const at=[];for(let i=1;i<=n;i++)if(i!==fora)at.push(i);const S={};at.forEach(s=>S[s]=[]);fl.forEach(f=>S[at[f.p%at.length]].push(f));return{at,S}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const D=()=>{const o=$("dOut"),E=[],S=int($("dS").value,1,512),V=num($("dV").value,0.1,800),U=int($("dU").value,1,64),W=num($("dW").value,0.1,800),pv=$("dP").value.trim(),lv=$("dL").value.trim();
+  if(S===null)E.push("Servidores por leaf: de 1 a 512.");if(V===null)E.push("Velocidade do servidor: de 0,1 a 800 Gb/s.");if(U===null)E.push("Uplinks por leaf: de 1 a 64.");if(W===null)E.push("Velocidade do uplink: de 0,1 a 800 Gb/s.");
+  const P=pv?int(pv,2,1024):undefined;if(P===null)E.push("Portas do spine: de 2 a 1024, ou vazio.");
+  let L=lv?int(lv,1,1024):undefined;if(L===null)E.push("Leaves: de 1 a 1024, ou vazio (o máximo).");if(L&&P&&L>P)E.push(`Com ${P} portas por spine, cabem no máximo ${P} leaves.`);if(L&&!P&&!E.length)E.push("Para informar os leaves, informe também as portas do spine.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const bs=S*V,bu=U*W,r=bs/bu,T=[];
+  T.push(`<div class="tw"><table><tr><td>Banda dos servidores</td><td>${S} × ${br(V)} = <b>${br(bs)} Gb/s</b></td></tr><tr><td>Banda dos uplinks</td><td>${U} × ${br(W)} = <b>${br(bu)} Gb/s</b></td></tr><tr><td>Sobreassinatura</td><td><b>${razao(bs,bu)}</b></td></tr><tr><td>Spines</td><td>até ${U} (um uplink do leaf para cada spine)</td></tr>${P?`<tr><td>Leaves</td><td>${L?`${L} de no máximo ${P}`:`até ${P} (uma porta de cada spine por leaf)`}</td></tr><tr><td>Servidores</td><td>${L||P} × ${S} = <b>${(L||P)*S}</b></td></tr><tr><td>Enlaces leaf–spine</td><td>${L||P} × ${U} = <b>${(L||P)*U}</b>, cada um uma sub-rede roteada</td></tr>`:""}</table></div>`);
+  T.push(`<p style="margin:6px 0 0">${r<1?'<span class="ok">Os uplinks superam a banda dos servidores:</span> sobra capacidade para fora do rack.':r===1?'<span class="ok">1 : 1:</span> todos os servidores podem transmitir para fora do rack ao mesmo tempo.':`<span class="med">Acima de 1 : 1:</span> se todos os servidores transmitirem para fora do rack ao mesmo tempo, os uplinks congestionam. Aceitável conforme o tráfego real.`}</p>`);
+  T.push(U>1?`<p style="margin:6px 0 0"><b>Se um spine cair:</b> cada leaf fica com ${U-1} uplink${U>2?"s":""} (${br((U-1)*W)} Gb/s), e a sobreassinatura sobe para <b>${razao(bs,(U-1)*W)}</b>. O alcance continua.</p>`:`<p style="margin:6px 0 0"><span class="ruim">Um uplink só:</span> se o spine cair, o rack fica isolado. Não é leaf-spine de verdade.</p>`);
+  if(!P)T.push('<p class="muted" style="margin:6px 0 0">Informe as portas do spine para ver o tamanho máximo da rede.</p>');
+  o.innerHTML=T.join("")};
+ ["dS","dV","dU","dW","dP","dL"].forEach(i=>$(i).oninput=D);
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const v=b.dataset.d.split(",");["dS","dV","dU","dW","dP","dL"].forEach((i,k)=>$(i).value=v[k]||"");D()});document.querySelector("[data-d]").click();
+ /* 2 */
+ const opts=()=>{const n=int($("eN").value,2,8),cur=$("eX").value;$("eX").innerHTML='<option value="0">nenhum</option>'+(n?Array.from({length:n},(_,i)=>`<option value="${i+1}">S${i+1}</option>`).join(""):"");$("eX").value=n&&+cur<=n?cur:"0"};
+ const F=()=>{const o=$("eOut"),E=[],n=int($("eN").value,2,8),C=num($("eC").value,1,800),fora=+$("eX").value,fl=[];
+  if(n===null)E.push("Spines: de 2 a 8.");if(C===null)E.push("Capacidade do enlace: de 1 a 800 Gb/s.");
+  const ls=$("eF").value.split(/\n/).map(x=>x.trim()).filter(Boolean);if(!ls.length)E.push("Escreva pelo menos um fluxo.");if(ls.length>40)E.push("No máximo 40 fluxos.");
+  ls.forEach((x,i)=>{const m=x.split(/\s+/);if(m.length!==3){E.push(`Linha ${i+1}: use "nome porta Gb/s".`);return}const p=int(m[1],0,65535),g=num(m[2],0.01,800);if(!/^[\wÀ-ú-]{1,20}$/.test(m[0]))E.push(`Linha ${i+1}: nome com letras, números ou hífen (até 20).`);if(p===null)E.push(`Linha ${i+1}: porta de origem de 0 a 65535.`);if(g===null)E.push(`Linha ${i+1}: Gb/s de 0,01 a 800.`);if(p!==null&&g!==null)fl.push({n:m[0],p,g})});
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");return}
+  const{at,S}=distribui(n,fora,fl),tot=fl.reduce((a,f)=>a+f.g,0),med=tot/(at.length*C)*100,mx=Math.max(...at.map(s=>S[s].reduce((a,f)=>a+f.g,0)));
+  const rows=at.map(s=>{const g=S[s].reduce((a,f)=>a+f.g,0),u=g/C*100;return`<tr><td>S${s}</td><td>${S[s].map(f=>esc(f.n)).join(", ")||"—"}</td><td>${br(g)}</td><td style="min-width:90px"><div class="barra" style="width:${Math.min(u,100)}%;background:${u>100?"#dc2626":u>80?"#d97706":"#16a34a"}"></div>${br(u)}%</td></tr>`}).join("");
+  const T=[`<div class="tw"><table><tr><th>Spine</th><th>Fluxos</th><th>Gb/s</th><th>Uso do enlace</th></tr>${rows}${fora?`<tr><td>S${fora}</td><td colspan="3" class="muted">fora: os fluxos se redistribuem entre ${at.length} spines</td></tr>`:""}</table></div>`];
+  T.push(`<p style="margin:6px 0 0"><b>Média:</b> ${br(med)}% · <b>Pior spine:</b> ${br(mx/C*100)}%.</p>`);
+  if(mx>C)T.push(`<p style="margin:6px 0 0"><span class="ruim">Congestionamento num spine com a média em ${br(med)}%.</span> Só a utilização por spine mostra o problema.</p>`);
+  else if(mx/C>0.8)T.push(`<p style="margin:6px 0 0"><span class="med">Um spine acima de 80%</span> enquanto a média é ${br(med)}%.</p>`);
+  else T.push('<p style="margin:6px 0 0"><span class="ok">Nenhum spine congestionado.</span></p>');
+  const big=fl.filter(f=>f.g>C);if(big.length)T.push(`<p style="margin:6px 0 0"><span class="ruim">${big.map(f=>esc(f.n)).join(", ")} sozinho passa da capacidade de um enlace.</span> Mais spines não ajudam: um fluxo usa um caminho só.</p>`);
+  T.push('<p class="muted" style="margin:6px 0 0">Cálculo ilustrativo: resto da porta de origem pelo número de spines ativos. O cálculo real usa endereços e portas e varia por equipamento; também varia quantos fluxos trocam de spine quando um cai.</p>');
+  o.innerHTML=T.join("")};
+ $("eN").oninput=()=>{opts();F()};["eC","eF"].forEach(i=>$(i).oninput=F);$("eX").onchange=F;
+ const FL={dois:"backup1 50000 80\nbackup2 50004 70\nweb1 50001 5\nweb2 50002 5\nweb3 50003 5",dois2:"backup1 50000 80\nbackup2 50005 70\nweb1 50001 5\nweb2 50002 5\nweb3 50003 5",peq:"a 40000 10\nb 40001 10\nc 40002 10\nd 40003 10\ne 40004 10\nf 40005 10\ng 40006 10\nh 40007 10",rep:"replicacao 51000 60\nweb1 51001 5"};
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const v=b.dataset.e.split(",");$("eN").value=v[0];$("eC").value=v[1];$("eF").value=FL[v[2]];opts();$("eX").value=v[3]||"0";F()});document.querySelector("[data-e]").click();
+ /* 3 */
+ const X=()=>{const o=$("xOut"),E=[],M=int($("xM").value,576,9216),U=int($("xU").value,576,9216),v6=$("xI").value==="6",q=$("xQ").checked,vs=$("xV").value.trim(),V=int(vs,0,16777215);
+  if(M===null)E.push("MTU do servidor: de 576 a 9216.");if(U===null)E.push("MTU do underlay: de 576 a 9216.");if(V===null)E.push("VNI: de 0 a 16777215 (24 bits).");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const ip=v6?40:20,ein=q?18:14,need=M+ein+8+8+ip,ad=need-M,bits=V.toString(2).padStart(24,"0").replace(/(.{8})(?=.)/g,"$1 ");
+  o.innerHTML=`<div class="tw"><table><tr><th>Camada</th><th>Bytes</th><th>Conteúdo</th></tr>
+<tr><td>Ethernet externo</td><td>14</td><td>de VTEP para o próximo salto; não conta no MTU IP</td></tr>
+<tr><td>IP externo (IPv${v6?6:4})</td><td>${ip}</td><td>do VTEP de origem ao VTEP de destino</td></tr>
+<tr><td>UDP</td><td>8</td><td>porta de destino 4789</td></tr>
+<tr><td>VXLAN</td><td>8</td><td>VNI ${V} = <span class="mono">0x${V.toString(16).toUpperCase().padStart(6,"0")}</span></td></tr>
+<tr><td>Ethernet interno${q?" + 802.1Q":""}</td><td>${ein}</td><td>o quadro do servidor, sem o FCS</td></tr>
+<tr><td>Pacote IP do servidor</td><td>até ${M}</td><td>MTU do servidor</td></tr></table></div>
+<p style="margin:6px 0 0">Acréscimo: <b>${ad} bytes</b>. MTU mínimo do underlay: ${M} + ${ad} = <b>${need}</b>.</p>
+<p style="margin:6px 0 0">${U>=need?`<span class="ok">O underlay (${U}) comporta.</span>${U-need?` Sobram ${U-need} bytes.`:" Sem folga nenhuma."}`:`<span class="ruim">O underlay (${U}) não comporta: faltam ${need-U} bytes.</span> A RFC 7348 proíbe o VTEP de fragmentar; os pacotes grandes se perdem, e os pequenos passam. Aumente o MTU do underlay ou reduza o dos servidores para ${U-ad}.`}</p>
+<p style="margin:6px 0 0">VNI em 24 bits: <span class="mono">${bits}</span>. São 16.777.216 valores, contra 4094 VLANs utilizáveis.</p>`};
+ ["xM","xU","xV"].forEach(i=>$(i).oninput=X);["xI","xQ"].forEach(i=>$(i).onchange=X);
+ document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const v=b.dataset.x.split(",");$("xM").value=v[0];$("xU").value=v[1];$("xI").value=v[2];$("xQ").checked=v[3]==="1";$("xV").value=v[4];X()});document.querySelector("[data-x]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.6 — Redes de datacenter",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · CCNA v2.0 2.1 (camada 3, ECMP); VXLAN e EVPN além do CCNA · Conteúdo da aula e Lab 8.3 medido no Packet Tracer",
+deck:window.DECK,
+mapa:{centro:["Datacenter"],ramos:[["Tráfego",["leste-oeste","norte-sul"]],["Leaf-spine",["leaf = ToR","cada leaf a todos os spines","2 saltos","Clos"]],["Dimensionamento",["sobreassinatura","portas do spine","uplinks do leaf"]],["Camada 3",["OSPF, IS-IS, BGP","sem STP","ECMP por fluxo"]],["Operação",["fluxos grandes","uso por spine"]],["Overlay",["VXLAN","VNI 24 bits","VTEP","EVPN","+50 bytes"]]]},
+anim:{html:`<div class="card"><h2>Dimensionar um leaf-spine</h2>
+<div class="form"><label for="dS">Servidores por leaf</label><input id="dS" inputmode="numeric">
+<label for="dV">Velocidade do servidor (Gb/s)</label><input id="dV" inputmode="decimal">
+<label for="dU">Uplinks por leaf</label><input id="dU" inputmode="numeric">
+<label for="dW">Velocidade do uplink (Gb/s)</label><input id="dW" inputmode="decimal">
+<label for="dP">Portas do spine</label><input id="dP" inputmode="numeric" placeholder="opcional">
+<label for="dL">Leaves</label><input id="dL" inputmode="numeric" placeholder="vazio: o máximo"></div>
+<div class="ops"><button class="btn sec" data-d="40,25,4,100">Exemplo 8.6.1</button><button class="btn sec" data-d="48,25,6,100,32">Exemplo 8.6.2</button><button class="btn sec" data-d="24,10,2,40,3,3">Lab 8.3, passo 4</button><button class="btn sec" data-d="16,10,2,100,8,4">Sala pequena</button><button class="btn sec" data-d="20,10,1,40">Um uplink só</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div></div>
+<div class="card"><h2>Fluxos grandes no ECMP</h2>
+<div class="form"><label for="eN">Spines</label><input id="eN" inputmode="numeric">
+<label for="eC">Enlace leaf–spine (Gb/s)</label><input id="eC" inputmode="decimal">
+<label for="eX">Spine fora</label><select id="eX"></select>
+<label for="eF">Fluxos (nome porta Gb/s)</label><textarea id="eF" rows="5" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-e="4,100,dois">Dois backups juntos</button><button class="btn sec" data-e="4,100,dois2">Porta diferente</button><button class="btn sec" data-e="4,100,peq">Muitos fluxos pequenos</button><button class="btn sec" data-e="4,100,dois,1">Spine fora</button><button class="btn sec" data-e="2,40,rep">Maior que o enlace</button></div>
+<div class="reco" id="eOut" aria-live="polite"></div></div>
+<div class="card"><h2>VXLAN: encapsulamento e MTU</h2>
+<div class="form"><label for="xM">MTU do servidor</label><input id="xM" inputmode="numeric">
+<label for="xU">MTU do underlay</label><input id="xU" inputmode="numeric">
+<label for="xI">IP externo</label><select id="xI"><option value="4">IPv4</option><option value="6">IPv6</option></select>
+<label for="xQ">Tag 802.1Q no quadro interno</label><input id="xQ" type="checkbox">
+<label for="xV">VNI</label><input id="xV" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-x="1500,1500,4,0,10100">Underlay 1500</button><button class="btn sec" data-x="1500,1550,4,0,10100">Underlay 1550</button><button class="btn sec" data-x="1500,9000,4,0,10100">Underlay 9000</button><button class="btn sec" data-x="1500,1550,6,0,10100">IPv6 externo</button><button class="btn sec" data-x="1500,1550,4,1,10100">Com 802.1Q</button><button class="btn sec" data-x="9000,9216,4,0,16777215">Jumbo</button></div>
+<div class="reco" id="xOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Formato do pacote da RFC 7348.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Hierárquica × leaf-spine</h2><div class="tw"><table><tr><th></th><th>Hierárquica</th><th>Leaf-spine</th></tr><tr><td>Ligações</td><td>acesso a um par de agregações</td><td>cada leaf a todos os spines</td></tr><tr><td>Entre racks</td><td>caminhos variam</td><td>sempre 2 saltos</td></tr><tr><td>Redundância</td><td>STP bloqueia parte</td><td>ECMP usa todas</td></tr><tr><td>Crescer</td><td>trocar equipamentos</td><td>mais spines ou leaves</td></tr></table></div></div>
+<div class="card"><h2>Fórmulas</h2><table><tr><td>Sobreassinatura</td><td>banda dos servidores ÷ banda dos uplinks</td></tr><tr><td>Máximo de spines</td><td>uplinks do leaf</td></tr><tr><td>Máximo de leaves</td><td>portas do spine</td></tr><tr><td>Enlaces</td><td>leaves × spines</td></tr></table></div>
+<div class="card"><h2>VXLAN</h2><table><tr><td>Transporte</td><td>UDP 4789</td></tr><tr><td>VNI</td><td>24 bits, ~16 milhões</td></tr><tr><td>Acréscimo</td><td>50 bytes (IPv4 externo)</td></tr><tr><td>Underlay</td><td>MTU ≥ 1550; na prática 9000+</td></tr><tr><td>Plano de controle</td><td>EVPN (BGP)</td></tr></table></div>`,
+sim:{titulo:"Simulação: projeto e operação do datacenter",intro:"Escolha a melhor resposta.",fim:"Muitos caminhos iguais, sobreassinatura escolhida e utilização olhada spine por spine.",casos:[
+{p:"📈 Utilização média de 40%, mas um backup está lento.",o:["Olhar a utilização de cada spine","Comprar mais spines já"],c:0,e:"A média esconde o congestionamento num spine."},
+{p:"🔌 Um dos 4 spines caiu.",o:["Alcance mantido, banda 25% menor","Metade dos racks isolados"],c:0,e:"Os outros 3 caminhos seguem."},
+{p:"📐 Sobreassinatura de 3 : 1 no projeto.",o:["Aceitável conforme o tráfego","Erro de projeto"],c:0,e:"Escolha de custo."},
+{p:"🧱 Precisa de mais portas para servidores.",o:["Acrescentar leaves","Acrescentar spines"],c:0,e:"Spines dão banda; leaves, portas."},
+{p:"🛣️ No L1 do Lab 8.3, só um próximo salto para a LAN do L2.",o:["Custo diferente num enlace","ECMP desligado por padrão"],c:0,e:"Medido com bandwidth 10000 na G0/1."},
+{p:"📦 VXLAN: ping comum passa, cópia de arquivo trava.",o:["MTU do underlay pequeno","VNI errado"],c:0,e:"Faltam os 50 bytes."},
+{p:"🚚 VM migra de rack e precisa da mesma VLAN.",o:["Overlay VXLAN","STP entre leaves e spines"],c:0,e:"Camada 2 sobre a rede roteada."},
+{p:"🧭 Traceroute mostra o endereço do enlace com o S1, mas a ida foi pelo S2.",o:["Normal com ECMP: a resposta volta pelo outro caminho","Rota errada"],c:0,e:"Visto no Lab 8.3."}]},
+quiz:[
+{p:"Tráfego entre servidores do datacenter:",o:["Leste-oeste","Norte-sul","Sul-norte"],c:0,e:"Norte-sul é o que entra ou sai do datacenter."},
+{p:"No leaf-spine, cada leaf liga a:",o:["Todos os spines","Um spine","Outros leaves"],c:0,e:"É isso que cria caminhos iguais entre quaisquer dois racks."},
+{p:"Enlaces entre o leaf de um rack e o leaf de outro:",o:["2","1","Varia"],c:0,e:"Do leaf ao spine e do spine ao outro leaf. No meio, há um só equipamento."},
+{p:"40 servidores de 25 Gb/s e 4 uplinks de 100 Gb/s:",o:["2,5 : 1","4 : 1","1 : 1"],c:0,e:"1000 ÷ 400 = 2,5."},
+{p:"O número máximo de leaves é dado:",o:["Pelas portas do spine","Pelos uplinks do leaf","Pela VLAN"],c:0,e:"Cada leaf ocupa uma porta de cada spine. Os uplinks do leaf limitam os spines."},
+{p:"Entre leaves e spines roteados:",o:["Não há STP","STP bloqueia um enlace","Só um spine fica ativo"],c:0,e:"Sem laço de camada 2, não há porta para o STP bloquear."},
+{p:"Um fluxo muito grande no ECMP:",o:["Fica preso a um caminho","Se divide entre todos","Vai ao controlador"],c:0,e:"A escolha é por fluxo, para os pacotes não chegarem fora de ordem."},
+{p:"VXLAN usa a porta:",o:["UDP 4789","TCP 179","UDP 53"],c:0,e:"É a porta UDP registrada na IANA para o VXLAN."},
+{p:"O VNI tem:",o:["24 bits","12 bits","32 bits"],c:0,e:"12 bits é o tamanho do identificador de VLAN; 24 bits dão cerca de 16 milhões."},
+{p:"Servidor com MTU 1500 sobre VXLAN (IPv4) pede underlay de:",o:["1550 ou mais","1500","1504"],c:0,e:"1500 + 14 + 8 + 8 + 20 = 1550."}],
+flash:[["Leste-oeste","Tráfego entre servidores."],["Norte-sul","Tráfego de entrada e saída."],["ToR","Switch de topo de rack; o leaf."],["Spine","Liga a todos os leaves."],["Clos","Rede em estágios; o leaf-spine."],["Sobreassinatura","Banda dos servidores ÷ uplinks."],["2,5 : 1","1000 ÷ 400 (Ex. 8.6.1)."],["Máximo de leaves","Portas do spine."],["Máximo de spines","Uplinks do leaf."],["ECMP","Caminhos de custo igual, por fluxo."],["Fluxo grande","Preso a um spine."],["VXLAN","Ethernet em UDP 4789."],["VNI","24 bits, ~16 milhões."],["VTEP","Encapsula e desencapsula."],["EVPN","BGP distribui MAC e IP."]],
+pratica:{aba:"Lab 8.3",html:`<div class="card"><h2>Lab 8.3 — Leaf-spine com ECMP</h2>
+<p class="aviso"><b>Medido:</b> Packet Tracer 9.0.1, cinco roteadores 2911 e três PCs, em 04/12/2026.</p>
+<p><b>Topologia:</b> spines S1 e S2; leaves L1, L2 e L3, cada leaf ligado aos dois spines e a uma LAN (10.101, 10.102 e 10.103.0.0/24, leaf no .1, PC no .10).</p>
+<p><b>Endereçamento:</b> enlaces /30 em 10.0.0.0/24 com o spine no primeiro endereço (S1–L1 .0, S1–L2 .4, S1–L3 .8, S2–L1 .12, S2–L2 .16, S2–L3 .20). Loopbacks 10.255.1.N: S1 1, S2 2, L1 11, L2 12, L3 13.</p>
+<ol><li>OSPF em todos, enlaces ponto a ponto, LANs passivas.</li>
+<li>No L1, <span class="mono">show ip route ospf</span>: as rotas para 10.102 e 10.103.</li>
+<li>Grave a configuração do S1, desligue-o pelo interruptor da fonte (aba Physical) e observe; religue.</li>
+<li>Calcule a sobreassinatura com 24 servidores de 10 Gb/s e dois uplinks de 40 Gb/s.</li></ol>
+<details><summary>Resultado medido</summary><pre class="cfg">10.102.0.0 [110/3] via 10.0.0.1,  Gi0/0
+           [110/3] via 10.0.0.13, Gi0/1
+10.255.1.1 [110/2] via 10.0.0.1
+10.255.1.2 [110/2] via 10.0.0.13</pre>
+<ul><li>LANs e loopbacks dos outros leaves: dois saltos, custo 3 (1 + 1 + 1).</li>
+<li>Loopbacks dos spines: um salto só, custo 2; cada spine está a um enlace.</li>
+<li>S1 desligado: <span class="mono">FULL to DOWN</span>, só <span class="mono">via 10.0.0.13</span>; ping 5/5 para 10.102.0.10.</li>
+<li>S1 religado: dois saltos de novo em cerca de 20 s.</li>
+<li>Passo 4: 240 ÷ 80 = 3 : 1.</li></ul></details>
+<details><summary>Por que o traceroute mostrou 10.0.0.6 no 2º salto?</summary><p>A ida passou pelo S2 (1º salto 10.0.0.13), mas o L2 respondeu com o endereço do enlace com o S1 (10.0.0.6): a resposta dele saiu pelo outro caminho de mesmo custo.</p></details>
+<details><summary>E se aparecer um só próximo salto?</summary><p>Custos diferentes. No teste, <span class="mono">bandwidth 10000</span> na G0/1 do L1 fez todas as rotas irem só pelo S1; com <span class="mono">no bandwidth</span>, os dois saltos voltaram.</p></details>
+<h3>Critério de aprovação</h3><p>A tabela do L1 comentada linha a linha, a queda do S1 sem perda de alcance e a conta do passo 4.</p></div>`}
+});
+</script>
+</body>
+</html>

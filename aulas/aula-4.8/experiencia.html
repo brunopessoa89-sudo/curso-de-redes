@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 4.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.cmd{font:13px ui-monospace,Consolas,monospace;background:#0b1220;color:#e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.passos{margin:8px 0 0;padding-left:22px}.passos li{margin:4px 0}
+.testes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.testes .btn{font-size:13px;padding:5px 8px}
+.testes .btn.feito{opacity:.55}
+.reg{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px}.reg b{white-space:nowrap}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades ---------- */
+function parseIP(s){const p=String(s).trim().split(".");if(p.length!==4)return null;const o=p.map(x=>/^\d{1,3}$/.test(x)?+x:NaN);return o.every(x=>x>=0&&x<=255)?o:null}
+const n32=o=>((o[0]*256+o[1])*256+o[2])*256+o[3];
+const ip=n=>[Math.floor(n/16777216)%256,Math.floor(n/65536)%256,Math.floor(n/256)%256,n%256].join(".");
+const tam=p=>2**(32-p);const rede=(n,p)=>Math.floor(n/tam(p))*tam(p);
+function parseMasc(s){s=String(s).trim();let m=s.match(/^\/?(\d{1,2})$/);if(m){const p=+m[1];return p>=8&&p<=30?p:null}
+ const o=parseIP(s);if(!o)return null;const n=n32(o);for(let p=8;p<=30;p++)if(n===2**32-tam(p))return p;return null}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- O que o host decide: LAN-A do Lab 4.3/4.4 ---------- */
+const LAN=n32([10,1,1,0]),R1=n32([10,1,1,1]);
+const HOSTS={[n32([10,1,1,1])]:"R1 (gateway da LAN-A)",[n32([10,1,1,10])]:"servidor DNS do lab",[n32([10,1,1,22])]:"PC0"};
+const REMOTOS={[n32([10,3,3,21])]:"PC3 da LAN-B",[n32([10,3,3,22])]:"PC1 da LAN-B",[n32([198,51,100,1])]:"destino na Internet (ISP)"};
+const PH={certo:["10.1.1.21","/24","10.1.1.1","10.3.3.21"],a:["10.1.1.15","255.255.255.128","10.1.1.129","10.3.3.21"],alocal:["10.1.1.15","255.255.255.128","10.1.1.129","10.1.1.1"],
+ maior:["10.1.1.5","/28","10.1.1.1","10.1.1.22"],menor:["10.1.1.15","/8","10.1.1.1","10.3.3.21"],dup:["10.1.1.22","/24","10.1.1.1","198.51.100.1"],gwpc:["10.1.1.15","/24","10.1.1.22","10.3.3.21"]};
+
+/* ---------- Atenda o chamado ---------- */
+/* testes: [rótulo, saída, decisivo?] ; causas: [texto, correta?] */
+const CH={
+A:{x:"A — \"meu computador não acessa nada fora da sala\" (PC da LAN-A)",fonte:"Lab 4.4, chamado A, no Packet Tracer. Na versão 9.0.1, o PC tinha 10.1.1.30; na 9.2.0, 10.1.1.15. O ping a 127.0.0.1 e o show ip interface brief são ilustrativos",
+t:[["PC: ipconfig","IPv4 Address: 10.1.1.15\nSubnet Mask: 255.255.255.128\nDefault Gateway: 10.1.1.129",1],
+["PC: ping 127.0.0.1","Reply from 127.0.0.1 … (4 respostas)",0],
+["PC: ping 10.1.1.22 (vizinho)","Reply from 10.1.1.22 … (4 respostas)",0],
+["PC: ping 10.1.1.1 (o R1)","Reply from 10.1.1.1 … (4 respostas)",0],
+["PC: ping 10.1.1.129 (gateway configurado)","Request timed out. (4 vezes)",1],
+["PC: ping 10.3.3.24 (LAN-B)","Request timed out. (4 vezes)",0],
+["R1: show ip interface brief","GigabitEthernet0/0  10.1.1.1  …  up  up",0]],
+c:[["Gateway fora da sub-rede do PC (e inexistente)",1],["DHCP sem resposta",0],["Falta a rota de volta no R3",0],["Cabo ou porta do switch",0]],
+reg:["O PC pinga o vizinho e o R1, mas nada fora da LAN-A.","ipconfig; ping ao gateway configurado (10.1.1.129): sem resposta.","IP fixo com /25 e gateway 10.1.1.129, fora da sub-rede do PC (10.1.1.0/25) e inexistente.","PC de volta ao DHCP.","10.1.1.21/24, gateway 10.1.1.1; ping à LAN-B com resposta (TTL 126)."]},
+B:{x:"B — \"os computadores novos da filial B não ganham rede\" (PC da LAN-B)",fonte:"Lab 4.4, chamado B, no Packet Tracer 9.0.1. O ping a 127.0.0.1 é ilustrativo",
+t:[["PC: ipconfig","IPv4 Address: 0.0.0.0\n(num Windows real: 169.254.x.x)",1],
+["PC: ipconfig /renew","DHCP request failed.",1],
+["PC: ping 127.0.0.1","Reply from 127.0.0.1 … (4 respostas)",0],
+["R3: show ip interface g0/2 | include Helper","Helper address is not set",1],
+["R2: show ip dhcp pool","O conjunto LAN-B existe, com endereços livres (configurado no Lab 4.3).",0],
+["R2: show ip route 10.3.3.0","A rota para 10.3.3.0/24 via R3 está na tabela (Lab 4.3).",0]],
+c:[["O relay foi retirado do R3",1],["O conjunto LAN-B se esgotou",0],["O servidor não tem rota de volta",0],["Gateway errado no PC",0]],
+reg:["PC3 com 0.0.0.0 e \"DHCP request failed.\".","show ip interface g0/2 | include Helper no R3.","Helper address is not set: o relay foi retirado.","ip helper-address 10.0.23.1 na G0/2 do R3.","Helper presente; o PC3 recebeu 10.3.3.25."]},
+C:{x:"C — \"o tráfego da filial A para a Internet passa pela filial B\" (PC da LAN-A)",fonte:"Lab 4.4, chamado C: Packet Tracer 9.0.1 e IOS no EVE-NG. O ping e o show ip interface brief são ilustrativos",
+t:[["PC: ping 198.51.100.1","Reply from 198.51.100.1 … (o destino responde)",0],
+["PC: tracert 198.51.100.1","1  10.1.1.1\n2  10.0.13.2   ← o R3\n3  10.0.12.2   (no IOS: 10.0.23.1)\n4  198.51.100.1",1],
+["R1: show ip interface brief","GigabitEthernet0/1  10.0.12.1  …  up  up\nGigabitEthernet0/2  10.0.13.1  …  up  up",0],
+["R1: show ip route static","S*  0.0.0.0/0 [5/0] via 10.0.13.2\n(+ as rotas da LAN-B e a /32 do Lab 4.2)",1],
+["R1: show running-config | include ip route","ip route 0.0.0.0 0.0.0.0 10.0.21.2\nip route 0.0.0.0 0.0.0.0 10.0.13.2 5\n(+ as demais)",1],
+["R2: show ip route 10.1.1.0","Known via \"static\", distance 1\n  * 10.0.12.1",0],
+["ISP: traceroute 10.1.1.22","1  203.0.113.2\n2  10.0.13.1   (no IOS: 10.0.12.1)\n3  10.1.1.22",0]],
+c:[["A rota principal tem o próximo salto digitado errado (10.0.21.2)",1],["O enlace R1–R2 caiu",0],["A rota flutuante tem AD menor que a principal",0],["Falta rota no ISP",0]],
+reg:["O tracert do PC0 passa pelo R3 (10.0.13.2) antes do R2.","show ip route static e show running-config | include ip route no R1; show ip route 10.1.1.0 no R2; traceroute do ISP.","Rota padrão principal com próximo salto 10.0.21.2 (digitação), inalcançável e fora da tabela; a flutuante via R3 (AD 5) assumiu; a volta vem direto do R2 (assimetria).","Trocar o próximo salto para 10.0.12.2.","S* 0.0.0.0/0 [1/0] via 10.0.12.2; o tracert não passa mais pelo R3."]},
+E:{x:"Exemplo 4.8.1 — \"acesso a tudo, menos à filial\"",fonte:"Exemplo 4.8.1 da aula, ilustrativo",
+t:[["PC: ipconfig /all","10.1.1.25/24, gateway 10.1.1.1",0],
+["PC: ping 10.1.1.1","Responde",0],
+["PC: tracert 10.2.2.50","1  10.1.1.1\n2  10.0.12.2\n3  * * *",1],
+["R2: show ip route 10.2.2.50","Rota conectada, G0/2",1],
+["R2: ping 10.2.2.50 source g0/2","Responde",1],
+["Servidor: route print","Gateway padrão 10.2.2.254 (nenhum equipamento tem esse endereço)",1]],
+c:[["O gateway do servidor está errado",1],["Falta rota no R2 para a filial",0],["O servidor está desligado",0],["O firewall do servidor bloqueia o ping",0]],
+reg:["O usuário acessa a Internet, mas não o servidor 10.2.2.50.","ipconfig /all; ping ao gateway; tracert; show ip route e ping com origem no R2; route print no servidor.","O servidor usa o gateway 10.2.2.254, inexistente: a volta falha nele.","Gateway do servidor para 10.2.2.1.","O traceroute chega ao destino."]}};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- O que o host decide --- */
+ const decide=()=>{const o=$("hOut"),L=[],a=parseIP($("hIP").value),p=parseMasc($("hM").value),gtx=$("hGw").value.trim(),g=gtx?parseIP(gtx):null,d=parseIP($("hD").value),px=$("hPx").checked;
+  const fim=(c,t)=>{o.innerHTML=`<ol class="passos">${L.map(x=>`<li>${x}</li>`).join("")}</ol><p style="margin:8px 0 0">${c==="ok"?'<span class="ok">✔ Funciona.</span>':c==="dup"?'<span class="med">⚠ Instável: ora funciona, ora não.</span>':c==="med"?'<span class="med">⚠ Funciona, mas há um erro escondido.</span>':'<span class="ruim">✖ Não funciona.</span>'} ${t}</p>`};
+  if(!a){o.innerHTML='<span class="ruim">Endereço do host inválido.</span>';return}
+  if(p===null){o.innerHTML='<span class="ruim">Máscara inválida.</span> Use /8 a /30, ou a forma decimal contínua (255.255.255.0).';return}
+  if(gtx&&!g){o.innerHTML='<span class="ruim">Gateway inválido.</span> Deixe em branco para testar um host sem gateway.';return}
+  if(!d){o.innerHTML='<span class="ruim">Destino inválido.</span>';return}
+  const h=n32(a),dd=n32(d),gw=g?n32(g):null,mr=rede(h,p),bc=mr+tam(p)-1;
+  if(h===mr||h===bc){o.innerHTML=`<span class="ruim">${ip(h)} é o endereço de ${h===mr?"rede":"broadcast"} de ${ip(mr)}/${p}</span>: não pode ser usado por um host.`;return}
+  if(gw!==null&&gw===h){o.innerHTML='<span class="ruim">O gateway não pode ser o próprio host.</span>'+(h===R1?' Esse é o endereço do R1: ele registraria <span class="mono">%IP-4-DUPADDR</span>.':"");return}
+  const real=rede(h,24)===LAN;let aviso="";
+  if(!real)L.push(`<span class="ruim">${ip(h)} não pertence à LAN-A real (10.1.1.0/24).</span> O R1 não tem rota para esse endereço: nenhuma resposta de fora da LAN volta para ele.`);
+  if(HOSTS[h]){L.push(`<span class="ruim">${ip(h)} já é o endereço do ${HOSTS[h]}.</span> Endereço duplicado: as respostas vão ora para um, ora para outro${h===R1?'; o R1 registraria <span class="mono">%IP-4-DUPADDR</span>':""}.`);aviso="dup"}
+  if(dd===h){L.push("O destino é o próprio host: o pacote nem vai para a rede.");fim("ok","");return}
+  const local=rede(dd,p)===mr;
+  L.push(`Com a máscara /${p}, a rede do host é <b>${ip(mr)}/${p}</b> (de ${ip(mr+1)} a ${ip(bc-1)}). A rede do destino, com a mesma máscara, é ${ip(rede(dd,p))}/${p}: o destino é <b>${local?"local":"remoto"}</b>.`);
+  const voltaOk=()=>real&&aviso!=="dup";const semVolta=()=>aviso==="dup"&&real?fim("dup","O endereço é duplicado: a resposta pode ir para o outro equipamento."):fim("ruim","A resposta não volta para este host.");
+  if(local){L.push(`ARP: "quem tem ${ip(dd)}?", em broadcast na LAN.`);
+   if(rede(dd,24)===LAN){if(HOSTS[dd]){L.push(`O ${HOSTS[dd]} responde com o MAC dele; a entrega é direta.`);return voltaOk()?fim(aviso?"ruim":"ok","Entrega direta, sem passar pelo gateway."):semVolta()}
+    L.push(`Ninguém responde: não há equipamento com ${ip(dd)} nesta LAN.`);return fim("ruim","O destino não existe.")}
+   if(!px){L.push(`${ip(dd)} está em outra rede de verdade, e o R1 está com o proxy ARP desligado: ninguém responde.`);return fim("ruim",`A máscara /${p} é menor que a real (/24): o host acha que o destino é vizinho.`)}
+   L.push(`${ip(dd)} está em outra rede de verdade, mas o R1 responde ao ARP <b>em nome dele</b> (proxy ARP), com o MAC do R1. O host entrega ao R1 sem saber.`);
+   if(!REMOTOS[dd]){L.push("O R1 encaminha; este simulador só conhece a LAN-B (10.3.3.21 e .22) e 198.51.100.1.");return voltaOk()?fim("med",`A máscara /${p} é menor que a real (/24): só funciona por causa do proxy ARP.`):semVolta()}
+   L.push(`O R1 encaminha até o ${REMOTOS[dd]}${voltaOk()?", e a resposta volta pelo R1":""}.`);
+   return voltaOk()?fim("med",`A máscara /${p} é menor que a real (/24). Funciona só por causa do proxy ARP; se alguém desligá-lo, para.`):semVolta()}
+  if(gw===null){L.push("Não há gateway configurado: o host não tem a quem entregar o tráfego remoto.");return fim("ruim","Sem gateway, só a rede local funciona.")}
+  if(rede(gw,p)!==mr){L.push(`O gateway ${ip(gw)} está <b>fora</b> da sub-rede do host (${ip(mr)}/${p}). A configuração é incoerente: o host não tem como entregar quadros a ele (aula 4.3).`);return fim("ruim","Gateway fora da sub-rede: só a rede local (pela máscara do host) funciona.")}
+  L.push(`ARP: "quem tem ${ip(gw)}?" (o gateway).`);
+  if(gw!==R1){if(HOSTS[gw]){L.push(`Responde o ${HOSTS[gw]}, que não é roteador: ele recebe o pacote para outro destino e descarta.`);return fim("ruim","O gateway configurado não é o roteador.")}
+   L.push(`Ninguém responde: não há equipamento com ${ip(gw)}.`);return fim("ruim","O gateway configurado não existe.")}
+  L.push("O R1 responde; o host entrega o pacote a ele.");
+  if(rede(dd,24)===LAN){if(!HOSTS[dd]){L.push(`O R1 tenta entregar ${ip(dd)} na LAN-A e ninguém responde ao ARP.`);return fim("ruim","O destino não existe.")}
+   L.push(`${ip(dd)} está na própria LAN-A: o R1 devolve o pacote <b>pela mesma interface</b> por onde ele chegou e avisa o host com um <b>ICMP Redirect</b> ("mande direto").`);
+   return voltaOk()?fim("med",`A máscara /${p} é maior que a real (/24): parte da LAN parece "fora".`):semVolta()}
+  if(!REMOTOS[dd]){L.push("O R1 encaminha pela rota padrão; este simulador só conhece a LAN-B (10.3.3.21 e .22) e 198.51.100.1.");return voltaOk()?fim("ok","O host entrega ao gateway certo; o resto depende das rotas (aulas 4.5 e 4.6)."):semVolta()}
+  L.push(`O R1 encaminha até o ${REMOTOS[dd]}.`);
+  if(!voltaOk()){return real?semVolta():fim("ruim","O R1 não tem rota para esse endereço.")}
+  L.push("A resposta volta pelo R1, que entrega ao host (ele está na LAN-A).");
+  fim(p===24?"ok":"med",p===24?"":p>24?`A máscara /${p} é maior que a real (/24): este destino funciona, mas parte da LAN-A parece "fora".`:`A máscara /${p} é menor que a real (/24): este destino funciona, mas destinos de outras redes dentro de ${ip(mr)}/${p} seriam tratados como vizinhos.`)};
+ ["hIP","hM","hGw","hD"].forEach(i=>$(i).oninput=decide);$("hPx").onchange=decide;
+ document.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>{const v=PH[b.dataset.ph];["hIP","hM","hGw","hD"].forEach((id,i)=>$(id).value=v[i]);decide()});
+ decide();
+ /* --- Atenda o chamado --- */
+ let K="A",feitos=new Set();
+ const abre=()=>{const c=CH[K];feitos=new Set();$("cFonte").textContent=c.fonte;$("cSaida").textContent="Escolha um teste.";$("cRes").innerHTML="";
+  $("cTestes").innerHTML=c.t.map((t,i)=>`<button class="btn sec" data-t="${i}">${esc(t[0])}</button>`).join("");
+  $("cCausa").innerHTML='<option value="">— escolha a causa —</option>'+c.c.map((x,i)=>`<option value="${i}">${esc(x[0])}</option>`).join("");
+  $("cTestes").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const t=c.t[+b.dataset.t];feitos.add(+b.dataset.t);b.classList.add("feito");$("cSaida").textContent=`> ${t[0]}\n${t[1]}`;$("cConta").textContent=`Testes usados: ${feitos.size}`});
+  $("cConta").textContent="Testes usados: 0"};
+ $("cSel").onchange=()=>{K=$("cSel").value;abre()};
+ $("cResp").onclick=()=>{const c=CH[K],v=$("cCausa").value;if(v===""){$("cRes").innerHTML='<span class="med">Escolha uma causa.</span>';return}
+  if(!c.c[+v][1]){$("cRes").innerHTML=`<span class="ruim">Ainda não.</span> Que teste confirmaria essa causa? Rode-o e compare com a saída.`;return}
+  const falta=c.t.map((t,i)=>t[2]&&!feitos.has(i)?t[0]:null).filter(Boolean);
+  const r=c.reg;$("cRes").innerHTML=(falta.length?`<span class="med">Causa certa, mas sem toda a evidência.</span> Faltou: ${falta.map(esc).join("; ")}.`:`<span class="ok">Causa certa, com evidência, em ${feitos.size} teste(s).</span>`)+
+   `<div class="reg" style="margin-top:8px"><b>Sintoma</b><span>${esc(r[0])}</span><b>Testes</b><span>${esc(r[1])}</span><b>Causa</b><span>${esc(r[2])}</span><b>Correção</b><span>${esc(r[3])}</span><b>Verificação</b><span>${esc(r[4])}</span></div>`};
+ abre();
+ /* --- TTL --- */
+ const ttl=()=>{const t=$("tT").value.trim(),s=$("tS").value,e=$("tE").value.trim();
+  if(!/^\d+$/.test(t)||+t<1||+t>255){$("tOut").innerHTML='<span class="ruim">TTL inválido.</span> Use um número de 1 a 255.';return}
+  const v=+t;let ini=+s;if(!ini){ini=[64,128,255].find(x=>x>=v);}
+  if(v>ini){$("tOut").innerHTML=`<span class="ruim">TTL ${v} é maior que ${ini}:</span> a resposta não pode ter saído desse sistema com o valor padrão.`;return}
+  const sal=ini-v;let msg=`TTL inicial ${ini}${+s?"":" (o padrão comum mais próximo acima)"}: a resposta atravessou <b>${sal} roteador(es)</b> na volta.`;
+  if(e!==""){if(!/^\d+$/.test(e)){msg+=' <span class="ruim">Saltos esperados inválidos.</span>'}else{const x=+e;msg+=x===sal?' <span class="ok">Igual ao esperado.</span>':x<sal?` <span class="med">A volta tem ${sal-x} salto(s) a mais que o esperado:</span> caminho de reserva ou assimetria. Confira com <code>show ip route</code> no caminho.`:` <span class="med">Menos saltos que o esperado:</span> o valor inicial pode ter sido alterado, ou a volta encontrou um atalho.`}}
+  if(sal>30)msg+=" Muitos saltos para uma rede interna: confira o sistema escolhido.";
+  $("tOut").innerHTML=msg};
+ ["tT","tE"].forEach(i=>$(i).oninput=ttl);$("tS").onchange=ttl;
+ document.querySelectorAll("[data-tt]").forEach(b=>b.onclick=()=>{const v=b.dataset.tt.split(",");$("tT").value=v[0];$("tS").value=v[1];$("tE").value=v[2];ttl()});ttl()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 4.8 — Troubleshooting de endereçamento IPv4",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 4 · Conteúdo da aula e fichas dos Labs 4.2 e 4.4",
+deck:window.DECK,
+mapa:{centro:["Troubleshooting","de endereçamento"],ramos:[["Só a LAN funciona",["gateway errado","gateway fora da sub-rede","ping ao gateway"]],["Parte da LAN parece fora",["máscara maior","ICMP Redirect","compare as máscaras"]],["Funciona \"por sorte\"",["máscara menor","proxy ARP","erro escondido"]],["Sem endereço",["169.254 / 0.0.0.0","helper","show ip dhcp pool"]],["Cai e volta",["IP duplicado","arp -a","tabela MAC do switch"]],["Não volta",["rota de volta","gateway do servidor","TTL da resposta"]]]},
+anim:{html:`<div class="card"><h2>O que o host decide</h2>
+<p>A rede real é a LAN-A dos Labs 4.3 e 4.4: <span class="mono">10.1.1.0/24</span>, gateway R1 10.1.1.1, servidor 10.1.1.10, PC0 10.1.1.22. Você configura o PC2. Lá fora: PCs da LAN-B (10.3.3.21 e .22) e 198.51.100.1.</p>
+<div class="ops"><button class="btn sec" data-ph="certo">Configuração certa</button><button class="btn sec" data-ph="a">Chamado A</button><button class="btn sec" data-ph="alocal">Chamado A, ping ao R1</button><button class="btn sec" data-ph="maior">Máscara maior</button><button class="btn sec" data-ph="menor">Máscara menor (/8)</button><button class="btn sec" data-ph="dup">IP duplicado</button><button class="btn sec" data-ph="gwpc">Gateway é um PC</button></div>
+<div class="form"><label for="hIP">IP do host</label><input id="hIP" value="10.1.1.21"><label for="hM">Máscara</label><input id="hM" value="/24"><label for="hGw">Gateway</label><input id="hGw" value="10.1.1.1"><label for="hD">Destino</label><input id="hD" value="10.3.3.21"></div>
+<div class="ops"><label><input type="checkbox" id="hPx" checked> Proxy ARP ligado no R1 (padrão do IOS)</label></div>
+<div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Atenda o chamado</h2>
+<div class="ops"><label>Chamado <select id="cSel">${Object.entries(CH).map(([k,c])=>`<option value="${k}">${esc(c.x)}</option>`).join("")}</select></label></div>
+<p class="muted" style="margin:6px 0 0">Saídas: <span id="cFonte"></span>.</p>
+<div class="testes" id="cTestes"></div>
+<div class="cmd" id="cSaida" aria-live="polite"></div><p id="cConta" style="margin:4px 0"></p>
+<div class="ops"><select id="cCausa" aria-label="Causa"></select><button class="btn" id="cResp">Apontar a causa</button></div>
+<div class="reco" id="cRes" aria-live="polite"></div></div>
+<div class="card"><h2>TTL da resposta</h2>
+<div class="ops"><button class="btn sec" data-tt="126,128,2">Lab 4.4 (TTL 126)</button><button class="btn sec" data-tt="252,255,2">Lab 4.2 com reserva (TTL 252)</button><button class="btn sec" data-tt="63,64,1">Exemplo 4.1.1 (TTL 63)</button></div>
+<div class="form"><label for="tT">TTL recebido</label><input id="tT" value="126"><label for="tS">Quem respondeu</label><select id="tS"><option value="128">Windows (128)</option><option value="64">Linux (64)</option><option value="255">Cisco IOS (255)</option><option value="0">Não sei</option></select><label for="tE">Saltos esperados</label><input id="tE" value="2" placeholder="opcional"></div>
+<div class="reco" id="tOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Sintoma → causa → confirmação</h2><table><tr><th>Sintoma</th><th>Causa provável</th><th>Confirmação</th></tr><tr><td>169.254.x.x</td><td>DHCP não respondeu</td><td>porta e VLAN; helper; conjunto; rota ao giaddr</td></tr><tr><td>Só a rede local funciona</td><td>gateway errado ou ausente</td><td>ipconfig; ping ao gateway configurado</td></tr><tr><td>Parte da LAN não responde</td><td>máscara maior que a da rede, com o gateway fora dela</td><td>comparar com a máscara do gateway</td></tr><tr><td>Cai e volta; aviso de conflito</td><td>IP duplicado</td><td>arp -a em momentos diferentes; %IP-4-DUPADDR, se o endereço for do roteador</td></tr><tr><td>Sai e não volta</td><td>rota de volta ausente</td><td>show ip route &lt;origem&gt; no lado do destino</td></tr><tr><td>Por IP sim, por nome não</td><td>DNS</td><td>Exemplo 1.8.1</td></tr></table></div>
+<div class="card"><h2>Packet Tracer × equipamento real</h2><table><tr><th>Situação</th><th>Packet Tracer 9.0.1</th><th>Real</th></tr><tr><td>Cliente sem DHCP</td><td>0.0.0.0 e "DHCP request failed." (E.12)</td><td>Windows: 169.254.x.x</td></tr><tr><td>Retirar o relay</td><td><code>no ip helper-address &lt;endereço&gt;</code> (E.20)</td><td>—</td></tr><tr><td>Endereço do salto no traceroute</td><td>interface de saída da resposta (E.37)</td><td>IOS: interface de entrada da sonda</td></tr></table></div>
+<div class="card"><h2>Modelo de registro</h2><p class="mono" style="font-size:13px">Chamado: …<br>Sintoma: o que o usuário relata e o que você reproduziu<br>Testes: comandos e resultados, na ordem<br>Causa: o erro, com a evidência<br>Correção: o que foi mudado, onde<br>Verificação: o teste que antes falhava, agora OK</p></div>`,
+sim:{titulo:"Simulação: help desk e NOC",intro:"Escolha a melhor resposta.",fim:"Antes de concluir, procure o teste que prova a causa.",casos:[
+{p:"🖥️ \"Acesso a impressora da sala, mas nenhum site.\" O ping ao gateway configurado falha.",o:["Gateway errado ou inexistente","DNS"],c:0,e:"Sem gateway, nem por IP sai da LAN."},
+{p:"🌐 Ping a 8.8.8.8 funciona; os sites não abrem.",o:["DNS","Máscara errada"],c:0,e:"Por IP funciona: falta só o nome."},
+{p:"🧮 Um PC com /8 numa LAN /24 funciona normalmente. Um colega desliga o proxy ARP no roteador, e o PC perde o acesso às outras redes.",o:["A máscara errada estava escondida pelo proxy ARP","O roteador ficou sem rota"],c:0,e:"Com /8, o PC fazia ARP direto pelos destinos remotos."},
+{p:"🔁 O usuário perde a conexão a cada poucos minutos, e o Windows avisa conflito de endereço.",o:["IP duplicado","Concessão curta"],c:0,e:"arp -a mostra o MAC mudando para o mesmo endereço."},
+{p:"🛰️ O tracert para o servidor da filial mostra o roteador da filial e depois só * * *. No roteador, o ping ao servidor funciona.",o:["A volta falha no servidor (gateway dele)","O servidor está desligado"],c:0,e:"Exemplo 4.8.1."},
+{p:"📈 O ping para a matriz volta com TTL 125, mas o caminho de ida tem dois roteadores e o servidor é Windows.",o:["A volta passa por um roteador a mais","O servidor é Linux"],c:0,e:"128 − 125 = 3 saltos na volta. Pista: confira as rotas."},
+{p:"🧭 Tudo funciona, mas o tracert da filial A passa pela filial B.",o:["Compare a running-config com a tabela","Reinicie o roteador"],c:0,e:"Chamado C: a rota principal não entrou na tabela."},
+{p:"🔌 O servidor não responde ao ping, mas o sistema dele abre pelo navegador.",o:["O firewall do servidor bloqueia ICMP","O servidor está fora do ar"],c:0,e:"Teste o serviço, não só o ping."}]},
+quiz:[
+{p:"O host decide se o destino é local usando:",o:["A própria máscara","A máscara do roteador","O DNS"],c:0,e:"Ele aplica a máscara que tem configurada ao próprio endereço e ao destino. Se ela está errada, a decisão sai errada."},
+{p:"ping 127.0.0.1 testa:",o:["A pilha TCP/IP do próprio host","O gateway","O cabo"],c:0,e:"É o endereço de loopback: o pacote não chega à placa de rede, então nada se prova sobre cabo ou gateway."},
+{p:"Tabela de roteamento do host no Linux:",o:["ip route","route print","arp -a"],c:0,e:"O route print é do Windows, e o arp -a mostra a tabela ARP."},
+{p:"\"Só a rede local funciona\" aponta primeiro para:",o:["Gateway","DNS","Máscara do servidor"],c:0,e:"O tráfego para outras redes passa pelo gateway. Se ele está errado, só os vizinhos respondem."},
+{p:"Máscara maior que a real (/25 numa /24) pode gerar:",o:["ICMP Redirect","Proxy ARP","APIPA"],c:0,e:"O PC manda ao gateway um tráfego que era local, e o roteador avisa que ele pode mandar direto."},
+{p:"O que esconde uma máscara menor que a real?",o:["Proxy ARP","ICMP Redirect","DHCP"],c:0,e:"O roteador responde ao ARP em nome do destino, e tudo parece funcionar."},
+{p:"Mensagem do IOS quando outro equipamento usa um endereço do roteador:",o:["%IP-4-DUPADDR","%LINK-3-UPDOWN","%SYS-5-CONFIG_I"],c:0,e:"Ela traz o MAC do outro equipamento. Dois PCs com o mesmo endereço não geram essa mensagem."},
+{p:"Resposta de um Windows com TTL 126 atravessou:",o:["2 roteadores","126 roteadores","1 roteador"],c:0,e:"O Windows começa em 128, e cada roteador tira 1: 128 − 126 = 2."},
+{p:"Uma rota que está na running-config, mas não na tabela, geralmente tem:",o:["Próximo salto inalcançável","AD 1","Máscara /32"],c:0,e:"Sem saber chegar ao próximo salto, o roteador não instala a rota. Foi o chamado C do Lab 4.4."},
+{p:"O traceroute mostra:",o:["Só a ida","Só a volta","Ida e volta"],c:0,e:"Os saltos listados são os da ida. A volta pode usar outro caminho."}],
+flash:[["Cinco erros","Máscara, gateway, duplicado, DHCP, rota de volta."],["Decisão do host","Própria máscara: local → ARP pelo destino; remoto → ARP pelo gateway."],["route print / ip route / netstat -rn","Tabela de roteamento do host."],["arp -a / ip neigh","Tabela ARP do host."],["127.0.0.1","Loopback: testa a pilha do próprio host."],["Sequência","Configuração, loopback, seu IP, gateway, remoto por IP, por nome, traceroute."],["Gateway fora da sub-rede","Só a rede local funciona."],["Máscara maior","Parte da LAN \"fora\"; ICMP Redirect."],["Máscara menor","Outras redes \"dentro\"; o proxy ARP esconde."],["ICMP Redirect","\"Para esse destino, mande direto.\""],["169.254.x.x","APIPA: o DHCP não respondeu."],["%IP-4-DUPADDR","Outro equipamento usa um endereço do roteador; traz o MAC dele."],["TTL inicial","Linux 64 · Windows 128 · IOS 255."],["Rota fora da tabela","running-config | include ip route × show ip route."],["Registro","Sintoma, testes, causa, correção, verificação."]],
+pratica:{aba:"Lab 4.4",html:`<div class="card"><h2>Lab 4.4 — Troubleshooting de endereçamento</h2>
+<p class="aviso"><b>Situação:</b> laboratório do curso, testado e aprovado no Packet Tracer 9.0.1 em 03/12/2026 e repetido no 9.2.0 em 22/12/2026; o chamado C foi conferido também no IOS (EVE-NG) em 09/12/2026. Use o roteiro completo do texto do Módulo 4.</p>
+<p><b>Cenário:</b> a rede dos Labs 4.2 e 4.3 recebeu mudanças de um técnico novo. Um colega planta as falhas sem mostrar:</p>
+<ol><li>um PC da LAN-A com IP fixo 10.1.1.15, máscara 255.255.255.128, gateway 10.1.1.129;</li><li>no R3, <code>no ip helper-address 10.0.23.1</code> na G0/2;</li><li>no R1, a rota padrão principal trocada por <code>ip route 0.0.0.0 0.0.0.0 10.0.21.2</code>.</li></ol>
+<p>Atenda os chamados A, B e C seguindo a sequência da aula. Faça uma cópia do arquivo do Lab 4.3 antes de plantar as falhas.</p>
+<h3>Conferido</h3><ul><li><b>A:</b> o PC pinga o vizinho e o R1, mas não a LAN-B nem o 10.1.1.129 (nesse teste, o PC tinha 10.1.1.30). De volta ao DHCP, ping à LAN-B com TTL 126 (o primeiro perdido pelo ARP).</li><li><b>B:</b> <span class="mono">DHCP request failed.</span> e 0.0.0.0; no R3, <span class="mono">Helper address is not set</span>. Com o helper de volta, o PC recebeu 10.3.3.25.</li><li><b>C:</b> <span class="mono">S* 0.0.0.0/0 [5/0] via 10.0.13.2</span> no R1; a rota com 10.0.21.2 aparece na running-config, mas não na tabela; a volta vem direto do R2. No PT, o R2 aparece no tracert como 10.0.12.2; no IOS, como 10.0.23.1 (E.37).</li><li>No PT, <code>no ip helper-address</code> sem o endereço dá <span class="mono">% Incomplete command.</span> (E.20).</li></ul>
+<h3>Critério de aprovação</h3><p>Para cada chamado, o registro com sintoma, testes, causa, correção e verificação — o formato que o "Atenda o chamado" mostra ao final.</p></div>`}
+});
+</script>
+</body>
+</html>

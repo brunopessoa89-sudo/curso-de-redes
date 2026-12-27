@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form input[type=checkbox]{width:auto}
+.form select{width:100%;max-width:320px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.vt input{width:100%;box-sizing:border-box;max-width:150px;font-size:13px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const ESP={0:"IPv4 explicit null",1:"router alert",2:"IPv6 explicit null",3:"implicit null (só na sinalização; nunca aparece num pacote)"};
+const esp=l=>l<=15?(ESP[l]?`reservado: ${ESP[l]}`:"reservado (4 a 15)"):"";
+
+/* ---------- 1. Montador de rótulos ---------- */
+function monta(l,tc,s,ttl){const v=l*4096+tc*512+s*256+ttl,b=v.toString(2).padStart(32,"0");return{v,hex:v.toString(16).toUpperCase().padStart(8,"0"),bin:`${b.slice(0,20)} ${b.slice(20,23)} ${b.slice(23,24)} ${b.slice(24)}`}}
+function desmonta(h){const v=parseInt(h,16);return{l:Math.floor(v/4096),tc:Math.floor(v/512)%8,s:Math.floor(v/256)%2,ttl:v%256}}
+
+/* ---------- 2. Caminho no LSP ---------- */
+function lsp(c){const P=c.vpn?[c.t1,c.v]:[c.t1],H=[],st=x=>x.length?x.join(" / "):"sem rótulo (IP)";
+ H.push(["LER de entrada","IP",`coloca ${c.vpn?`${c.v} (VPN) e ${c.t1} (transporte)`:c.t1}`,st(P)]);
+ let s2;if(c.m==="php")s2=P.slice(1);else if(c.m==="exp")s2=[0].concat(P.slice(1));else s2=[c.t2].concat(P.slice(1));
+ H.push(["LSR (núcleo)",st(P),c.m==="php"?`retira o ${c.t1} (o vizinho anunciou implicit null)`:c.m==="exp"?`troca ${c.t1} por 0 (explicit null)`:`troca ${c.t1} por ${c.t2}`,st(s2)]);
+ const ops=[];let n=0;s2.forEach(x=>{ops.push(`retira o ${x}${x===0?" (explicit null)":x===c.v&&c.vpn?" e escolhe a VRF":""}`);n++});
+ const look=n+(c.vpn?1:1);H.push(["LER de saída",st(s2),(ops.length?ops.join("; ")+"; ":"")+(c.vpn?"consulta o IP na VRF":"consulta o IP"),"IP"]);
+ return{H,look}}
+
+/* ---------- 3. Que VRF recebe a rota? ---------- */
+function rt(x){const m=String(x).trim().match(/^(\d+):(\d+)$/);if(!m)return null;const a=+m[1],n=+m[2];if(a<=65535)return n<=4294967295?m[1]+":"+m[2]:null;return a<=4294967295&&n<=65535?m[1]+":"+m[2]:null}
+const rts=s=>{const L=String(s).trim().split(/\s+/).filter(Boolean);return L.map(rt)};
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const M=()=>{const o=$("hOut"),E=[],l=int($("hL").value,0,1048575),tc=int($("hT").value,0,7),ttl=int($("hTTL").value,0,255);
+  if(l===null)E.push("Rótulo: de 0 a 1048575 (20 bits).");if(tc===null)E.push("Classe de tráfego: de 0 a 7 (3 bits).");if(ttl===null)E.push("TTL: de 0 a 255.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=monta(l,tc,$("hS").checked?1:0,ttl);
+  o.innerHTML=`<div class="tw"><table><tr><th>Binário (rótulo · TC · S · TTL)</th><th>Hex</th></tr><tr><td class="mono">${r.bin}</td><td class="mono">${r.hex}</td></tr></table></div>${esp(l)?`<p style="margin:6px 0 0"><span class="med">Rótulo ${l}:</span> ${esp(l)}.</p>`:""}${l===3?'<p class="muted" style="margin:6px 0 0">Um pacote com rótulo 3 no fio é um erro: esse valor só serve para pedir a retirada no penúltimo salto.</p>':""}`};
+ ["hL","hT","hTTL"].forEach(i=>$(i).oninput=M);$("hS").onchange=M;
+ document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const v=b.dataset.h.split(",");$("hL").value=v[0];$("hT").value=v[1];$("hS").checked=v[2]==="1";$("hTTL").value=v[3];M()});document.querySelector("[data-h]").click();
+ const D=()=>{const o=$("xOut"),W=$("xH").value.trim().split(/[\s,]+/).filter(Boolean);if(!W.length){o.innerHTML='<span class="med">Cole as palavras de 32 bits em hexadecimal, da primeira (topo) à última.</span>';return}
+  const bad=W.find(w=>!/^(0x)?[0-9a-f]{8}$/i.test(w));if(bad){o.innerHTML=`<span class="ruim">"${esc(bad)}": cada palavra tem 8 dígitos hexadecimais.</span>`;return}
+  if(W.length>8){o.innerHTML='<span class="ruim">No máximo 8 rótulos.</span>';return}
+  const R=W.map(w=>desmonta(w.replace(/^0x/i,""))),av=[];R.forEach((r,i)=>{if(r.s===1&&i<R.length-1)av.push(`O rótulo ${i+1} tem S = 1, mas não é o último: a pilha terminaria ali.`)});if(R[R.length-1].s!==1)av.push("O último rótulo tem S = 0: a pilha continuaria além do que foi colado.");
+  o.innerHTML=`<div class="tw"><table><tr><th>#</th><th>Rótulo</th><th>TC</th><th>S</th><th>TTL</th></tr>${R.map((r,i)=>`<tr><td>${i+1}${i===0?" (topo)":""}</td><td>${r.l}${esp(r.l)?` <span class="med">(${esp(r.l)})</span>`:""}</td><td>${r.tc}</td><td>${r.s}</td><td>${r.ttl}</td></tr>`).join("")}</table></div>${av.map(x=>`<p style="margin:6px 0 0"><span class="ruim">${x}</span></p>`).join("")}${!av.length&&R.length>1?`<p style="margin:6px 0 0">Pilha de ${R.length} rótulos: o roteador comuta pelo de cima (${R[0].l}).</p>`:""}`};
+ $("xH").oninput=D;document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{$("xH").value=b.dataset.x;D()});document.querySelector("[data-x]").click();
+ /* 2 */
+ const L=()=>{const o=$("lOut"),E=[],vpn=$("lV").value==="vpn",m=$("lM").value,g=(id,n)=>{const v=int($(id).value,16,1048575);if(v===null)E.push(n+": de 16 a 1048575 (0 a 15 são reservados).");return v};
+  const c={vpn,m,t1:g("lT1","Rótulo colocado na entrada"),t2:m==="sem"?g("lT2","Rótulo depois da troca"):null,v:vpn?g("lVv","Rótulo da VPN"):null};
+  $("lT2").disabled=m!=="sem";$("lVv").disabled=!vpn;
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=lsp(c),pre=document.querySelector("[data-l].on");
+  o.innerHTML=`<div class="tw"><table><tr><th>Roteador</th><th>Chega com</th><th>Faz</th><th>Sai com</th></tr>${r.H.map(h=>`<tr><td>${h[0]}</td><td class="mono">${h[1]}</td><td>${h[2]}</td><td class="mono">${h[3]}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">O LER de saída faz <b>${r.look}</b> consulta${r.look>1?"s":""}${r.look>2?` (${r.look-1} rótulos e depois o IP)`:r.look>1?" (o rótulo e depois o IP)":" (só o IP)"}.${m==="exp"?" O explicit null leva a classe de tráfego até ele.":""}</p>${pre&&pre.dataset.nota?`<p class="muted" style="margin:6px 0 0">${pre.dataset.nota}</p>`:""}`};
+ ["lT1","lT2","lVv"].forEach(i=>$(i).oninput=()=>{document.querySelectorAll("[data-l]").forEach(x=>x.classList.remove("on"));L()});["lV","lM"].forEach(i=>$(i).onchange=()=>{document.querySelectorAll("[data-l]").forEach(x=>x.classList.remove("on"));L()});
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{const v=b.dataset.l.split(",");$("lV").value=v[0];$("lM").value=v[1];$("lT1").value=v[2];$("lT2").value=v[3];$("lVv").value=v[4];document.querySelectorAll("[data-l]").forEach(x=>x.classList.toggle("on",x===b));L()});document.querySelector("[data-l]").click();
+ /* 3 */
+ const V=()=>{const o=$("vOut"),E=[],rd=rt($("vD").value),ex=rts($("vE").value),sc=$("vS").checked;
+  if(!rd)E.push("RD do PE1: ASN:número (ASN de até 65535 com número de até 4294967295, ou ASN maior com número de até 65535).");
+  if(!ex.length||ex.some(x=>!x))E.push("RT de export do PE1: um ou mais, no formato ASN:número, separados por espaço.");
+  const R=[1,2,3].map(i=>{const n=$("v"+i+"N").value.trim();if(!n)return null;const d=rt($("v"+i+"D").value),im=rts($("v"+i+"I").value);
+   if(!/^[A-Za-z][\w-]{0,31}$/.test(n))E.push(`VRF ${i}: nome com letras, números, - ou _, começando por letra.`);if(!d)E.push(`VRF ${n}: RD no formato ASN:número.`);if(!im.length||im.some(x=>!x))E.push(`VRF ${n}: RT de import no formato ASN:número.`);return{n,d,im}}).filter(Boolean);
+  if(!R.length)E.push("Preencha pelo menos uma VRF no PE2.");
+  const ds=R.map(r=>r.d);if(ds.some((d,i)=>d&&ds.indexOf(d)!==i))E.push("Duas VRFs do mesmo PE com o mesmo RD: no IOS, cada VRF de um roteador tem o seu RD.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const pre=document.querySelector("[data-v].on");
+  o.innerHTML=`<p style="margin:0">O PE1 anuncia por MP-BGP a rota vpnv4 <span class="mono">${rd}:192.168.10.0/24</span>, ${sc?`com RT ${ex.join(" e ")}`:'<span class="ruim">sem RT</span> (sem send-community extended, a community estendida não vai)'}.</p>
+<div class="tw"><table><tr><th>VRF no PE2</th><th>RD</th><th>Import</th><th>Recebe?</th></tr>${R.map(r=>{const k=sc&&r.im.some(x=>ex.includes(x));return`<tr><td>${esc(r.n)}</td><td class="mono">${r.d}</td><td class="mono">${r.im.join(" ")}</td><td class="${k?"ok":"ruim"}">${k?"sim":"não"}</td></tr>`}).join("")}</table></div>
+<p style="margin:6px 0 0">${R.some(r=>r.d!==rd)?"O RD diferente não atrapalha: quem decide é o RT.":"Os RDs coincidem, mas isso não é o que faz a rota entrar: é o RT."}</p>${pre&&pre.dataset.nota?`<p class="muted" style="margin:6px 0 0">${pre.dataset.nota}</p>`:""}`};
+ const VI=["vD","vE","v1N","v1D","v1I","v2N","v2D","v2I","v3N","v3D","v3I"];VI.forEach(i=>$(i).oninput=()=>{document.querySelectorAll("[data-v]").forEach(x=>x.classList.remove("on"));V()});$("vS").onchange=()=>{document.querySelectorAll("[data-v]").forEach(x=>x.classList.remove("on"));V()};
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v.split("|");VI.forEach((id,k)=>$(id).value=v[k]||"");$("vS").checked=v[11]!=="0";document.querySelectorAll("[data-v]").forEach(x=>x.classList.toggle("on",x===b));V()});document.querySelector("[data-v]").click();
+ /* 4 */
+ const T=()=>{const o=$("mOut"),E=[],ip=int($("mI").value,68,9216),n=int($("mN").value,0,8),c=int($("mC").value,68,9216);
+  if(ip===null)E.push("Pacote IP: de 68 a 9216 bytes.");if(n===null)E.push("Rótulos: de 0 a 8.");if(c===null)E.push("MTU do núcleo: de 68 a 9216 bytes.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const t=ip+4*n,ok=t<=c;o.innerHTML=`<p style="margin:0">${ip} + ${n} × 4 = <b>${t} bytes</b> no núcleo, contra um MTU de ${c}: <span class="${ok?"ok":"ruim"}">${ok?"cabe":"não cabe"}</span>.</p><p style="margin:6px 0 0">${ok?`Sobram ${c-t} bytes.`:`Faltam ${t-c} bytes. O provedor precisa de MTU de pelo menos ${t} no núcleo; se não tiver, pacotes grandes do cliente se perdem ou são fragmentados.`}</p>${n===0?'<p class="muted" style="margin:6px 0 0">Sem rótulo, é o próprio pacote IP: o caso do último salto com PHP.</p>':""}`};
+ ["mI","mN","mC"].forEach(i=>$(i).oninput=T);
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const v=b.dataset.m.split(",");$("mI").value=v[0];$("mN").value=v[1];$("mC").value=v[2];T()});document.querySelector("[data-m]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.4 — MPLS e WANs corporativas",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · CCST 1.3; MPLS além do CCNA · Conteúdo da aula; medições do Exemplo 8.4.2 (EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["MPLS e WAN"],ramos:[["Cabeçalho",["32 bits","rótulo 20 bits","pilha (S)"]],["Operações",["push","swap","pop","PHP"]],["Serviços",["L3VPN","engenharia de tráfego","desvio rápido"]],["VPN",["VRF","RD: único","RT: decide"]],["Verificação",["LDP","forwarding-table","vpnv4","ping vrf"]],["WAN",["L3VPN","L2VPN","IPsec","SD-WAN"]]]},
+anim:{html:`<div class="card"><h2>Montador de rótulos</h2>
+<div class="form"><label for="hL">Rótulo</label><input id="hL" inputmode="numeric">
+<label for="hT">Classe de tráfego</label><input id="hT" inputmode="numeric">
+<label for="hS">Fundo da pilha (S)</label><input id="hS" type="checkbox">
+<label for="hTTL">TTL</label><input id="hTTL" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-h="17,0,0,254">17, topo</button><button class="btn sec" data-h="20,0,1,254">20, fundo</button><button class="btn sec" data-h="0,5,1,64">explicit null</button><button class="btn sec" data-h="3,0,1,64">implicit null</button><button class="btn sec" data-h="1048575,7,1,255">Tudo em 1</button></div>
+<div class="reco" id="hOut" aria-live="polite"></div>
+<h3 style="margin:12px 0 0;font-size:15px">Ler uma pilha</h3>
+<div class="form"><label for="xH">Hex</label><textarea id="xH" rows="2" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-x="000110FE 000141FE">Pilha 17/20</button><button class="btn sec" data-x="000141FE">Só o 20</button><button class="btn sec" data-x="000111FE 000141FE">S errado</button><button class="btn sec" data-x="00000B40">explicit null</button></div>
+<div class="reco" id="xOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os rótulos 17 e 20 são os do traceroute medido; o TTL 254 é ilustrativo.</p></div>
+<div class="card"><h2>Caminho do pacote no LSP</h2>
+<div class="form"><label for="lV">Serviço</label><select id="lV"><option value="um">IP sobre MPLS (um rótulo)</option><option value="vpn">L3VPN (transporte + VPN)</option></select>
+<label for="lM">No último salto</label><select id="lM"><option value="sem">o LER de saída retira</option><option value="php">PHP (implicit null)</option><option value="exp">explicit null</option></select>
+<label for="lT1">Rótulo na entrada</label><input id="lT1" inputmode="numeric">
+<label for="lT2">Rótulo depois da troca</label><input id="lT2" inputmode="numeric">
+<label for="lVv">Rótulo da VPN</label><input id="lVv" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-l="um,sem,17,42,20">Ex. 8.4.1</button><button class="btn sec" data-l="um,php,17,42,20">Ex. 8.4.1 com PHP</button><button class="btn sec" data-l="vpn,php,17,42,20" data-nota="Medido no EVE-NG (Exemplo 8.4.2): o núcleo recebeu 17/20, e o PE remoto, só o 20.">L3VPN (EVE-NG)</button><button class="btn sec" data-l="vpn,exp,17,42,20">L3VPN, explicit null</button><button class="btn sec" data-l="vpn,sem,17,42,20">L3VPN sem PHP</button></div>
+<div class="reco" id="lOut" aria-live="polite"></div></div>
+<div class="card"><h2>Que VRF recebe a rota?</h2>
+<p class="muted" style="margin:0">O PE1 tem a filial 192.168.10.0/24 na sua VRF e a envia ao PE2.</p>
+<div class="form"><label for="vD">RD no PE1</label><input id="vD" spellcheck="false">
+<label for="vE">RT de export no PE1</label><input id="vE" spellcheck="false">
+<label for="vS">send-community extended</label><input id="vS" type="checkbox"></div>
+<div class="tw"><table class="vt"><tr><th>VRF no PE2</th><th>RD</th><th>RT de import</th></tr>
+<tr><td><input id="v1N" aria-label="Nome da VRF 1" spellcheck="false"></td><td><input id="v1D" aria-label="RD da VRF 1" spellcheck="false"></td><td><input id="v1I" aria-label="RT de import da VRF 1" spellcheck="false"></td></tr>
+<tr><td><input id="v2N" aria-label="Nome da VRF 2" spellcheck="false"></td><td><input id="v2D" aria-label="RD da VRF 2" spellcheck="false"></td><td><input id="v2I" aria-label="RT de import da VRF 2" spellcheck="false"></td></tr>
+<tr><td><input id="v3N" aria-label="Nome da VRF 3" spellcheck="false"></td><td><input id="v3D" aria-label="RD da VRF 3" spellcheck="false"></td><td><input id="v3I" aria-label="RT de import da VRF 3" spellcheck="false"></td></tr></table></div>
+<div class="ops"><button class="btn sec" data-v="64500:101|64500:101|CLIENTE-A|64500:102|64500:101|CLIENTE-B|64500:201|64500:201||||1" data-nota="Medido no EVE-NG: com RDs 64500:101 e 64500:102 e o mesmo RT, as filiais se alcançaram.">EVE-NG: RDs diferentes</button><button class="btn sec" data-v="64500:101|64500:101|CLIENTE-A|64500:102|64500:111|||||||1">RT trocado</button><button class="btn sec" data-v="64500:101|64500:101|CLIENTE-A|64500:102|64500:101|||||||0" data-nota="Pelo texto da aula; não medido no curso.">Sem send-community extended</button><button class="btn sec" data-v="64500:11|64500:1|HUB|64500:10|64500:1|SPOKE2|64500:12|64500:2||||1" data-nota="Hub-and-spoke: as filiais exportam 64500:1 e importam 64500:2; o hub importa 64500:1 e exporta 64500:2. Filial fala com filial passando pelo hub.">Hub-and-spoke</button><button class="btn sec" data-v="64500:101|64500:101 64500:900|CLIENTE-A|64500:102|64500:101|SERVICOS|64500:900|64500:900|CLIENTE-B|64500:201|64500:201|1">Serviço compartilhado</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div></div>
+<div class="card"><h2>Quanto cabe no núcleo?</h2>
+<div class="form"><label for="mI">Pacote IP (bytes)</label><input id="mI" inputmode="numeric">
+<label for="mN">Rótulos</label><input id="mN" inputmode="numeric">
+<label for="mC">MTU do núcleo (bytes)</label><input id="mC" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-m="1500,2,1500">L3VPN, núcleo em 1500</button><button class="btn sec" data-m="1500,2,1508">Núcleo em 1508</button><button class="btn sec" data-m="1500,3,1508">Três rótulos</button><button class="btn sec" data-m="1500,0,1500">Último salto</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Cabeçalho</h2><table><tr><td>Rótulo</td><td>20 bits</td></tr><tr><td>Classe de tráfego</td><td>3 bits</td></tr><tr><td>S</td><td>1 bit</td></tr><tr><td>TTL</td><td>8 bits</td></tr><tr><td>Por rótulo</td><td>+4 bytes</td></tr></table></div>
+<div class="card"><h2>Rótulos especiais</h2><table><tr><td>0</td><td>IPv4 explicit null</td></tr><tr><td>2</td><td>IPv6 explicit null</td></tr><tr><td>3</td><td>implicit null (PHP)</td></tr><tr><td>0 a 15</td><td>reservados</td></tr></table></div>
+<div class="card"><h2>VPN</h2><table><tr><td>VRF</td><td>tabela por cliente</td></tr><tr><td>RD</td><td>torna a rota única</td></tr><tr><td>RT</td><td>decide a VRF</td></tr><tr><td class="mono">send-community extended</td><td>leva os RTs</td></tr></table></div>
+<div class="card"><h2>Verificação</h2><table><tr><td class="mono">show mpls ldp neighbor</td></tr><tr><td class="mono">show mpls forwarding-table</td></tr><tr><td class="mono">show bgp vpnv4 unicast all</td></tr><tr><td class="mono">show ip route vrf NOME</td></tr><tr><td class="mono">ping vrf NOME …</td></tr></table></div>`,
+sim:{titulo:"Simulação: a WAN da empresa",intro:"Escolha a melhor resposta.",fim:"Rótulos no núcleo, RT nas VRFs, e o cliente vê um roteador só.",casos:[
+{p:"🔒 A diretoria acha que o MPLS do provedor cifra os dados.",o:["A separação é lógica; cifre por cima","Já é cifrado"],c:0,e:"IPsec ou MACsec."},
+{p:"🏷️ Rotas chegam ao PE2, mas não entram na VRF.",o:["Confira os RTs","Troque o RD"],c:0,e:"Quem decide é o RT."},
+{p:"🧪 No PE, ping 10.1.1.2 falha, mas o CE responde ao cliente.",o:["Use ping vrf CLIENTE-A","Troque o cabo"],c:0,e:"Medido: comum falha, com vrf 5/5."},
+{p:"🔌 Depois de vrf forwarding, a interface ficou sem IP.",o:["Digite o IP de novo","Reinicie"],c:0,e:"O IOS remove o endereço."},
+{p:"🛰️ O BGP está certo, mas o tráfego entre filiais não passa.",o:["Comece pelo LDP","Aumente a AD"],c:0,e:"Sem rótulos no núcleo, não passa."},
+{p:"📏 Pacotes de 1500 B se perdem num núcleo com MTU 1500 e dois rótulos.",o:["Núcleo com pelo menos 1508","Reduza o TTL"],c:0,e:"+4 bytes por rótulo."},
+{p:"💸 Precisa de muitas filiais, custo baixo e aceita o melhor esforço.",o:["Internet + VPN IPsec ou SD-WAN","L3VPN em todas"],c:0,e:"Sem garantia de qualidade."},
+{p:"🎙️ A voz deve seguir um caminho e os dados outro.",o:["Engenharia de tráfego","RD diferente"],c:0,e:"Exemplo 8.4.1."}]},
+quiz:[
+{p:"Tamanho do cabeçalho MPLS:",o:["4 bytes","8 bytes","20 bytes"],c:0,e:"20 + 3 + 1 + 8 = 32 bits, isto é, 4 bytes por rótulo."},
+{p:"Bits do rótulo:",o:["20","8","32"],c:0,e:"8 são os do TTL; 32, os do cabeçalho inteiro."},
+{p:"Quem troca rótulos no núcleo:",o:["LSR","CE","LER de entrada"],c:0,e:"O LER de entrada coloca; o CE nem vê rótulos."},
+{p:"Valor do implicit null:",o:["3","0","16"],c:0,e:"O 0 é o explicit null do IPv4; 16 já é um rótulo comum."},
+{p:"No traceroute medido, o PE remoto recebeu:",o:["Só o rótulo da VPN","Os dois rótulos","Nenhum"],c:0,e:"O penúltimo roteador já tinha retirado o rótulo externo."},
+{p:"O que decide a VRF de destino:",o:["RT","RD","VLAN"],c:0,e:"O RD só torna as rotas únicas."},
+{p:"O RT viaja como:",o:["Community estendida","Community comum","Rótulo"],c:0,e:"Por isso é preciso o send-community extended."},
+{p:"AD da rota da outra filial na VRF (medida):",o:["200","20","110"],c:0,e:"Ela veio do outro PE por iBGP."},
+{p:"Para o cliente, a L3VPN parece:",o:["Um grande roteador","Um switch","Um túnel cifrado"],c:0,e:"O provedor roteia entre as filiais; e não cifra."},
+{p:"Dois rótulos num pacote IP de 1500 B:",o:["1508 B","1504 B","1500 B"],c:0,e:"1500 + 2 × 4 = 1508."}],
+flash:[["MPLS","Comutação de rótulos."],["LER","Coloca ou retira."],["LSR","Troca."],["LSP","Caminho comutado."],["PHP","Retirada no penúltimo salto."],["Implicit null","Rótulo 3."],["Explicit null","Rótulo 0 no IPv4."],["S","Fundo da pilha."],["LDP","Distribui rótulos."],["VRF","Tabela por cliente."],["RD","Torna a rota única."],["RT","Decide a VRF."],["PE / CE","Borda do provedor / do cliente."],["L3VPN","O provedor roteia entre filiais."],["SD-WAN","Vários links, caminho por aplicação."]],
+pratica:{aba:"Ex. 8.4.2",html:`<div class="card"><h2>Exemplo 8.4.2 — L3VPN no EVE-NG</h2>
+<p class="aviso"><b>Situação:</b> conferido no EVE-NG (IOL 15.5, 09/12/2026); Ethernet0/x no lugar de G0/x. Packet Tracer: não conferido. Ficha: <span class="mono">etapa3/fichas/exemplos-onda3.md</span>.</p>
+<pre class="cfg">CEA1 (10.1.1.2, LAN 192.168.10.0/24)
+  | E0/1
+PE1 (Lo 10.255.0.11) — PCORE (10.255.0.13) — PE2 (Lo 10.255.0.12)
+                                               |
+                                  CEA2 (10.1.2.2, LAN 192.168.20.0/24)</pre>
+<p>Núcleo com OSPF e <span class="mono">mpls ip</span>. O PE2 tem a VRF espelhada: <span class="mono">rd 64500:102</span>, mesmo RT 64500:101. Cada CE tem rota padrão para o seu PE.</p>
+<div class="tw"><table><tr><th>Teste</th><th>Medido</th></tr>
+<tr><td>vrf forwarding</td><td>a interface fica <span class="mono">unassigned</span> até o IP ser digitado de novo</td></tr>
+<tr><td>LDP</td><td class="mono">Peer LDP Ident: 10.255.0.13:0; State: Oper</td></tr>
+<tr><td>Rótulos</td><td class="mono">18 17 10.255.0.12/32 … Et0/0 10.0.1.2</td></tr>
+<tr><td>vpnv4</td><td>RD 64500:101 com <span class="mono">*&gt;i 192.168.20.0 10.255.0.12</span>; RD 64500:102 com as rotas do PE2</td></tr>
+<tr><td>VRF × global</td><td><span class="mono">B 192.168.20.0/24 [200/0]</span> na VRF; <span class="mono">% Network not in table</span> na global</td></tr>
+<tr><td>CEA1 → CEA2</td><td>ping 5/5; traceroute 10.1.1.1 → 10.0.1.2 [Labels 17/20] → 10.1.2.1 [Label 20] → 10.1.2.2</td></tr></table></div>
+<details><summary>Na tabela de rótulos do PE1, o que são o 18 e o 17?</summary><p>O 18 é o rótulo local que o PE1 anunciou para 10.255.0.12/32; o 17 é o que o PCORE anunciou e que o PE1 coloca ao mandar para lá. É o 17 que aparece no traceroute.</p></details>
+<details><summary>Por que o 10.1.2.1 mostrou só o rótulo 20?</summary><p>O PCORE é o penúltimo salto até o PE2 e retirou o rótulo de transporte (PHP). Sobrou o 20, que identifica a VPN no PE2.</p></details>
+<h3>Critério de aprovação</h3><p>A verificação de baixo para cima, com o papel de cada rótulo do traceroute explicado.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:3em;margin-top:8px}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.pcfg{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:14px;align-items:center;margin-top:8px}
+.cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cmds button{font:12.5px/1.3 ui-monospace,Consolas,monospace;text-align:left;white-space:normal}
+.cmds button.usado{outline:2px solid #2563eb}
+.diag label{display:block;margin:4px 0;font-size:14px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- 1. Configure a porta: regras da tabela de atributos da aula 3.7 ---------- */
+const CAMPOS=[
+ ["modo","Modo",[["acesso","acesso"],["trunk","trunk"]]],
+ ["vlan","VLAN de acesso",[["10","10 USUARIOS"],["30","30 IMPRESSORAS"],["40","40 IoT (exemplo desta página)"],["99","99 GERENCIA"]]],
+ ["voz","VLAN de voz",[["-","nenhuma"],["20","20 VOZ"]]],
+ ["poe","Energia pelo cabo",[["nao","não precisa"],["poe","PoE (802.3af)"],["poe+","PoE+ (802.3at)"],["poe++","PoE++ (802.3bt)"]]],
+ ["stp","PortFast",[["nenhum","sem PortFast"],["portfast","spanning-tree portfast"],["trunk","spanning-tree portfast trunk"]]],
+ ["bpdu","BPDU guard",[["nao","não"],["sim","spanning-tree bpduguard enable"]]],
+ ["rg","Root guard",[["nao","não"],["sim","spanning-tree guard root"]]]];
+/* esperado: valor ou lista de valores aceitos; null = a tabela da aula não define (neutro) */
+const DEV={
+ pc:{n:"Computador",x:{modo:"acesso",vlan:"10",voz:"-",poe:"nao",stp:"portfast",bpdu:"sim",rg:"nao"}},
+ tel:{n:"Telefone IP com um computador atrás",x:{modo:"acesso",vlan:"10",voz:"20",poe:["poe","poe+"],stp:"portfast",bpdu:"sim",rg:"nao"}},
+ prn:{n:"Impressora",x:{modo:"acesso",vlan:"30",voz:"-",poe:"nao",stp:"portfast",bpdu:"sim",rg:"nao"}},
+ cam:{n:"Câmera IP com motor (IoT)",x:{modo:"acesso",vlan:"40",voz:"-",poe:["poe+"],stp:"portfast",bpdu:"sim",rg:"nao"}},
+ apc:{n:"Ponto de acesso gerenciado por controladora central",x:{modo:"acesso",vlan:"99",voz:"-",poe:["poe+","poe++"],stp:"portfast",bpdu:null,rg:"nao"}},
+ apt:{n:"Ponto de acesso que põe cada SSID na sua VLAN",x:{modo:"trunk",vlan:null,voz:null,poe:["poe+","poe++"],stp:"trunk",bpdu:null,rg:"nao"}},
+ srv:{n:"Hipervisor com máquinas virtuais em várias VLANs",x:{modo:"trunk",vlan:null,voz:null,poe:"nao",stp:"trunk",bpdu:null,rg:"nao"}},
+ sw:{n:"Switch de acesso (esta porta é da distribuição)",x:{modo:"trunk",vlan:null,voz:null,poe:"nao",stp:"nenhum",bpdu:"nao",rg:"sim"}}};
+const P={dev:"pc",modo:"acesso",vlan:"10",voz:"-",poe:"nao",stp:"nenhum",bpdu:"nao",rg:"nao"};
+function avaliaPorta(){const x=DEV[P.dev].x,L=[];const aceita=(k)=>{const e=x[k];return e===null?null:Array.isArray(e)?e.includes(P[k]):e===P[k]};
+ const msg={
+  modo:()=>x.modo==="trunk"?(P.dev==="sw"?"Entre switches, trunk.":"Esse equipamento separa várias VLANs no mesmo cabo: trunk."):"Um aparelho final, uma VLAN de dados: acesso"+(P.dev==="tel"?" (a voz vai pela VLAN de voz, não por trunk).":"."),
+  vlan:()=>({pc:"A VLAN de dados (10).",tel:"O computador atrás do telefone fica na VLAN de dados (10), sem etiqueta.",prn:"A VLAN de impressoras (30), com IP fixo ou reserva no DHCP.",cam:"IoT numa VLAN separada; o filtro fica na camada 3 (Módulo 12).",apc:"A VLAN de gerência dos APs; aqui, a 99 do exemplo do curso."})[P.dev]||"",
+  voz:()=>P.dev==="tel"?"O telefone marca os seus quadros com a 20; o switch avisa qual é por CDP ou LLDP-MED.":"Sem telefone, sem VLAN de voz.",
+  poe:()=>({pc:"O computador tem fonte própria.",tel:"PoE ou PoE+, conforme o modelo do telefone.",prn:"A impressora tem fonte própria.",cam:"Câmera com motor: PoE+ (Silvério, p. 64).",apc:"PoE+ ou PoE++, conforme o AP.",apt:"PoE+ ou PoE++, conforme o AP.",srv:"Servidor tem fonte própria.",sw:"O switch vizinho tem fonte própria."})[P.dev],
+  stp:()=>P.dev==="sw"?"Entre switches o STP precisa trabalhar: sem PortFast.":x.stp==="trunk"?"Porta de borda em trunk: spanning-tree portfast trunk.":"Porta de borda: PortFast, para encaminhar logo ao ligar.",
+  bpdu:()=>P.dev==="sw"?"BPDU guard aqui derrubaria o uplink: o switch vizinho envia BPDUs.":"Se alguém ligar um switch nesta tomada, a porta vai para err-disabled.",
+  rg:()=>P.dev==="sw"?"Root guard na distribuição, voltado ao acesso: o switch de baixo não vira raiz.":"Root guard é para portas voltadas a switches."};
+ for(const [k,nome] of CAMPOS){if(P.modo==="trunk"&&(k==="vlan"||k==="voz")&&x[k]===null)continue;
+  if(P.modo==="trunk"&&(k==="vlan"||k==="voz")){L.push([nome,"ruim","Em trunk este campo não vale. "+msg.modo()]);continue}
+  const a=aceita(k);
+  if(a===null){L.push([nome,"med","A tabela da aula não define este item para esse equipamento; decida com o padrão da sua rede."]);continue}
+  if(a){L.push([nome,"ok",msg[k]()]);continue}
+  if(k==="poe"&&x.poe==="nao")L.push([nome,"med","Não faz mal: o switch com PoE só alimenta quem pede energia (Silvério, p. 62). Mas não é necessário. "+msg.poe()]);
+  else if(k==="poe"&&P.poe==="nao")L.push([nome,"ruim","Sem energia pelo cabo, o aparelho não liga. "+msg.poe()]);
+  else if(k==="poe")L.push([nome,"med",(P.poe==="poe++"?"Sobra potência: funciona, mas gasta orçamento de energia do switch. ":"Pode faltar potência. ")+msg.poe()]);
+  else L.push([nome,"ruim",msg[k]()])}
+ return L}
+function cfgPorta(){const l=["interface gi1/0/5"];
+ l.push(" switchport mode "+P.modo);
+ if(P.modo==="acesso"){l[1]=" switchport mode access";l.push(" switchport access vlan "+P.vlan);if(P.voz!=="-")l.push(" switchport voice vlan "+P.voz)}
+ else l.push(" switchport nonegotiate"," switchport trunk native vlan 999");
+ if(P.stp==="portfast")l.push(" spanning-tree portfast");if(P.stp==="trunk")l.push(" spanning-tree portfast trunk");
+ if(P.bpdu==="sim")l.push(" spanning-tree bpduguard enable");if(P.rg==="sim")l.push(" spanning-tree guard root");
+ if(P.poe!=="nao")l.push(" ! energia: "+({poe:"PoE (802.3af)","poe+":"PoE+ (802.3at)","poe++":"PoE++ (802.3bt)"})[P.poe]+" — o switch precisa oferecer essa potência nesta porta");
+ return l.join("\n")}
+/* ---------- 2. Plantão de camada 2: chamados com falha escondida (saídas ilustrativas no formato do IOS) ---------- */
+const ST=`Port      Name        Status       Vlan       Duplex  Speed Type`;
+const TRK=(g1,g2,n1)=>`Port        Mode         Encapsulation  Status        Native vlan
+Gi0/1       on           802.1q         trunking      ${n1||999}
+Gi0/2       on           802.1q         trunking      999
+
+Port        Vlans allowed on trunk
+Gi0/1       ${g1}
+Gi0/2       ${g2}
+
+Port        Vlans allowed and active in management domain
+Gi0/1       ${g1}
+Gi0/2       ${g2}
+
+Port        Vlans in spanning tree forwarding state and not pruned
+Gi0/1       ${g1}
+Gi0/2       ${g2}`;
+const VB=`VLAN Name                             Status    Ports
+---- -------------------------------- --------- ---------------------
+1    default                          active    Fa0/2, Fa0/3, Fa0/4 …
+10   USUARIOS                         active    Fa0/1
+30   IMPRESSORAS                      active    Fa0/21
+99   GERENCIA                         active
+999  SEM-USO                          active`;
+const R1B=`Interface              IP-Address   OK? Method Status   Protocol
+GigabitEthernet0/0     unassigned   YES unset  up       up
+GigabitEthernet0/0.10  10.10.10.1   YES manual up       up
+GigabitEthernet0/0.30  10.10.30.1   YES manual up       up
+GigabitEthernet0/0.99  10.10.99.1   YES manual up       up`;
+const SWP=(p,acc,voz)=>`Name: ${p}
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: static access
+Negotiation of Trunking: Off
+Access Mode VLAN: ${acc}
+Trunking Native Mode VLAN: 1 (default)
+Voice VLAN: ${voz}`;
+const PINGF=(o,d)=>`${o}> ping ${d}
+
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+
+Ping statistics for ${d}:
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss)`;
+const PINGOK=(o,d)=>`${o}> ping ${d}
+
+Reply from ${d}: bytes=32 time<1ms TTL=255
+Reply from ${d}: bytes=32 time<1ms TTL=255
+Reply from ${d}: bytes=32 time<1ms TTL=255
+Reply from ${d}: bytes=32 time<1ms TTL=255`;
+const CH=[
+{t:"A: “As impressoras não são alcançadas por ninguém de outra VLAN”",s:"Rede do Lab 3.1. PC1 (VLAN 10) não alcança PRN1 (10.10.30.21). PC1 e PC2 se falam.",cmds:[
+ [1,"SW1# show interfaces status",ST+`\nFa0/1                 connected    10         a-full  a-100 10/100BaseTX\nFa0/21                connected    30         a-full  a-100 10/100BaseTX\nGi0/1                 connected    trunk      a-full a-1000 10/100/1000BaseTX\nGi0/2                 connected    trunk      a-full a-1000 10/100/1000BaseTX`],
+ [3,"SW1# show interfaces fa0/21 switchport",SWP("Fa0/21","30 (IMPRESSORAS)","none")],
+ [4,"SW1# show vlan brief",VB],
+ [5,"SW1# show interfaces trunk",TRK("10,30,99","10,99"),1],
+ [8,"R1# show ip interface brief",R1B],
+ [9,"PRN1> ping 10.10.30.1",PINGF("PRN1","10.10.30.1"),1]],
+ d:["A VLAN 30 não passa no trunk do SW1 para o R1 (Gi0/2)","PRN1 está na VLAN errada","A subinterface G0/0.30 do R1 está fora do ar"],c:0,
+ e:"No bloco 4 do show interfaces trunk, a Gi0/2 tem só 10,99. A impressora está certa e o gateway existe, mas o quadro da VLAN 30 não chega ao R1. Correção: <code>switchport trunk allowed vlan add 30</code> na Gi0/2 do SW1. Sem o <code>add</code>, a lista seria substituída (Lab 3.5, falha 1)."},
+{t:"B: “O PC2 não alcança o PC1”",s:"PC2 (10.10.10.12) não responde a ninguém da VLAN 10. As impressoras funcionam.",cmds:[
+ [1,"SW2# show interfaces status",ST+`\nFa0/1                 connected    30         a-full  a-100 10/100BaseTX\nFa0/21                connected    30         a-full  a-100 10/100BaseTX\nGi0/1                 connected    trunk      a-full a-1000 10/100/1000BaseTX`,1],
+ [2,"SW2# show interfaces fa0/1",`FastEthernet0/1 is up, line protocol is up (connected)\n  Full-duplex, 100Mb/s\n  0 input errors, 0 CRC, 0 frame\n  0 output errors, 0 collisions`],
+ [3,"SW2# show interfaces fa0/1 switchport",SWP("Fa0/1","30 (IMPRESSORAS)","none"),1],
+ [5,"SW2# show interfaces trunk",TRK("10,30,99","—").split("\n").filter(l=>!l.startsWith("Gi0/2")).join("\n")],
+ [9,"PC2> ping 10.10.10.1",PINGF("PC2","10.10.10.1")]],
+ d:["A Fa0/1 do SW2 está na VLAN 30","O trunk entre SW1 e SW2 não leva a VLAN 10","O cabo do PC2 está com defeito"],c:0,
+ e:"Já no passo 1 a coluna Vlan mostra 30 na Fa0/1; o switchport confirma <code>Access Mode VLAN: 30</code>. A porta está ativa e sem erros, então não é cabo. Correção: <code>switchport access vlan 10</code> na Fa0/1 do SW2 (Lab 3.5, falha 2)."},
+{t:"C: “Aparece um aviso estranho no log do SW1”",s:"Ninguém reclama de rede parada, mas o log do SW1 repete uma mensagem.",cmds:[
+ [0,"SW1# show logging (últimas linhas)",`%CDP-4-NATIVE_VLAN_MISMATCH: Native VLAN mismatch discovered on\nGigabitEthernet0/1 (999), with SW2 GigabitEthernet0/1 (1).`,1],
+ [5,"SW1# show interfaces trunk",TRK("10,30,99","10,30,99")],
+ [5,"SW2# show interfaces trunk",TRK("10,30,99","—",1).split("\n").filter(l=>!l.startsWith("Gi0/2")).join("\n"),1],
+ [6,"SW1# show spanning-tree vlan 10",`VLAN0010\n  Spanning tree enabled protocol ieee\n  …\nInterface           Role Sts Cost      Prio.Nbr Type\nFa0/1               Desg FWD 19        128.1    P2p\nGi0/1               Desg FWD 4         128.25   P2p\nGi0/2               Desg FWD 4         128.26   P2p`],
+ [9,"PC1> ping 10.10.10.12",PINGOK("PC1","10.10.10.12").replace(/TTL=255/g,"TTL=128")]],
+ d:["VLAN nativa diferente nas duas pontas do trunk SW1–SW2","O STP bloqueou a Gi0/1","O CDP está desligado no SW2"],c:0,
+ e:"A mensagem do CDP já diz tudo: 999 de um lado, 1 do outro. O show interfaces trunk nos dois lados confirma. A VLAN 10 vai etiquetada, por isso os pings funcionam (registrado no Lab 3.5). Correção: <code>switchport trunk native vlan 999</code> na Gi0/1 do SW2 (falha 3)."},
+{t:"D: “A porta da sala de reunião caiu quando ligaram um equipamento”",s:"Alguém levou um pequeno switch para a sala de reunião e ligou na tomada da Fa0/4 do SW1. Desde então, nada funciona nessa tomada.",cmds:[
+ [1,"SW1# show interfaces status",ST+`\nFa0/1                 connected    10         a-full  a-100 10/100BaseTX\nFa0/4     SALA-REUNIAO err-disabled 10           auto   auto 10/100BaseTX`,1],
+ [1,"SW1# show interfaces fa0/4",`FastEthernet0/4 is down, line protocol is down (err-disabled)`],
+ [1,"SW1# show interfaces status err-disabled",`Port      Name          Status       Reason\nFa0/4     SALA-REUNIAO  err-disabled bpduguard`,1],
+ [0,"SW1# show logging (últimas linhas)",`%SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port Fa0/4 with BPDU Guard\nenabled. Disabling port.\n%PM-4-ERR_DISABLE: bpduguard error detected on Fa0/4, putting Fa0/4 in\nerr-disable state`,1],
+ [3,"SW1# show interfaces fa0/4 switchport",SWP("Fa0/4","10 (USUARIOS)","none")]],
+ d:["O BPDU guard desligou a porta ao receber BPDUs do switch levado à sala","A porta está na VLAN errada","Faltou PoE para o switch da sala"],c:0,
+ e:"Status err-disabled com motivo bpduguard: o switch levado à sala enviou BPDUs. Correção: retirar o switch (ou trocar por uma solução autorizada) e só então <code>shutdown</code> e <code>no shutdown</code> na Fa0/4. Reativar antes de tirar a causa faz a porta cair de novo. No Packet Tracer não há <code>show interfaces status err-disabled</code>: use o status e o log (nota E.6)."},
+{t:"E: “O telefone da mesa 12 está sem rede; o computador ligado nele funciona”",s:"O visor do telefone acende e mostra “Configurando rede…”. O computador ligado atrás dele navega normalmente. Porta Fa0/12 do SW2.",cmds:[
+ [1,"SW2# show interfaces status",ST+`\nFa0/12                connected    10         a-full  a-100 10/100BaseTX`],
+ [3,"SW2# show interfaces fa0/12 switchport",SWP("Fa0/12","10 (USUARIOS)","none"),1],
+ [4,"SW2# show vlan brief",VB.replace("10   USUARIOS                         active    Fa0/1","10   USUARIOS                         active    Fa0/1, Fa0/12").replace("30   IMPRESSORAS","20   VOZ                              active\n30   IMPRESSORAS")],
+ [5,"SW2# show interfaces trunk",TRK("10,20,30,99","—").split("\n").filter(l=>!l.startsWith("Gi0/2")).join("\n")]],
+ d:["Falta switchport voice vlan 20 na Fa0/12","Falta PoE na porta","A VLAN 20 não existe no SW2"],c:0,
+ e:"O visor aceso descarta a falta de energia. A VLAN 20 existe e passa no trunk. A linha <code>Voice VLAN: none</code> mostra o problema: o switch não anuncia uma VLAN de voz pelo CDP ou LLDP-MED, e o telefone não sabe que etiqueta usar. Correção: <code>switchport voice vlan 20</code> na Fa0/12."},
+{t:"F: “Tudo lento no 2º andar, as luzes do switch não param de piscar”",s:"Muitos usuários do SW2 reclamam ao mesmo tempo. Ninguém mudou configuração hoje; a faxina passou de manhã.",cmds:[
+ [0,"SW2# show logging (últimas linhas)",`%SW_MATM-4-MACFLAP_NOTIF: Host 0000.5e00.5312 in vlan 10 is flapping\nbetween port Fa0/7 and port Fa0/8`,1],
+ [2,"SW2# show interfaces fa0/7",`FastEthernet0/7 is up, line protocol is up (connected)\n  5 minute input rate 61000000 bits/sec, 89000 packets/sec\n  Received 52011876 broadcasts (9104377 multicasts)`,1],
+ [1,"SW2# show interfaces status",ST+`\nFa0/7                 connected    10         a-full  a-100 10/100BaseTX\nFa0/8                 connected    10         a-full  a-100 10/100BaseTX`],
+ [6,"SW2# show spanning-tree vlan 10",`VLAN0010\n  Spanning tree enabled protocol ieee\n  …\nInterface           Role Sts Cost      Prio.Nbr Type\nFa0/7               Desg FWD 19        128.7    P2p Edge\nFa0/8               Desg FWD 19        128.8    P2p Edge\nGi0/1               Root FWD 4         128.25   P2p`,1],
+ [6,"SW2# show running-config interface fa0/7",`interface FastEthernet0/7\n switchport access vlan 10\n switchport mode access\n spanning-tree portfast\n spanning-tree bpdufilter enable`,1],
+ [6,"SW2# show running-config interface fa0/8",`interface FastEthernet0/8\n switchport access vlan 10\n switchport mode access\n spanning-tree portfast\n spanning-tree bpdufilter enable`,1],
+ [3,"SW2# show interfaces fa0/7 switchport",SWP("Fa0/7","10 (USUARIOS)","none")]],
+ d:["Um cabo ligou duas tomadas (Fa0/7 e Fa0/8) e formou um laço","O trunk perdeu a VLAN 10","O servidor DHCP caiu"],c:0,
+ e:"Muitos afetados: comece pelo STP e pelo log. O mesmo MAC pula entre Fa0/7 e Fa0/8, a Fa0/7 recebe dezenas de milhares de pacotes por segundo, quase todos broadcast e multicast, e as duas portas seguem em encaminhamento. O motivo está na configuração: o <code>bpdufilter</code> escondeu os BPDUs, e o STP não viu o laço. Só com PortFast, uma das portas seria bloqueada ao receber o BPDU. Correção: tirar o cabo entre as tomadas, remover o filtro das duas portas e aplicar BPDU guard. Reiniciar o switch não resolve."}];
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- porta --- */
+ $("pDev").innerHTML=Object.entries(DEV).map(([k,d])=>`<option value="${k}">${d.n}</option>`).join("");
+ $("pcfg").innerHTML=CAMPOS.map(([k,nome,ops])=>`<label for="p_${k}">${nome}</label><select id="p_${k}">${ops.map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select>`).join("");
+ const lerP=()=>{for(const [k] of CAMPOS)P[k]=$("p_"+k).value;const tr=P.modo==="trunk";$("p_vlan").disabled=tr;$("p_voz").disabled=tr;$("pSh").textContent=cfgPorta()};
+ const zera=()=>{P.dev=$("pDev").value;$("pRes").innerHTML="Preencha e clique em Conferir.";$("pTab").innerHTML="";for(const [k] of CAMPOS)$("p_"+k).selectedIndex=0;lerP()};
+ CAMPOS.forEach(([k])=>$("p_"+k).onchange=()=>{lerP();$("pRes").innerHTML="Preencha e clique em Conferir.";$("pTab").innerHTML=""});
+ $("pDev").onchange=zera;
+ $("pOk").onclick=()=>{lerP();const L=avaliaPorta(),erros=L.filter(l=>l[1]==="ruim").length,av=L.filter(l=>l[1]==="med").length;
+  $("pRes").innerHTML=erros?`<span class="ruim">${erros} ${erros>1?"itens precisam":"item precisa"} de correção.</span>`:av?`<span class="med">Funciona, com ressalva.</span>`:`<span class="ok">Porta bem configurada para: ${DEV[P.dev].n.toLowerCase()}.</span>`;
+  $("pTab").innerHTML=`<tr><th>Item</th><th></th><th>Por quê</th></tr>`+L.map(([n,s,m])=>`<tr><td>${n}</td><td class="${s}">${s==="ok"?"✓":s==="med"?"!":"✗"}</td><td>${m}</td></tr>`).join("")};
+ zera();
+ /* --- plantão --- */
+ $("cSel").innerHTML=CH.map((c,i)=>`<option value="${i}">${c.t}</option>`).join("");
+ let usados=new Set(),viuChave=false;
+ const abre=()=>{const c=CH[+$("cSel").value];usados=new Set();viuChave=false;
+  $("cSit").innerHTML=c.s;$("cOut").textContent="Escolha um comando.";$("cCont").textContent="0";$("cRes").innerHTML="Dê o diagnóstico quando tiver a evidência.";
+  $("cCmd").innerHTML=c.cmds.map((m,i)=>`<button class="btn sec" data-c="${i}">${m[0]?`passo ${m[0]} · `:"log · "}${m[1].replace(/</g,"&lt;")}</button>`).join("");
+  $("cDia").innerHTML=c.d.map((t,i)=>`<label><input type="radio" name="dg" value="${i}"> ${t}</label>`).join("");
+  document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const m=c.cmds[+b.dataset.c];usados.add(+b.dataset.c);if(m[3])viuChave=true;b.classList.add("usado");$("cOut").textContent=m[1]+"\n"+m[2];$("cCont").textContent=usados.size})};
+ $("cSel").onchange=abre;
+ $("cOk").onclick=()=>{const c=CH[+$("cSel").value],r=document.querySelector('input[name="dg"]:checked');
+  if(!r){$("cRes").innerHTML="Escolha um diagnóstico.";return}
+  const certo=+r.value===c.c;
+  $("cRes").innerHTML=(certo?`<span class="ok">Diagnóstico certo.</span> `:`<span class="ruim">Ainda não.</span> `)+(certo?c.e:"Volte aos comandos: qual saída mostra algo fora do normal?")+
+   (certo?`<br>Comandos usados: <b>${usados.size}</b>.`+(viuChave?"":` <span class="med">Você acertou sem ver a evidência: no plantão, registre o comando que confirma.</span>`):"")};
+ abre()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.7 — Portas de borda e troubleshooting de camada 2",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Camada 2 na borda","configurar e diagnosticar"],ramos:[["Acesso",["computador: VLAN 10","impressora: VLAN 30","IoT: VLAN separada"]],["Telefone",["voice vlan 20","CDP ou LLDP-MED","PC sem etiqueta"]],["PoE",["PSE e PD","endspan e midspan","af · at · bt"]],["Trunk na borda",["AP com SSIDs","hipervisor","portfast trunk"]],["Entre switches",["sem PortFast","root guard","EtherChannel"]],["Roteiro",["porta → VLAN → trunk","STP → MAC → gateway","ping → captura"]],["Sintomas",["err-disabled","MAC flapping","nativa diferente"]]]},
+anim:{html:`<div class="card"><h2>Configure a porta</h2>
+<p class="muted">VLANs do exemplo do curso (10, 20, 30, 99 e nativa 999); a 40 é só desta página. Regras da tabela de atributos da aula.</p>
+<div class="ops"><label>Equipamento <select id="pDev" aria-label="Equipamento ligado à porta"></select></label></div>
+<div class="pcfg" id="pcfg"></div>
+<div class="ops"><button class="btn" id="pOk">Conferir</button></div>
+<p class="reco" id="pRes" aria-live="polite"></p>
+<table class="res" id="pTab"></table>
+<div class="term" id="pSh"></div></div>
+<div class="card"><h2>Plantão de camada 2</h2>
+<p class="muted">Rede do Lab 3.1 (R1, SW1, SW2, PC1, PC2, PRN1, PRN2). Saídas ilustrativas, no formato do IOS; as dos chamados A, B e C seguem o que o Lab 3.5 registrou no Packet Tracer.</p>
+<div class="ops"><label>Chamado <select id="cSel" aria-label="Chamado"></select></label></div>
+<p class="reco" id="cSit"></p>
+<div class="cmds" id="cCmd"></div>
+<p class="muted">Comandos usados: <b id="cCont">0</b></p>
+<div class="term" id="cOut"></div>
+<div class="diag" id="cDia" style="margin-top:8px"></div>
+<div class="ops"><button class="btn" id="cOk">Diagnosticar</button></div>
+<p class="reco" id="cRes" aria-live="polite"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>Atributos por equipamento</h2><table><tr><th>Equipamento</th><th>Modo</th><th>VLAN</th><th>PoE</th><th>STP</th></tr><tr><td>Computador</td><td>Acesso</td><td>Dados</td><td>Não</td><td>PortFast + BPDU guard</td></tr><tr><td>Telefone + computador</td><td>Acesso</td><td>Dados + voz</td><td>PoE ou PoE+</td><td>PortFast + BPDU guard</td></tr><tr><td>Impressora</td><td>Acesso</td><td>Impressoras</td><td>Não</td><td>PortFast + BPDU guard</td></tr><tr><td>IoT</td><td>Acesso</td><td>IoT, separada</td><td>Muitas vezes</td><td>PortFast + BPDU guard</td></tr><tr><td>Ponto de acesso</td><td>Acesso ou trunk</td><td>Gerência ou SSIDs</td><td>PoE+ ou PoE++</td><td>PortFast (trunk: portfast trunk)</td></tr><tr><td>Servidor ou hipervisor</td><td>Acesso ou trunk</td><td>Uma ou várias</td><td>Não</td><td>PortFast</td></tr><tr><td>Outro switch</td><td>Trunk</td><td>As necessárias</td><td>—</td><td>Sem PortFast; root guard na distribuição</td></tr></table></div>
+<div class="card"><h2>Roteiro e Packet Tracer</h2><table><tr><th>Passo</th><th>Comando</th><th>Packet Tracer 9.0.1</th></tr><tr><td>1</td><td><code>show interfaces status</code>; <code>… err-disabled</code></td><td>Sem o filtro err-disabled, também no 9.2.0: status e log (E.6)</td></tr><tr><td>2</td><td><code>show interfaces &lt;porta&gt;</code></td><td>Igual</td></tr><tr><td>3</td><td><code>show interfaces &lt;porta&gt; switchport</code></td><td>Igual (Lab 3.5)</td></tr><tr><td>4</td><td><code>show vlan brief</code></td><td>Igual</td></tr><tr><td>5</td><td><code>show interfaces trunk</code></td><td>Igual; portas como Gig0/1 (Lab 3.5)</td></tr><tr><td>6</td><td><code>show spanning-tree vlan &lt;n&gt;</code></td><td>Igual</td></tr><tr><td>7</td><td><code>show mac address-table address &lt;mac&gt;</code></td><td>Não testado no curso</td></tr><tr><td>8</td><td><code>show ip interface brief</code></td><td>Igual</td></tr><tr><td>9</td><td>ping; <code>arp -a</code></td><td>No prompt do PC</td></tr><tr><td>10</td><td>SPAN e analisador</td><td>Use o modo Simulação do próprio PT</td></tr></table></div>`,
+sim:{titulo:"Simulação: a borda no plantão",intro:"Escolha a resposta certa.",fim:"Comece pelo passo do roteiro que o sintoma aponta, e registre o comando que confirmou.",casos:[
+{p:"📞 Telefone novo instalado; o visor fica apagado. Um notebook na mesma tomada navega.",o:["Falta energia: porta sem PoE ou potência insuficiente","Falta a VLAN de voz"],c:0,e:"Sem VLAN de voz o visor acende; apagado é energia."},
+{p:"🖨️ A impressora mudou de IP depois de um fim de semana, e ninguém imprime.",o:["Faltou IP fixo ou reserva no DHCP","A porta precisa de trunk"],c:0,e:"Impressora precisa de endereço estável."},
+{p:"📷 Onde colocar as câmeras do estacionamento?",o:["Numa VLAN separada, com filtro na camada 3","Na VLAN dos usuários, para facilitar"],c:0,e:"IoT isolada (Módulo 12)."},
+{p:"📶 O AP põe cada SSID na sua VLAN. Como fica a porta?",o:["Trunk com spanning-tree portfast trunk","Acesso com BPDU guard e VLAN de voz"],c:0,e:"Várias VLANs no cabo: trunk."},
+{p:"🔌 Uplink novo da distribuição para um switch de acesso. Qual proteção?",o:["Root guard, sem PortFast","PortFast com BPDU guard"],c:0,e:"BPDU guard derrubaria o uplink."},
+{p:"🌐 Ninguém do andar inteiro navega desde as 9h.",o:["Começar pelos trunks e pelo STP","Começar pelo cabo de um dos PCs"],c:0,e:"Muitos afetados: o problema raramente é uma porta de acesso."},
+{p:"🔁 Um técnico sugere reiniciar o switch para acabar com a tempestade de broadcast.",o:["Não resolve: se o cabo do laço continuar, a tempestade volta","Resolve, porque o STP recomeça do zero"],c:0,e:"Tire a causa: o cabo."},
+{p:"🧾 Uma porta está em err-disabled. Qual o primeiro passo antes de reativar?",o:["Descobrir e tirar a causa (log ou show interfaces status err-disabled)","shutdown e no shutdown imediatamente"],c:0,e:"Sem tirar a causa, a porta cai de novo."}]},
+quiz:[
+{p:"Qual comando define a VLAN do telefone numa porta de acesso?",o:["switchport voice vlan 20","switchport trunk allowed vlan 20","switchport access vlan 20"],c:0,e:"access vlan define a VLAN do computador."},
+{p:"Na porta com telefone e computador, os quadros do computador vão:",o:["Sem etiqueta, na VLAN de dados","Com a etiqueta da VLAN de voz","Com a etiqueta da VLAN nativa"],c:0,e:"Só o telefone usa etiqueta, a da VLAN de voz."},
+{p:"Telefones de outros fabricantes aprendem a VLAN de voz por:",o:["LLDP-MED","DHCP","STP"],c:0,e:"Os da Cisco, por CDP."},
+{p:"Um injetor PoE entre um switch sem PoE e o aparelho é um PSE:",o:["Midspan","Endspan","PD"],c:0,e:"Endspan é o switch que já tem PoE."},
+{p:"Qual PortFast vai na porta trunk de um hipervisor?",o:["spanning-tree portfast trunk","spanning-tree portfast","Nenhum"],c:0,e:"Sem a palavra trunk, o comando só vale para portas de acesso."},
+{p:"Porta voltada para outro switch:",o:["Sem PortFast","PortFast com BPDU guard","PortFast sem BPDU guard"],c:0,e:"Entre switches, o STP precisa avaliar o caminho antes de encaminhar."},
+{p:"No roteiro, logo depois de “a porta está ativa?” vem:",o:["Velocidade, duplex e erros","O gateway","A captura"],c:0,e:"O roteiro termina a camada 1 antes de passar à VLAN."},
+{p:"Qual comando mostra o motivo de uma porta em err-disabled (fora do PT)?",o:["show interfaces status err-disabled","show vlan brief","show interfaces trunk"],c:0,e:"O motivo aparece na coluna Reason. No Packet Tracer, use show interfaces status e o log."},
+{p:"Log com o mesmo MAC alternando entre duas portas indica:",o:["Laço de camada 2","VLAN nativa diferente","Falta de PoE"],c:0,e:"MAC flapping."},
+{p:"A correção do Exemplo 3.7.1 é:",o:["switchport trunk allowed vlan add 20","switchport trunk allowed vlan 20","switchport voice vlan 20"],c:0,e:"Sem o add, a lista é substituída."}],
+flash:[["Porta de borda","Leva a um único aparelho final: PortFast."],["Computador","Acesso, VLAN de dados, PortFast + BPDU guard."],["Impressora","Acesso, VLAN própria, IP fixo ou reserva."],["IoT","VLAN separada, filtro na camada 3."],["Telefone IP","Miniswitch de três portas; voice vlan."],["Voice VLAN","Etiqueta do telefone; o PC segue sem etiqueta."],["CDP / LLDP-MED","Avisam ao telefone a VLAN de voz."],["PSE / PD","Fornece energia / recebe energia."],["Endspan / midspan","Switch com PoE / injetor."],["AP em trunk","Cada SSID na sua VLAN; portfast trunk."],["Uplink","Trunk, sem PortFast; root guard na distribuição."],["Roteiro","Porta → VLAN → trunk → STP → MAC → gateway → ping → captura."],["err-disabled","Porta desligada pelo switch; veja o motivo antes de reativar."],["MAC flapping","Mesmo MAC alternando portas: laço."],["allowed vlan add","Acrescenta; sem add, substitui a lista."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: três chamados</h2>
+<p class="aviso"><b>Situação:</b> é o Lab 3.5 do curso, aprovado no Packet Tracer 9.0.1 (onda 1): as três falhas, os sintomas e as evidências apareceram como o texto descreve, sem comando recusado. O diagnóstico às cegas não foi testado, porque quem plantou as falhas também diagnosticou.</p>
+<ol><li>Abra uma cópia do arquivo do Lab 3.1 funcionando.</li><li>Peça a um colega para aplicar as três falhas do lab sem contar quais são.</li><li>Para cada chamado (A: impressoras; B: PC2 → PC1; C: aviso no log), siga o roteiro e anote cada comando e o que ele mostrou.</li><li>Corrija uma falha de cada vez e teste entre elas.</li><li>Refaça os três pings do Lab 3.1.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Para cada chamado, o registro no formato do Módulo 1: sintoma, testes, causa, correção e verificação.</li><li>O comando que confirmou cada causa.</li><li>Os três pings do Lab 3.1 funcionando de novo.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

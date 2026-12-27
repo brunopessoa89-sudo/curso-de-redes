@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.term{background:#0b1220;color:#d1fae5;font:13px/1.45 ui-monospace,Consolas,monospace;border-radius:10px;padding:12px;min-height:120px;max-height:300px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
+.term .er{color:#fca5a5}.term .ok{color:#86efac}.term .dim{color:#94a3b8}
+.tr{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto}
+.tr div{cursor:pointer;border-radius:6px;padding:0 6px}.tr div:hover,.tr div.on{background:var(--pri2)}
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ciclo text{pointer-events:none}
+select{font:inherit;padding:6px;border-radius:8px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- ciclo de troubleshooting ---------- */
+const CICLO=[["Definir o problema","O que acontece, para quem, desde quando, o que mudou. Reproduzir, se possível."],["Coletar informações","Comandos show, logs, capturas, relatos."],["Formular hipóteses","Da mais provável para a menos provável."],["Testar uma de cada vez","Registrando o teste e o resultado."],["Aplicar a correção","Com plano de volta, se for produção."],["Verificar","Que o problema sumiu e que nada mais quebrou."],["Documentar","A causa, a correção e a prevenção."]];
+/* ---------- Exemplo 1.8.1 passo a passo ---------- */
+const PASSOS=[
+{q:"Chamado: “a intranet não abre”. Qual é o primeiro teste?",o:[["Abrir http://intranet.lab.example e ver o erro",1,"Erro “servidor não encontrado”.","Sintoma confirmado. Primeiro passo do ciclo: definir o problema e reproduzi-lo."],["Trocar o cabo do PC para ver se resolve",0,"","Trocar peças sem hipótese às vezes funciona, mas não explica nada. Primeiro, confirme o sintoma."],["Reiniciar o roteador",0,"","Reiniciar “para ver se resolve” não explica a causa e pode afetar outras pessoas."]]},
+{q:"Só a intranet falha e o resto da rede parece bom: abordagem de cima para baixo. Próximo teste?",o:[["Abrir pelo IP: http://10.1.1.50",1,"A página abre.","Rede e servidor estão bons. O problema está no caminho entre o nome e o IP."],["Olhar os LEDs do switch do andar",0,"","De baixo para cima serve quando muitos usuários são afetados ou há suspeita física. Aqui é um só serviço."],["Reiniciar o servidor da intranet",0,"","Mudar algo antes de testar a hipótese. E, se o servidor estiver bom, não resolve nada."]]},
+{q:"Pelo IP funciona, pelo nome não. O que testar agora?",o:[["nslookup intranet.lab.example",1,"*** Non-existent domain","Falha na resolução de nomes (DNS)."],["tracert 10.1.1.50",0,"","O caminho até o IP já está provado: a página abriu pelo IP."],["ping 10.1.1.50",0,"","O IP já respondeu ao navegador. O ping não acrescenta nada aqui."]]},
+{q:"O nome não resolve. Que DNS o PC está usando?",o:[["ipconfig /all",1,"Servidores DNS . . . . : 8.8.8.8","O PC usa um DNS público, que não conhece o domínio interno."],["Reiniciar o PC",0,"","Não testa hipótese nenhuma. Olhe primeiro a configuração."]]},
+{q:"Causa: o DNS entregue ao PC está errado. Qual correção?",o:[["Entregar o DNS interno pelo DHCP e rodar ipconfig /renew",1,"nslookup intranet.lab.example → 10.1.1.50","Resolvido e verificado. A causa estava no escopo DHCP."],["Configurar o DNS à mão só neste PC",0,"","Resolveria só este PC. A causa está no escopo DHCP, que continua entregando o DNS errado aos outros."]]}];
+function initAnim(){const $=id=>document.getElementById(id);
+ /* ciclo */
+ let ci=-1;const cx=170,cy=150,R=110;
+ const desenhaC=()=>{$("ciclo").innerHTML=CICLO.map((c,i)=>{const a=-Math.PI/2+i*2*Math.PI/7,x=cx+R*Math.cos(a),y=cy+R*Math.sin(a);return `<circle cx="${x}" cy="${y}" r="26" fill="${i<=ci?mmCor("--c2"):mmCor("--line")}"/><text x="${x}" y="${y+5}" text-anchor="middle" style="fill:#fff;font-weight:700">${i+1}</text>`}).join("")+`<text x="${cx}" y="${cy+5}" text-anchor="middle" style="font-size:13px">${ci<0?"clique em Próximo":"passo "+(ci+1)+" de 7"}</text>`;
+  $("cicloTxt").innerHTML=ci<0?"O ciclo transforma o troubleshooting num processo verificável.":`<b>${ci+1}. ${CICLO[ci][0]}:</b> ${CICLO[ci][1]}`};
+ $("cProx").onclick=()=>{ci=ci>=6?-1:ci+1;desenhaC()};desenhaC();
+ /* exemplo 1.8.1 */
+ let pi=0;const T=$("t181");const log=(t,c)=>{T.insertAdjacentHTML("beforeend",`<span class="${c||""}">${t}</span>\n`);T.scrollTop=T.scrollHeight};
+ const mostraP=()=>{if(pi>=PASSOS.length){$("p181").innerHTML="<b>Registro no chamado:</b> causa (escopo DHCP com DNS errado), correção, verificação e prevenção (revisar os outros escopos).";$("o181").innerHTML="";return}
+  const P=PASSOS[pi];$("p181").innerHTML=`<b>Passo ${pi+1} de 5.</b> ${P.q}`;
+  $("o181").innerHTML=P.o.map((o,j)=>`<button class="btn sec" data-j="${j}">${o[0]}</button>`).join("");
+  $("o181").querySelectorAll("button").forEach(b=>b.onclick=()=>{const o=P.o[+b.dataset.j];
+   if(o[1]){log("> "+o[0]);log(o[2],pi===4?"ok":"");log("Conclusão: "+o[3],"dim");pi++;mostraP()}else{b.disabled=true;log("✗ "+o[0]+" — "+o[3],"er")}})};
+ $("r181").onclick=()=>{pi=0;T.innerHTML="";mostraP()};mostraP();
+ /* traceroute 1.8.2 */
+ const TR=[[" 1    1 ms    1 ms    1 ms  10.1.1.1","O gateway local."],[" 2    8 ms    7 ms    8 ms  198.51.100.1","A saída para o provedor."],[" 3   45 ms   44 ms   46 ms  198.51.100.9","Aumento de cerca de 37 ms: o trecho longo. Pela propagação, (37 ÷ 2) ms × 2 × 10⁸ m/s ≈ 3.700 km de caminho — um limite superior, porque parte do aumento pode ser fila."],[" 4    *       *       *     Esgotado o tempo limite do pedido.","Não responde, mas os seguintes respondem: não há perda no caminho. Costuma ser um roteador que não responde ou limita as respostas ICMP."],[" 5  120 ms   48 ms   47 ms  203.0.113.20","A primeira medida de 120 ms é isolada; as outras estão em 48 ms. Indica baixa prioridade do ICMP nesse roteador, não um problema. Isso não afeta o tráfego que ele repassa."],[" 6   47 ms   46 ms   48 ms  203.0.113.80","O destino responde com cerca de 47 ms, confirmando que o caminho está bom."]];
+ $("tr").innerHTML=TR.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("tr").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("tr").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("trTxt").innerHTML=`<b>Salto ${+d.dataset.i+1}:</b> ${TR[d.dataset.i][1]}`});
+ const calc=()=>{const v=parseFloat($("dRtt").value.replace(",","."));if(!(v>0)){$("dKm").innerHTML="Digite um aumento de RTT maior que zero, em milissegundos.";return}
+  const km=v/2/1000*2e8/1000;$("dKm").innerHTML=`(${v.toLocaleString("pt-BR")} ÷ 2) ms × 2 × 10⁸ m/s ≈ <b>${Math.round(km).toLocaleString("pt-BR")} km</b> de caminho, no máximo (parte do aumento pode ser fila).`};
+ $("dRtt").oninput=calc;calc();
+ /* comando por sistema */
+ const CMD={ver:["ipconfig /all","ip addr, ip route, resolvectl status","ifconfig, networksetup -getinfo Wi-Fi, route -n get default"],alc:["ping <destino> (4 pacotes; -t contínuo)","ping <destino> (contínuo; -c 4 limita)","ping <destino> (contínuo; -c 4 limita)"],cam:["tracert <destino>","traceroute <destino> ou tracepath","traceroute <destino>"],dns:["nslookup <nome>","dig <nome> ou nslookup <nome>","dig <nome> ou nslookup <nome>"],dhcp:["ipconfig /release e ipconfig /renew","nmcli connection up <conexão> (varia com a distribuição)","Preferências de Rede → Renovar concessão DHCP"],svc:["Test-NetConnection <destino> -Port 443 (PowerShell)","curl contra a porta do serviço","curl contra a porta do serviço"]};
+ const so=()=>{$("cmdR").innerHTML=`<code>${CMD[$("tarefa").value][+$("sis").value].replace(/</g,"&lt;")}</code>`};$("tarefa").onchange=so;$("sis").onchange=so;so()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.8 — Método de troubleshooting e ferramentas de diagnóstico",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["Troubleshooting","com método"],ramos:[["Ciclo",["definir · coletar","hipóteses · testar 1 a 1","corrigir · verificar · documentar"]],["Abordagens",["baixo → cima","cima → baixo","dividir ao meio · caminho · comparar"]],["Sistema",["ipconfig /all · ip addr","ping · tracert/traceroute","nslookup · dig"]],["IOS",["ping estendido","source · repeat · size","df-bit: MTU"]],["Wireshark",["filtros de exibição","salvar .pcapng","captura = evidência"]],["Limites",["ping sem resposta ≠ fora do ar","* * * ≠ perda","só a ida"]],["Chamado",["sintoma com horário","impacto × urgência","testes, causa, correção"]],["Erros",["mudar tudo junto","não registrar negativos","concluir pelo ping"]]]},
+anim:{html:`<div class="card"><h2>Animação: o ciclo de troubleshooting</h2><div class="row" style="align-items:center;flex-wrap:wrap"><svg viewBox="0 0 340 300" width="340" class="ciclo" id="ciclo" style="max-width:100%"></svg><div style="flex:1;min-width:220px"><p id="cicloTxt" class="reco"></p><button class="btn" id="cProx">Próximo passo ▶</button></div></div></div>
+<div class="card"><h2>Resolva o Exemplo 1.8.1: “Funciona por IP, não por nome”</h2><p class="muted">Escolha o próximo teste. As saídas são resumidas a partir da aula.</p><p id="p181"></p><div class="ops" id="o181"></div><div class="term" id="t181" style="margin-top:10px" aria-live="polite"></div><button class="btn sec" id="r181" style="margin-top:8px">↺ Recomeçar</button></div>
+<div class="card"><h2>Leitor de traceroute (Exemplo 1.8.2)</h2><p class="muted">Endereços de documentação, valores ilustrativos. Clique em cada salto.</p><div class="tr" id="tr"></div><div class="reco" id="trTxt">Clique num salto para ver a leitura.</div>
+<h3>Quanto caminho cabe num aumento de RTT?</h3><p>Aumento de RTT entre dois saltos (ms): <input id="dRtt" value="37" size="6" inputmode="decimal" aria-label="Aumento de RTT em ms"></p><p id="dKm"></p></div>
+<div class="card"><h2>Qual comando no meu sistema?</h2><div class="row"><select id="tarefa" aria-label="Tarefa"><option value="ver">Ver IP, máscara, gateway, DNS</option><option value="alc">Testar alcance</option><option value="cam">Ver o caminho</option><option value="dns">Testar o DNS</option><option value="dhcp">Renovar o DHCP</option><option value="svc">Testar a porta de um serviço</option></select><select id="sis" aria-label="Sistema"><option value="0">Windows</option><option value="1">Linux</option><option value="2">macOS</option></select></div><p class="reco" id="cmdR"></p></div>`,init:initAnim},
+info:`<div class="card"><h2>Abordagens</h2><table><tr><th>Abordagem</th><th>Como</th><th>Quando usar</th></tr><tr><td>De baixo para cima</td><td>Da camada 1 para cima: cabo, link, endereço, rota, aplicação</td><td>Suspeita de problema físico ou muitos usuários afetados</td></tr><tr><td>De cima para baixo</td><td>Da aplicação para baixo</td><td>Um só serviço afetado e a rede aparentemente boa</td></tr><tr><td>Dividir ao meio</td><td>Testar na camada 3 (um ping) e, conforme o resultado, subir ou descer</td><td>Sem pista clara; a mais rápida em média</td></tr><tr><td>Seguir o caminho</td><td>Salto a salto, da origem ao destino</td><td>Problema entre duas pontas, com vários equipamentos no meio</td></tr><tr><td>Comparar</td><td>Com um equipamento ou configuração que funciona</td><td>Quando há um “gêmeo” que está bom</td></tr></table></div>
+<div class="card"><h2>Ferramentas por sistema</h2><table><tr><th>Tarefa</th><th>Windows</th><th>Linux</th><th>macOS</th></tr><tr><td>IP, máscara, gateway, DNS</td><td><code>ipconfig /all</code></td><td><code>ip addr</code>, <code>ip route</code>, <code>resolvectl status</code></td><td><code>ifconfig</code>, <code>networksetup -getinfo Wi-Fi</code>, <code>route -n get default</code></td></tr><tr><td>Alcance</td><td><code>ping</code> (4; <code>-t</code> contínuo)</td><td><code>ping</code> (contínuo; <code>-c 4</code>)</td><td><code>ping</code> (contínuo; <code>-c 4</code>)</td></tr><tr><td>Caminho</td><td><code>tracert</code></td><td><code>traceroute</code> ou <code>tracepath</code></td><td><code>traceroute</code></td></tr><tr><td>DNS</td><td><code>nslookup</code></td><td><code>dig</code> ou <code>nslookup</code></td><td><code>dig</code> ou <code>nslookup</code></td></tr><tr><td>Renovar DHCP</td><td><code>ipconfig /release</code> e <code>/renew</code></td><td><code>nmcli connection up &lt;conexão&gt;</code> (varia)</td><td>Preferências de Rede → Renovar concessão DHCP</td></tr></table></div>
+<div class="card"><h2>Do sintoma ao primeiro teste</h2><table><tr><th>Sintoma</th><th>Abordagem</th><th>Primeiro teste</th></tr><tr><td>“Nada funciona” num andar</td><td>De baixo para cima</td><td>LEDs, <code>show interfaces status</code> no switch</td></tr><tr><td>“Só o sistema X não abre”</td><td>De cima para baixo</td><td>Acessar o X por IP e por nome; testar a porta</td></tr><tr><td>“Funciona por IP, não por nome”</td><td>Direto ao DNS</td><td><code>nslookup &lt;nome&gt;</code></td></tr><tr><td>“Está lento”</td><td>Dividir ao meio, com medição</td><td><code>ping</code> (RTT e perda) e teste de vazão</td></tr></table></div>
+<div class="card"><h2>O que um bom chamado registra</h2><ol><li>Quem relatou e quem foi afetado.</li><li>O sintoma, com horário.</li><li>A prioridade (impacto × urgência).</li><li>Os testes feitos, com a saída relevante — inclusive os negativos.</li><li>A causa encontrada.</li><li>A correção aplicada e a verificação.</li></ol><p class="muted">No NOC, a captura salva (.pcapng) anexada ao chamado permite a análise sem reproduzir o problema.</p></div>`,
+sim:{titulo:"Simulação: chamados no help desk e no NOC",intro:"Escolha a abordagem ou o teste certo.",fim:"Uma hipótese de cada vez, com registro — inclusive dos testes negativos.",casos:[
+{p:"🎫 “Nada funciona” no 3º andar inteiro.",o:["De baixo para cima: LEDs e show interfaces status no switch","De cima para baixo: testar cada aplicação"],c:0,e:"Muitos usuários afetados ou suspeita física: de baixo para cima."},
+{p:"🎫 “Só o sistema de RH não abre”; o resto funciona.",o:["De cima para baixo: o sistema por IP e por nome; a porta do serviço","Trocar o cabo do usuário"],c:0,e:"Um só serviço afetado e a rede aparentemente boa."},
+{p:"🎫 O sistema abre pelo IP, mas não pelo nome.",o:["Rota padrão ausente","Direto ao DNS: nslookup"],c:1,e:"Se o IP funciona, a rede, a rota e o servidor estão bons."},
+{p:"🎫 “Está lento”, sem nenhuma pista.",o:["Dividir ao meio, com medição: ping (RTT e perda) e teste de vazão","Reiniciar o switch central"],c:0,e:"Dividir ao meio é a mais rápida em média quando não há pista."},
+{p:"🎫 O ping ao servidor web não responde. O colega conclui: “o servidor caiu”.",o:["Concordo","Não prova: muitos firewalls bloqueiam ICMP. Testar a porta: Test-NetConnection -Port 443"],c:1,e:"Um ping sem resposta não prova que o destino está fora do ar."},
+{p:"🎫 No traceroute, o salto 4 mostra * * *, mas os saltos 5 e 6 respondem.",o:["Há perda no salto 4","Não há perda: o salto 4 só não responde ao ICMP"],c:1,e:"Se os seguintes respondem, os pacotes estão passando."},
+{p:"🎫 Falha entre duas filiais, com vários equipamentos no meio.",o:["Seguir o caminho, salto a salto","Comparar com outra empresa"],c:0,e:"Seguir o caminho: problema entre duas pontas com vários equipamentos."},
+{p:"🎫 Dois switches de acesso iguais; um funciona, o outro não.",o:["Comparar com o “gêmeo” que está bom","Dividir ao meio"],c:0,e:"Comparar, quando há um equipamento ou configuração que funciona."},
+{p:"🎫 O ping do roteador ao servidor remoto funciona, mas os usuários da LAN não chegam lá.",o:["Ping estendido com source na interface da LAN","Ping comum de novo, com mais pacotes"],c:0,e:"Um ping saindo da interface errada pode funcionar enquanto o tráfego real falha."},
+{p:"🎫 Antes de ativar um caminho novo no datacenter, verificar se passam pacotes de 1500 bytes sem fragmentar.",o:["ping … size 1500 df-bit, com origem definida","traceroute"],c:0,e:"O ping estendido com df-bit é o teste padrão do MTU de um caminho novo."}]},
+quiz:[
+{p:"Qual é o primeiro passo do ciclo de troubleshooting?",o:["Aplicar a correção","Definir o problema","Formular hipóteses"],c:1,e:"O que acontece, para quem, desde quando, o que mudou."},
+{p:"Quantas hipóteses testar de cada vez?",o:["Uma","Todas juntas, para ganhar tempo","Duas"],c:0,e:"Mudar várias coisas ao mesmo tempo impede saber o que resolveu."},
+{p:"Sem pista clara, qual abordagem é a mais rápida em média?",o:["De baixo para cima","Dividir ao meio","Comparar"],c:1,e:"Testa na camada 3 e sobe ou desce conforme o resultado."},
+{p:"No Windows, qual comando mostra IP, máscara, gateway e DNS?",o:["ipconfig /all","tracert","nslookup"],c:0,e:"No Linux: ip addr, ip route, resolvectl status."},
+{p:"Um ping sem resposta prova que:",o:["O destino está fora do ar","Há perda no caminho","Nada sozinho: o ICMP pode estar bloqueado"],c:2,e:"Teste também o serviço, por exemplo a porta 443."},
+{p:"Por que escolher a origem no ping estendido?",o:["Para o ping ser mais rápido","Um ping saindo da interface errada pode funcionar enquanto o tráfego real falha","Para usar o df-bit"],c:1,e:"R1# ping 10.2.2.20 source g0/0 …"},
+{p:"Formato padrão de captura salva no Wireshark:",o:[".pcapng",".txt",".cap"],c:0,e:".pcap é o mais compatível."},
+{p:"O traceroute mostra:",o:["A ida e a volta","Só a ida","Só os saltos com perda"],c:1,e:"A volta pode seguir outro caminho."},
+{p:"A prioridade de um chamado combina:",o:["Impacto × urgência","Horário × local","Usuário × cargo"],c:0,e:"Faz parte de um bom registro."},
+{p:"No Exemplo 1.8.1, qual foi a causa?",o:["Servidor desligado","Escopo DHCP entregando um DNS público, que não conhece o domínio interno","Cabo com defeito"],c:1,e:"Correção: entregar o DNS interno pelo DHCP; verificação com nslookup."}],
+flash:[["Ciclo","Definir, coletar, hipóteses, testar uma de cada vez, corrigir, verificar, documentar."],["De baixo para cima","Cabo, link, endereço, rota, aplicação. Problema físico ou muitos usuários."],["De cima para baixo","Da aplicação para baixo. Um só serviço afetado."],["Dividir ao meio","Um ping na camada 3; sobe ou desce. Mais rápida em média."],["Seguir o caminho","Salto a salto, entre duas pontas."],["Comparar","Com um “gêmeo” que funciona."],["ipconfig /all","IP, máscara, gateway e DNS no Windows."],["nslookup / dig","Testam a resolução de nomes."],["Ping estendido","source, repeat, size, df-bit. A origem é essencial."],["df-bit","Não fragmentar: testa o MTU de um caminho novo."],["Ping sem resposta","Não prova que o destino caiu: ICMP pode estar bloqueado."],["* * * no traceroute","Salto que não responde; sem perda se os seguintes respondem."],["Traceroute","Mostra só a ida."],[".pcapng","Captura salva no Wireshark; .pcap é mais compatível."],["Chamado","Quem, sintoma e horário, prioridade, testes, causa, correção e verificação."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: diagnóstico com as ferramentas do seu computador</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. Só observação: nenhum passo muda a configuração do computador, exceto o opcional de renovar o DHCP, que você só faz se quiser.</p>
+<h3>Parte 1 — Ver a configuração</h3><ol><li>Rode <code>ipconfig /all</code> (Windows) ou <code>ip addr</code> e <code>ip route</code> (Linux). Anote IP, máscara, gateway e DNS.</li><li>Qual é o primeiro salto do seu caminho? Confira mais adiante no traceroute.</li></ol>
+<h3>Parte 2 — Alcance, caminho e nomes</h3><ol><li><code>ping</code> ao gateway e a um site conhecido.</li><li><code>tracert</code> (ou <code>traceroute</code>) ao mesmo site. Marque o salto com o maior aumento de RTT e calcule a distância máxima com a calculadora da animação. Algum salto mostra <code>* * *</code>? Os seguintes respondem?</li><li><code>nslookup</code> ao nome do site. O IP bate com o do ping?</li><li>No PowerShell: <code>Test-NetConnection &lt;site&gt; -Port 443</code>. O serviço responde, mesmo que o ping não respondesse?</li></ol>
+<h3>Parte 3 — Captura (se o Wireshark já estiver instalado)</h3><ol><li>Inicie a captura na interface em uso, abra um site e pare.</li><li>Filtros <code>dns</code> e <code>tcp.port == 443</code>.</li><li>Salve como <code>.pcapng</code> e reabra o arquivo.</li></ol>
+<h3>Parte 4 — Registro</h3><p>Escreva um chamado fictício para o Exemplo 1.8.1 com: quem relatou, sintoma com horário, prioridade (impacto × urgência), testes com saída (inclusive os negativos), causa, correção, verificação e prevenção.</p>
+<h3>Critérios de aprovação</h3><ul><li>Tabela com os resultados e data e hora.</li><li>A leitura do traceroute, com a explicação de qualquer <code>* * *</code>.</li><li>O arquivo <code>.pcapng</code> reaberto (se fez a Parte 3).</li><li>O chamado preenchido.</li></ul>
+<p class="muted">Cuidado com privacidade: não publique IPs, nomes de rede ou capturas da sua casa ou do trabalho.</p></div>`}
+});
+</script>
+</body>
+</html>

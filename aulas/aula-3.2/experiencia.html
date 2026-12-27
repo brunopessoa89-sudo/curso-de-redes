@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 3.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops input,.ops select,.cfg input,.cfg select{font:inherit;padding:3px 5px;border-radius:6px}
+.cfg{display:flex;flex-wrap:wrap;gap:10px}.cfg>div{flex:1;min-width:230px;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:8px 10px;font-size:14px}
+.cfg label{display:block;margin:4px 0}
+.term{font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px;min-height:3em}
+.cap{font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;background:#0b1220;color:#d1fae5;border-radius:10px;padding:10px}
+.cap div{cursor:pointer;border-radius:6px;padding:0 6px}.cap div:hover,.cap div.on{background:#1e3a5f}
+.res{width:100%;font-size:14px;border-collapse:collapse}.res td,.res th{padding:3px 5px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left;vertical-align:top}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}
+.bits{display:flex;flex-wrap:wrap;gap:2px;font:12px ui-monospace,Consolas,monospace;margin-top:6px}
+.bits span{padding:3px 5px;border-radius:4px;color:#fff}
+svg text{font:12px system-ui,sans-serif}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- simulador: o enlace Gi0/1 entre SW1 e SW2 (topologia do Lab 3.1; saídas ilustrativas) ---------- */
+const VLS=[10,20,30,40,99,999];
+const fmt=a=>{if(a===null)return"1-4094";if(!a.length)return"none";const s=[...a].sort((x,y)=>x-y),o=[];let i=0;while(i<s.length){let j=i;while(j+1<s.length&&s[j+1]===s[j]+1)j++;o.push(j-i>=2?`${s[i]}-${s[j]}`:j>i?`${s[i]},${s[j]}`:`${s[i]}`);i=j+1}return o.join(",")};
+const parse=t=>{const r=[];for(const p of String(t).split(",").map(x=>x.trim()).filter(Boolean)){const m=p.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;const a=+m[1],b=m[2]?+m[2]:a;if(a<1||b>4094||a>b)return null;for(let v=a;v<=b;v++)r.push(v)}return[...new Set(r)]};
+let S;
+const PADRAO=()=>({1:{modelo:"2960",enc:false,modo:"trunk",noneg:true,nativa:999,allowed:[10,20,30,99],vlans:[10,20,30,99,999]},2:{modelo:"2960",enc:false,modo:"trunk",noneg:true,nativa:999,allowed:[10,20,30,99],vlans:[10,20,30,99,999]}});
+const CEN={
+ ok:["Padrão do curso",s=>s,"Trunk fixo nas duas pontas, DTP desligado, nativa 999 sem uso e só as VLANs do andar permitidas."],
+ e321:["Exemplo 3.2.1",s=>{s[1].vlans=s[1].vlans.filter(v=>v!==30)},"A VLAN 30 não foi criada no SW1."],
+ e322:["Exemplo 3.2.2",s=>{s[1].vlans.push(40);s[2].vlans.push(40);s[1].allowed=[40]},"O técnico digitou allowed vlan 40 no SW1, sem add."],
+ nat:["Nativa diferente",s=>{s[2].nativa=1},"O SW2 ficou com a nativa padrão (1). As VLANs 10, 20 e 30 continuam passando, com etiqueta; o problema atinge as VLANs sem etiqueta (999 e 1): veja o log e o bloco 4. Ponha a nativa 10 de um lado só para vê-lo nos PCs."],
+ auto:["auto + auto",s=>{for(const k of[1,2])Object.assign(s[k],{modo:"auto",noneg:false,nativa:1,allowed:null})},"Os dois lados com o modo padrão de muitos switches: dynamic auto."],
+ enc:["3560 sem encapsulamento",s=>{Object.assign(s[1],{modelo:"3560",enc:false,modo:"auto",noneg:false})},"O SW1 é um 3560 e ninguém configurou switchport trunk encapsulation dot1q. Tente pôr o SW1 em trunk."],
+ nn:["trunk + nonegotiate × auto",s=>{Object.assign(s[2],{modo:"auto",noneg:false})},"O SW1 desligou o DTP; o SW2 ficou em dynamic auto."]};
+function oper(a,b){const A=S[a],B=S[b];if(A.modo==="access")return"access";if(A.modo==="trunk")return"trunk";
+ const bPede=B.modo==="desirable"||(B.modo==="trunk"&&!B.noneg);
+ if(A.modo==="desirable")return(bPede||B.modo==="auto")?"trunk":"access";
+ return bPede?"trunk":"access"}
+function estado(){const o1=oper(1,2),o2=oper(2,1);return{o1,o2,tipo:o1==="trunk"&&o2==="trunk"?"trunk":o1==="access"&&o2==="access"?"acesso":"inconsistente",mis:o1==="trunk"&&o2==="trunk"&&S[1].nativa!==S[2].nativa}}
+const perm=(k,v)=>S[k].allowed===null||S[k].allowed.includes(v);
+const existe=(k,v)=>v===1||S[k].vlans.includes(v);
+function passa(v){const e=estado();
+ if(e.tipo==="acesso")return[false,"O enlace ficou em <b>acesso</b> (VLAN 1 nas duas pontas): só a VLAN 1 atravessa."];
+ if(e.tipo==="inconsistente")return[false,"Modos incompatíveis (um lado trunk, o outro acesso): o lado em acesso descarta os quadros etiquetados. Conectividade limitada."];
+ for(const k of[1,2]){if(!existe(k,v))return[false,`Não existe no SW${k} (some entre os blocos 2 e 3 do SW${k}).`];if(!perm(k,v))return[false,`Não está na lista permitida do SW${k} (falta no bloco 2 do SW${k}).`]}
+ if(e.mis&&(v===S[1].nativa||v===S[2].nativa))return[false,`Nativa diferente (${S[1].nativa} × ${S[2].nativa}): pela regra do 802.1Q o quadro sem etiqueta cairia na nativa do outro lado; o STP detecta a inconsistência e bloqueia a porta nessa VLAN (some do bloco 4).`];
+ return[true,v===S[1].nativa?"Passa sem etiqueta (é a nativa, igual nas duas pontas).":"Passa com etiqueta 802.1Q."]}
+function showTrunk(k){const e=estado(),o=k===1?e.o1:e.o2,A=S[k];const L=[`SW${k}# show interfaces trunk`];
+ if(o!=="trunk"){L.push("","(nenhuma porta em trunk: a Gi0/1 está em acesso)");return L.join("\n")}
+ const modo=A.modo==="trunk"?"on":A.modo,enc=A.modelo==="3560"&&!A.enc?"n-802.1q":"802.1q";
+ const b2=A.allowed===null?null:A.allowed,b3=(b2===null?[1,...A.vlans]:b2.filter(v=>existe(k,v)));
+ const b4=e.tipo==="trunk"?b3.filter(v=>!(e.mis&&(v===S[1].nativa||v===S[2].nativa))):[];
+ L.push("","Port        Mode             Encapsulation  Status        Native vlan",`Gi0/1       ${modo.padEnd(17)}${enc.padEnd(15)}trunking      ${A.nativa}`,"","Port        Vlans allowed on trunk",`Gi0/1       ${fmt(b2)}`,"","Port        Vlans allowed and active in management domain",`Gi0/1       ${fmt(b3)}`,"","Port        Vlans in spanning tree forwarding state and not pruned",`Gi0/1       ${fmt(b4)}`);return L.join("\n")}
+function initAnim(){const $=id=>document.getElementById(id);
+ const painel=k=>`<div><b>SW${k}</b> · Gi0/1
+<label>Modelo <select id="m${k}"><option value="2960">2960 (só 802.1Q)</option><option value="3560">3560 (ISL e 802.1Q)</option></select></label>
+<label id="le${k}"><input type="checkbox" id="e${k}"> switchport trunk encapsulation dot1q</label>
+<label>Modo <select id="o${k}"><option value="access">access</option><option value="trunk">trunk</option><option value="desirable">dynamic desirable</option><option value="auto">dynamic auto</option></select></label>
+<label><input type="checkbox" id="n${k}"> switchport nonegotiate</label>
+<label>native vlan <input type="number" id="v${k}" min="1" max="4094" style="width:80px"></label>
+<div class="ops" style="margin-top:2px">allowed vlan <select id="ao${k}" aria-label="Operação da lista no SW${k}"><option value="set">(lista)</option><option value="add">add</option><option value="remove">remove</option><option value="all">all</option></select><input id="al${k}" placeholder="10,20" style="width:90px" aria-label="VLANs da lista no SW${k}"><button class="btn sec" id="ab${k}">Aplicar</button></div>
+<div style="margin-top:4px">VLANs criadas: ${VLS.map(v=>`<label style="display:inline;margin-right:6px"><input type="checkbox" data-k="${k}" data-v="${v}">${v}</label>`).join("")}</div></div>`;
+ $("cfg").innerHTML=painel(1)+painel(2);
+ $("cen").innerHTML=Object.keys(CEN).map(c=>`<button class="btn sec" data-c="${c}">${CEN[c][0]}</button>`).join("");
+ const log=t=>{$("log").textContent=t};
+ const carrega=c=>{S=PADRAO();CEN[c][1](S);$("cenTxt").textContent=CEN[c][2];log("");document.querySelectorAll("[data-c]").forEach(b=>b.classList.toggle("sec",b.dataset.c!==c));sync()};
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>carrega(b.dataset.c));
+ const sync=()=>{for(const k of[1,2]){const A=S[k];$("m"+k).value=A.modelo;$("le"+k).style.display=A.modelo==="3560"?"block":"none";$("e"+k).checked=A.enc;$("o"+k).value=A.modo;$("n"+k).checked=A.noneg;$("v"+k).value=A.nativa;document.querySelectorAll(`[data-k="${k}"]`).forEach(c=>c.checked=A.vlans.includes(+c.dataset.v))}desenha()};
+ for(const k of[1,2]){
+  $("m"+k).onchange=()=>{S[k].modelo=$("m"+k).value;if(S[k].modelo==="2960")S[k].enc=false;else if(S[k].modo==="trunk"&&!S[k].enc){S[k].modo="auto";log(`SW${k}: o 3560 começa com o encapsulamento em negociar e a porta em dynamic auto.`)}sync()};
+  $("e"+k).onchange=()=>{S[k].enc=$("e"+k).checked;if(!S[k].enc&&S[k].modo==="trunk"){S[k].modo="auto";log(`SW${k}: sem o encapsulamento fixo, o 3560 não aceita o modo trunk; a porta volta a dynamic auto.`)}sync()};
+  $("o"+k).onchange=()=>{const m=$("o"+k).value,A=S[k];
+   if(m==="trunk"&&A.modelo==="3560"&&!A.enc){log(`SW${k}(config-if)# switchport mode trunk\nCommand rejected: An interface whose trunk encapsulation is "Auto" can not be\nconfigured to "trunk" mode.`);sync();return}
+   if((m==="desirable"||m==="auto")&&A.noneg){A.noneg=false;log(`SW${k}: o nonegotiate só vale com o modo fixo (access ou trunk); foi retirado.`)}else log("");A.modo=m;sync()};
+  $("n"+k).onchange=()=>{const A=S[k];if($("n"+k).checked&&(A.modo==="desirable"||A.modo==="auto")){log(`SW${k}(config-if)# switchport nonegotiate\nConflito: o nonegotiate exige o modo fixo (access ou trunk).`);sync();return}A.noneg=$("n"+k).checked;sync()};
+  $("v"+k).onchange=()=>{const n=parseInt($("v"+k).value,10);if(!(n>=1&&n<=4094)){log("A VLAN nativa vai de 1 a 4094.");sync();return}S[k].nativa=n;sync()};
+  $("ab"+k).onclick=()=>{const op=$("ao"+k).value,A=S[k];let cmd=`SW${k}(config-if)# switchport trunk allowed vlan ${op==="set"?"":op+" "}${op==="all"?"":$("al"+k).value}`.trim();
+   if(op==="all"){A.allowed=null;log(cmd);sync();return}
+   const l=parse($("al"+k).value);if(!l||!l.length){log(cmd+"\n% Lista inválida. Use números de 1 a 4094, vírgulas e faixas (ex.: 10,20,30-35).");return}
+   const atual=A.allowed===null?null:A.allowed;
+   if(op==="set")A.allowed=l;else if(op==="add")A.allowed=atual===null?null:[...new Set([...atual,...l])];else A.allowed=(atual===null?Array.from({length:4094},(_,i)=>i+1):atual).filter(v=>!l.includes(v));
+   log(cmd+(op==="set"?"\n(a lista inteira foi substituída)":""));sync()}}
+ document.querySelectorAll("[data-k]").forEach(c=>c.onchange=()=>{const A=S[+c.dataset.k],v=+c.dataset.v;A.vlans=c.checked?[...new Set([...A.vlans,v])]:A.vlans.filter(x=>x!==v);sync()});
+ $("verK").onchange=desenha;
+ function desenha(){const e=estado();const cor=e.tipo==="trunk"?(e.mis?"#d97706":"#16a34a"):e.tipo==="acesso"?"#64748b":"#dc2626";
+  $("top").innerHTML=`<svg viewBox="0 0 600 120" width="100%" role="img" aria-label="SW1 e SW2 ligados pela Gi0/1"><rect x="60" y="30" width="120" height="44" rx="8" fill="none" stroke="currentColor"/><text x="120" y="57" text-anchor="middle" font-weight="700">SW1</text><rect x="420" y="30" width="120" height="44" rx="8" fill="none" stroke="currentColor"/><text x="480" y="57" text-anchor="middle" font-weight="700">SW2</text><line x1="180" y1="52" x2="420" y2="52" stroke="${cor}" stroke-width="${e.tipo==="trunk"?6:3}" ${e.tipo==="inconsistente"?'stroke-dasharray="6 5"':""}/><text x="300" y="42" text-anchor="middle">Gi0/1 ↔ Gi0/1</text><text x="300" y="78" text-anchor="middle" font-weight="700" fill="${cor}">${e.tipo==="trunk"?"trunk 802.1Q":e.tipo==="acesso"?"acesso (VLAN 1)":"inconsistente"}</text><text x="120" y="100" text-anchor="middle">${e.o1}</text><text x="480" y="100" text-anchor="middle">${e.o2}</text><text x="120" y="115" text-anchor="middle" font-size="10">PCs nas VLANs 10, 20, 30, 40</text><text x="480" y="115" text-anchor="middle" font-size="10">PCs nas VLANs 10, 20, 30, 40</text></svg>`;
+  const alertas=[];if(e.mis)alertas.push(`%CDP-4-NATIVE_VLAN_MISMATCH: Native VLAN mismatch discovered on GigabitEthernet0/1 (${S[1].nativa}), with SW2 GigabitEthernet0/1 (${S[2].nativa}).`);
+  if(e.tipo==="inconsistente"){const k=e.o1==="access"?1:2;alertas.push(`SW${k}: %SPANTREE-7-RECV_1Q_NON_TRUNK: Received 802.1Q BPDU on non trunk GigabitEthernet0/1 VLAN1.`,`SW${k}: %SPANTREE-7-BLOCK_PORT_TYPE: Blocking GigabitEthernet0/1 on VLAN0001. Inconsistent port type.`)}
+  $("alr").textContent=alertas.length?alertas.join("\n"):"(sem mensagens de log)";
+  $("tab").innerHTML="<tr><th>VLAN</th><th>PC no SW1 → PC no SW2</th></tr>"+[10,20,30,40].map(v=>{const[ok,t]=passa(v);return`<tr><td>${v}</td><td><span class="${ok?"ok":"ruim"}">${ok?"Responde":"Falha"}</span> — ${t}</td></tr>`}).join("");
+  $("sh").textContent=showTrunk(+$("verK").value)}
+ carrega("ok");
+ /* ---------- montador da etiqueta ---------- */
+ const mont=()=>{const pcp=+$("tPcp").value,dei=$("tDei").checked?1:0,vid=parseInt($("tVid").value,10);
+  if(!(vid>=0&&vid<=4095)){$("tOut").innerHTML="O VID tem 12 bits: de 0 a 4095.";$("tBits").innerHTML="";return}
+  const tci=(pcp<<13)|(dei<<12)|vid,h=tci.toString(16).padStart(4,"0").toUpperCase(),b=tci.toString(2).padStart(16,"0");
+  $("tBits").innerHTML=`<span style="background:#475569">TPID 1000 0001 0000 0000</span><span style="background:#7c3aed">PCP ${b.slice(0,3)}</span><span style="background:#d97706">DEI ${b[3]}</span><span style="background:#2563eb">VID ${b.slice(4,8)} ${b.slice(8,12)} ${b.slice(12)}</span>`;
+  $("tOut").innerHTML=`Etiqueta: <code>81 00 ${h.slice(0,2)} ${h.slice(2)}</code> (4 bytes, entre o MAC de origem e o EtherType). `+(vid===0||vid===4095?`<span class="ruim">VID ${vid} é reservado:</span> não identifica VLAN.`:`VLAN ${vid}, prioridade ${pcp}${dei?", pode ser descartado primeiro":""}.`)};
+ ["tPcp","tDei","tVid"].forEach(id=>$(id).oninput=mont);$("tPcp").innerHTML=[0,1,2,3,4,5,6,7].map(n=>`<option>${n}</option>`).join("");mont();
+ /* ---------- leitor do Exemplo 3.2.1 ---------- */
+ const CAP=[["SW1# show interfaces trunk","Só lista portas que estão em trunk."],["Port        Mode         Encapsulation  Status        Native vlan","Bloco 1: como o trunk se formou."],["Gi0/1       on           802.1q         trunking      999","Mode on: trunk fixo (switchport mode trunk). Nativa 999, a sem uso."],["Port        Vlans allowed on trunk","Bloco 2: a lista do allowed vlan."],["Gi0/1       10,20,30,99","A 30 está permitida."],["Port        Vlans allowed and active in management domain","Bloco 3: permitidas e criadas neste switch."],["Gi0/1       10,20,99","A 30 sumiu aqui: ela não existe no SW1. Correção: vlan 30."],["Port        Vlans in spanning tree forwarding state and not pruned","Bloco 4: as que de fato passam."],["Gi0/1       10,20,99","Sem a 30. Quem está na VLAN 30 não atravessa o trunk."]];
+ $("cap").innerHTML=CAP.map((l,i)=>`<div data-i="${i}">${l[0]}</div>`).join("");
+ $("cap").querySelectorAll("div").forEach(d=>d.onclick=()=>{$("cap").querySelectorAll("div").forEach(x=>x.classList.toggle("on",x===d));$("capTxt").textContent=CAP[d.dataset.i][1]})}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 3.2 — Trunks 802.1Q e VLAN nativa",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 3 · Conteúdo da aula; complementos citados (Silvério; Fey e Gauer, 3. ed.)",
+deck:window.DECK,
+mapa:{centro:["Trunk","várias VLANs num enlace"],ramos:[["Etiqueta 802.1Q",["4 bytes","TPID 0x8100","PCP · DEI · VID","1522 B"]],["VLAN nativa",["sem etiqueta","padrão 1","igual nas pontas","boa prática: sem uso"]],["Lista permitida",["padrão 1-4094","allowed substitui","add / remove"]],["Modo da porta",["access","trunk","nonegotiate"]],["DTP",["desirable pede","auto aceita","auto+auto = acesso","switch spoofing"]],["Encapsulamento",["3560: dot1q antes","2960: só 802.1Q","ISL antigo"]],["Verificar",["show interfaces trunk","4 blocos","bloco 4 = passa"]]]},
+anim:{html:`<div class="card"><h2>Simulador: o trunk entre SW1 e SW2</h2>
+<p class="muted">Topologia do Lab 3.1 (dois switches ligados pela Gi0/1). Cenários a partir dos exemplos da aula; mensagens e saídas ilustrativas.</p>
+<div class="ops" id="cen"></div><p class="reco" id="cenTxt" aria-live="polite"></p>
+<div id="top"></div>
+<div class="cfg" id="cfg"></div>
+<div class="term" id="log" aria-live="polite" style="min-height:1.5em;margin-top:8px"></div>
+<h3>Ping entre PCs da mesma VLAN, um em cada switch</h3><table class="res" id="tab"></table>
+<h3>Mensagens de log</h3><div class="term" id="alr"></div>
+<div class="ops">Ver <code>show interfaces trunk</code> do <select id="verK" aria-label="Switch"><option value="1">SW1</option><option value="2">SW2</option></select></div>
+<div class="term" id="sh"></div></div>
+<div class="card"><h2>Montador da etiqueta 802.1Q</h2><div class="ops">PCP <select id="tPcp" aria-label="Prioridade"></select><label><input type="checkbox" id="tDei"> DEI</label>VID <input id="tVid" type="number" min="0" max="4095" value="10" style="width:90px" aria-label="VID"></div><div class="bits" id="tBits"></div><p class="reco" id="tOut" aria-live="polite"></p></div>
+<div class="card"><h2>Lendo o Exemplo 3.2.1</h2><p class="muted">Saída ilustrativa da aula. Clique em cada linha.</p><div class="cap" id="cap"></div><p class="reco" id="capTxt">Clique numa linha.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Tabela do DTP: resultado da negociação</h2><table><tr><th>Seu lado \\ vizinho</th><th>access</th><th>trunk</th><th>dynamic desirable</th><th>dynamic auto</th></tr><tr><td>access</td><td>acesso</td><td>erro: conectividade limitada</td><td>acesso</td><td>acesso</td></tr><tr><td>trunk</td><td>erro: conectividade limitada</td><td>trunk</td><td>trunk</td><td>trunk</td></tr><tr><td>dynamic desirable</td><td>acesso</td><td>trunk</td><td>trunk</td><td>trunk</td></tr><tr><td>dynamic auto</td><td>acesso</td><td>trunk</td><td>trunk</td><td>acesso</td></tr></table><p class="muted">Com <code>nonegotiate</code> de um lado, o outro precisa estar em <code>trunk</code> fixo. Tabela da aula; a mesma combinação está em Silvério, <i>Guia Definitivo CCNA 200-301</i>, p. 199.</p></div>
+<div class="card"><h2>Comandos e o que mudam</h2><table><tr><th>Comando (na interface)</th><th>Efeito no show interfaces trunk</th></tr><tr><td><code>switchport trunk encapsulation dot1q</code></td><td>Só em modelos com ISL; libera o <code>mode trunk</code></td></tr><tr><td><code>switchport mode trunk</code></td><td>Bloco 1: Mode <code>on</code></td></tr><tr><td><code>switchport nonegotiate</code></td><td>Sem DTP; o vizinho tem de estar em trunk fixo</td></tr><tr><td><code>switchport trunk native vlan 999</code></td><td>Bloco 1: Native vlan 999</td></tr><tr><td><code>switchport trunk allowed vlan 10,20</code></td><td>Bloco 2 passa a ser só 10,20</td></tr><tr><td><code>… allowed vlan add 30</code> / <code>remove 30</code></td><td>Acrescenta ou tira do bloco 2</td></tr><tr><td><code>vlan 30</code> (global)</td><td>A 30 aparece no bloco 3</td></tr></table></div>`,
+sim:{titulo:"Simulação: o trunk no dia a dia",intro:"Escolha a resposta certa.",fim:"Uma VLAN atravessa se estiver permitida, existir nos dois lados e estiver em encaminhamento.",casos:[
+{p:"📶 A VLAN 30 funciona no térreo e não no 1º andar. No SW do 1º andar, ela aparece no bloco 2 e não no 3.",o:["Falta criar a VLAN 30 nesse switch","O cabo está ruim"],c:0,e:"Bloco 3 = permitidas e existentes."},
+{p:"⌨️ Para passar a VLAN 40, o técnico vai digitar switchport trunk allowed vlan 40.",o:["Use allowed vlan add 40","Pode digitar, é o mesmo"],c:0,e:"Sem add, a lista é substituída."},
+{p:"🔁 Dois switches novos, os dois em dynamic auto. O enlace ficou em acesso.",o:["Normal: ninguém pede trunk","Defeito de hardware"],c:0,e:"Fixe trunk nas duas pontas."},
+{p:"⚠️ Log: %CDP-4-NATIVE_VLAN_MISMATCH.",o:["As nativas das duas pontas são diferentes","A VLAN 1 foi apagada"],c:0,e:"Configure a mesma nativa."},
+{p:"🚫 Num 3560: Command rejected … trunk encapsulation is \"Auto\".",o:["Antes, switchport trunk encapsulation dot1q","Trocar o switch"],c:0,e:"Modelos com ISL precisam escolher o encapsulamento."},
+{p:"🕵️ Porta de sala de reunião em dynamic desirable.",o:["Risco de switch spoofing: fixe access","Ótimo, facilita"],c:0,e:"Modo fixo e DTP desligado."},
+{p:"🔍 O uplink não aparece no show vlan brief.",o:["Normal: use show interfaces trunk","A porta está sem VLAN"],c:0,e:"Trunk não aparece no brief."},
+{p:"🧩 SW1 em trunk com nonegotiate; SW2 em dynamic auto.",o:["Conectividade limitada: ponha o SW2 em trunk","Forma trunk normalmente"],c:0,e:"Sem DTP, o auto não recebe pedido."}]},
+quiz:[
+{p:"Tamanho da etiqueta 802.1Q:",o:["2 bytes","4 bytes","12 bits"],c:1,e:"TPID 16 + PCP 3 + DEI 1 + VID 12 = 32 bits."},
+{p:"Valor do TPID:",o:["0x0800","0x8100","0x86DD"],c:1,e:"Indica que há etiqueta."},
+{p:"Quadro máximo com etiqueta:",o:["1518 B","1522 B","1500 B"],c:1,e:"+4 bytes."},
+{p:"Quadro sem etiqueta num trunk vai para:",o:["A VLAN 1 sempre","A nativa do lado que recebe","É descartado"],c:1,e:"Por isso as pontas precisam concordar."},
+{p:"dynamic auto com dynamic auto resulta em:",o:["Trunk","Acesso","Erro"],c:1,e:"Ninguém pede."},
+{p:"Comando que desliga o DTP:",o:["no cdp enable","switchport nonegotiate","switchport mode dynamic"],c:1,e:"Use com modo fixo."},
+{p:"switchport trunk allowed vlan 40:",o:["Acrescenta a 40","Deixa só a 40","Remove a 40"],c:1,e:"Para acrescentar, add."},
+{p:"No show interfaces trunk, o bloco que mostra o que passa de fato:",o:["Allowed on trunk","Allowed and active","Spanning tree forwarding state"],c:2,e:"O quarto bloco."},
+{p:"Boa prática para a nativa:",o:["VLAN 1","VLAN de gerência","Uma VLAN sem uso"],c:2,e:"Nenhum tráfego real sem etiqueta."},
+{p:"Lista permitida sem o comando allowed:",o:["none","1-4094","1-1005"],c:1,e:"Todas passam. O Packet Tracer mostra 1-1005 (nota E.39)."}],
+flash:[["Trunk","Um enlace, várias VLANs, quadros etiquetados."],["802.1Q","Etiqueta de 4 bytes: TPID, PCP, DEI, VID."],["TPID","0x8100: há etiqueta."],["PCP","Prioridade 0–7."],["DEI","Pode ser descartado primeiro."],["VID","Número da VLAN, 12 bits."],["VLAN nativa","Sem etiqueta; padrão 1; igual nas pontas."],["ISL","Trunk antigo da Cisco."],["DTP","Negocia trunk; desligue com nonegotiate."],["auto + auto","Acesso."],["allowed vlan add","Acrescenta sem apagar a lista."],["show interfaces trunk","4 blocos; o 4º é o que passa."],["encapsulation dot1q","Antes do mode trunk em switches com ISL."],["QinQ","802.1ad: duas etiquetas (além do CCNA)."]],
+pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade prática: o trunk do andar</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> para esta página. É o passo 3 do Lab 3.1 do curso, só entre SW1 e SW2. O trunk para o roteador fica para a aula 3.3. Packet Tracer (dois 2960) ou EVE-NG (IOSvL2).</p>
+<ol><li>Parta do switch da aula 3.1 e repita a configuração de VLANs no SW2.</li><li>Ligue Gi0/1 ↔ Gi0/1 e anote o modo operacional com <code>show interfaces gi0/1 switchport</code> antes de configurar.</li><li>Configure o trunk fixo, <code>nonegotiate</code>, nativa 999 e permitidas 10, 20, 30 e 99 nas duas pontas.</li><li>Pingue entre PCs da mesma VLAN em switches diferentes.</li><li>Mude a nativa de um lado só e registre a mensagem do CDP. Desfaça.</li><li>Digite <code>allowed vlan 40</code> sem <code>add</code>, registre o que caiu e corrija com a lista certa.</li><li>Guarde o <code>show interfaces trunk</code> das duas pontas no final.</li></ol>
+<h3>Critérios de aprovação</h3><ul><li>Os pings da mesma VLAN respondem entre os switches.</li><li>As mensagens registradas nos passos 5 e 6, com explicação.</li><li>Os quatro blocos do <code>show interfaces trunk</code> explicados linha a linha.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

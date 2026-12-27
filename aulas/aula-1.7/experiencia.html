@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 1.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.term{background:#0b1220;color:#d1fae5;font:14px/1.45 ui-monospace,Consolas,monospace;border-radius:10px;padding:12px;height:340px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
+.term .er{color:#fca5a5}.term .ok{color:#86efac}.term .dim{color:#94a3b8}
+.lin{display:flex;gap:6px;align-items:center;background:#0b1220;border-radius:0 0 10px 10px;padding:0 12px 12px;margin-top:-8px}
+.lin span{color:#d1fae5;font:14px ui-monospace,Consolas,monospace;white-space:nowrap}.lin input{flex:1;background:transparent;border:0;color:#fff;font:14px ui-monospace,Consolas,monospace;outline:none}
+.missoes li{margin:4px 0}.missoes li.ok{color:var(--c2)}.missoes li.ok::marker{content:"✔ "}
+.mem{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mem .card{text-align:center}.mem pre{text-align:left;min-height:110px}
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- simulador didático da CLI (saídas simplificadas, não são as do IOS real) ---------- */
+function novaCfg(){return{host:"Router",lookup:true,secret:false,banner:"",con:{pass:false,login:false,sync:false},ifs:{"GigabitEthernet0/0":{ip:"",mask:"",shut:true,desc:"",cabo:true},"GigabitEthernet0/1":{ip:"",mask:"",shut:true,desc:"",cabo:false}}}}
+const copia=o=>JSON.parse(JSON.stringify(o));
+const PROMPT={user:">",priv:"#",config:"(config)#",if:"(config-if)#",line:"(config-line)#"};
+function CLI(saida,onEvento){let run=novaCfg(),start=null,modo="user",ifAtual=null,hist=[],hi=0;
+ const out=(t,c)=>{saida.insertAdjacentHTML("beforeend",`<span class="${c||""}">${t.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</span>\n`);saida.scrollTop=saida.scrollHeight};
+ const prompt=()=>run.host+PROMPT[modo];
+ const nomeIf=t=>{const m=t.toLowerCase().match(/^(g|gi|gig|giga|gigabit|gigabitethernet)\s*0\/([01])$/);return m?"GigabitEthernet0/"+m[2]:null};
+ const estado=i=>i.shut?["administratively down","down"]:i.cabo?["up","up"]:["down","down"];
+ const brief=()=>{out("Interface              IP-Address      Status                Protocol");for(const[n,i]of Object.entries(run.ifs)){const e=estado(i);out((n+" ".repeat(23)).slice(0,23)+((i.ip||"unassigned")+" ".repeat(16)).slice(0,16)+(e[0]+" ".repeat(22)).slice(0,22)+e[1])}};
+ const cfgTxt=c=>{let s=[`hostname ${c.host}`];if(c.secret)s.push("enable secret (guardada como hash — oculta neste simulador)");if(!c.lookup)s.push("no ip domain-lookup");if(c.banner)s.push("banner motd #"+c.banner+"#");
+  for(const[n,i]of Object.entries(c.ifs)){s.push("!","interface "+n);if(i.desc)s.push(" description "+i.desc);s.push(i.ip?` ip address ${i.ip} ${i.mask}`:" no ip address");if(i.shut)s.push(" shutdown")}
+  s.push("!","line con 0");if(c.con.pass)s.push(" password (oculta neste simulador)");if(c.con.sync)s.push(" logging synchronous");if(c.con.login)s.push(" login");s.push("!","end");return s.join("\n")};
+ /* tabela de comandos por modo: [palavras-chave, quantos argumentos livres, ação] */
+ const SHOW=[[["show","version"],0,()=>out("Simulador didático: aqui o show version mostraria modelo, versão do software, tempo ligado, memória e registro de configuração.","dim")],
+  [["show","ip","interface","brief"],0,brief],[["show","running-config"],0,()=>{out(cfgTxt(run));onEvento("showrun")}],
+  [["show","startup-config"],0,()=>out(start?cfgTxt(start):"startup-config is not present",start?"":"er")]];
+ const T={user:[[["enable"],0,()=>{modo="priv";onEvento("enable")}],...SHOW.filter(s=>s[0][1]!=="running-config"&&s[0][1]!=="startup-config"),[["exit"],0,()=>out("(sessão encerrada; no simulador, você continua aqui)","dim")]],
+  priv:[[["configure","terminal"],0,()=>{modo="config";out("Enter configuration commands, one per line.  End with CNTL/Z.","dim")}],...SHOW,
+   [["copy","running-config","startup-config"],0,salvar],[["write","memory"],0,salvar],[["reload"],0,reload],[["disable"],0,()=>modo="user"],[["exit"],0,()=>{modo="user";out("(sessão encerrada; ao entrar de novo, você volta ao modo usuário)","dim")}]],
+  config:[[["hostname"],1,a=>{run.host=a[0];onEvento("hostname")}],[["no","ip","domain-lookup"],0,()=>{run.lookup=false;onEvento("lookup")}],[["enable","secret"],1,()=>{run.secret=true;onEvento("secret")}],
+   [["banner","motd"],-1,a=>{run.banner=a.join(" ").replace(/^#|#$/g,"").trim()}],[["interface"],1,a=>{const n=nomeIf(a[0]);if(!n)return out("% Interface inexistente neste simulador (use g0/0 ou g0/1)","er");ifAtual=n;modo="if"}],
+   [["line","console","0"],0,()=>modo="line"],[["exit"],0,()=>modo="priv"],[["end"],0,()=>modo="priv"]],
+  if:[[["description"],-1,a=>run.ifs[ifAtual].desc=a.join(" ")],[["ip","address"],2,a=>{if(!/^(\d{1,3}\.){3}\d{1,3}$/.test(a[0])||!/^(\d{1,3}\.){3}\d{1,3}$/.test(a[1]))return out("% Endereço ou máscara inválidos","er");run.ifs[ifAtual].ip=a[0];run.ifs[ifAtual].mask=a[1];onEvento("ip")}],
+   [["no","shutdown"],0,()=>{const i=run.ifs[ifAtual];i.shut=false;out(`%LINK-3-UPDOWN: Interface ${ifAtual}, changed state to ${i.cabo?"up":"down"}`,"dim");onEvento("noshut")}],[["shutdown"],0,()=>run.ifs[ifAtual].shut=true],
+   [["exit"],0,()=>modo="config"],[["end"],0,()=>modo="priv"]],
+  line:[[["password"],1,()=>run.con.pass=true],[["login"],0,()=>run.con.login=true],[["logging","synchronous"],0,()=>run.con.sync=true],[["exit"],0,()=>modo="config"],[["end"],0,()=>modo="priv"]]};
+ function salvar(){start=copia(run);out("Building configuration...\n[OK]","ok");onEvento("save")}
+ function reload(){out("Reiniciando (simulado)...","dim");run=start?copia(start):novaCfg();modo="user";out(start?"A startup-config foi carregada: o que estava salvo voltou.":"Não havia startup-config: tudo o que não foi salvo se perdeu.",start?"ok":"er");onEvento("reload")}
+ /* casa palavras abreviadas com a tabela; devolve {cmd, args} ou erro */
+ function casa(tokens,lista){let cands=lista.filter(c=>tokens.length>=c[0].length||c[1]===0&&tokens.length>=c[0].length);
+  for(let k=0;k<tokens.length;k++){const tk=tokens[k].toLowerCase();const viva=lista.filter(c=>c[0].length>k&&c[0].slice(0,k).every((w,j)=>w.startsWith(tokens[j].toLowerCase())));
+   if(!viva.length)break;const pal=[...new Set(viva.map(c=>c[0][k]))].filter(w=>w.startsWith(tk));if(pal.length>1&&!pal.includes(tk))return{erro:"% Ambiguous command: \""+tokens.slice(0,k+1).join(" ")+"\""};}
+  for(const c of lista){const n=c[0].length;if(tokens.length<n)continue;if(!c[0].every((w,j)=>w.startsWith(tokens[j].toLowerCase())))continue;const args=tokens.slice(n);if(c[1]>=0&&args.length<c[1])return{erro:"% Incomplete command."};if(c[1]>=0&&args.length>c[1])continue;return{cmd:c,args}}
+  if(lista.some(c=>c[0].length>tokens.length&&tokens.every((t,j)=>c[0][j].startsWith(t.toLowerCase()))))return{erro:"% Incomplete command."};
+  return{erro:"% Invalid input detected."}}
+ function ajuda(linha){const tokens=linha.trim().split(/\s+/).filter(Boolean),fim=/\s$/.test(linha)||!linha.trim();const lista=T[modo];
+  const base=fim?tokens:tokens.slice(0,-1),parc=fim?"":tokens[tokens.length-1].toLowerCase();
+  const op=[...new Set(lista.filter(c=>c[0].length>base.length&&base.every((t,j)=>c[0][j].startsWith(t.toLowerCase()))).map(c=>c[0][base.length]))].filter(w=>w.startsWith(parc));
+  const completo=lista.some(c=>c[0].length===base.length&&base.every((t,j)=>c[0][j].startsWith(t.toLowerCase())));
+  out(prompt()+linha+"?");out(op.length?op.join("  "):completo?"<cr>  (o comando está completo: tecle Enter)":"% Nada válido aqui",op.length||completo?"":"er");onEvento("ajuda")}
+ function tab(inp){const v=inp.value,tokens=v.split(/\s+/);const lista=T[modo],k=tokens.length-1,parc=tokens[k].toLowerCase();
+  const op=[...new Set(lista.filter(c=>c[0].length>k&&tokens.slice(0,k).every((t,j)=>c[0][j].startsWith(t.toLowerCase()))).map(c=>c[0][k]))].filter(w=>w.startsWith(parc));
+  if(op.length===1){tokens[k]=op[0];inp.value=tokens.join(" ")+" ";onEvento("tab")}}
+ function exec(linha){out(prompt()+linha);const l=linha.trim();if(!l)return;hist.push(l);hi=hist.length;
+  let tokens=l.split(/\s+/);
+  if(tokens[0].toLowerCase()==="do"&&["config","if","line"].includes(modo)){const r=casa(tokens.slice(1),T.priv);if(r.erro)return out(r.erro,"er");onEvento("do");return r.cmd[2](r.args)}
+  let r=casa(tokens,T[modo]);
+  /* como no IOS, comandos globais funcionam também dentro dos submodos (ex.: trocar de interface) */
+  if(r.erro&&(modo==="if"||modo==="line")){const g=casa(tokens,T.config.filter(c=>!["exit","end"].includes(c[0][0])));if(!g.erro){modo="config";r=g}}
+  if(r.erro){out(r.erro,"er");if(modo==="config"&&/^ip$/i.test(tokens[0]))out("Dica: ip address pertence ao modo de interface (entre com interface g0/0).","dim");return}
+  r.cmd[2](r.args)}
+ return{exec,ajuda,tab,prompt,hist:()=>hist,hi:{get:()=>hi,set:v=>hi=v},run:()=>run,start:()=>start,modo:()=>modo,zera:()=>{run=novaCfg();start=null;modo="user";saida.innerHTML=""}}}
+const MISSOES=[["enable","Entre no EXEC privilegiado"],["hostname","Mude o nome do roteador para R1"],["lookup","Desligue a resolução de nomes digitados errado"],["secret","Proteja o modo privilegiado com enable secret"],["ip","Dê um endereço à G0/0 (ex.: 10.1.1.1 255.255.255.0)"],["noshut","Ligue a interface"],["do","Use do para rodar um show sem sair da configuração"],["save","Salve a configuração"],["reload","Reinicie e confira que nada se perdeu"],["ajuda","Use o ? para ver as opções"],["tab","Complete um comando com Tab"]];
+function initAnim(){const $=id=>document.getElementById(id);const feitas=new Set();
+ const desenhaM=()=>{$("missoes").innerHTML=MISSOES.map(m=>`<li class="${feitas.has(m[0])?"ok":""}">${m[1]}</li>`).join("");$("mCont").textContent=`${feitas.size} de ${MISSOES.length}`};
+ const cli=CLI($("term"),ev=>{if(MISSOES.some(m=>m[0]===ev))feitas.add(ev);desenhaM();mem()});const inp=$("cmd");
+ const atual=()=>$("pr").textContent=cli.prompt();
+ inp.addEventListener("keydown",e=>{if(e.key==="Enter"){cli.exec(inp.value);inp.value="";atual();mem()}else if(e.key==="?"){e.preventDefault();cli.ajuda(inp.value)}else if(e.key==="Tab"){e.preventDefault();cli.tab(inp)}
+  else if(e.key==="ArrowUp"){const h=cli.hist();let i=cli.hi.get();if(i>0){i--;cli.hi.set(i);inp.value=h[i]}e.preventDefault()}else if(e.key==="ArrowDown"){const h=cli.hist();let i=cli.hi.get();if(i<h.length){i++;cli.hi.set(i);inp.value=h[i]||""}}});
+ $("term").onclick=()=>inp.focus();$("zera").onclick=()=>{cli.zera();feitas.clear();desenhaM();atual();mem()};
+ window.digita=t=>{inp.value=t;inp.focus()};
+ desenhaM();atual();
+ /* RAM × NVRAM */
+ function mem(){const r=cli.run(),s=cli.start();const resumo=c=>c?`hostname ${c.host}\nG0/0: ${c.ifs["GigabitEthernet0/0"].ip||"sem IP"} ${c.ifs["GigabitEthernet0/0"].shut?"(shutdown)":"(ligada)"}\n${c.secret?"enable secret: sim":"enable secret: não"}`:"(vazia)";$("mRun").textContent=resumo(r);$("mStart").textContent=resumo(s);
+  const dif=JSON.stringify(r)!==JSON.stringify(s);$("mDif").innerHTML=dif?"⚠ A running-config é diferente da startup-config: se o roteador reiniciar agora, as mudanças não salvas se perdem.":"✔ As duas estão iguais: um reinício não perde nada.";$("mDif").style.color=dif?"var(--er)":"var(--c2)"}
+ mem();
+ /* leitor do show ip interface brief */
+ const ST={"up|up":"Interface funcionando nas camadas 1 e 2.","administratively down|down":"Desligada por configuração (shutdown). Falta o no shutdown.","down|down":"Sem sinal físico: cabo, porta remota desligada, transceptor.","up|down":"Há sinal, mas a camada 2 não se estabeleceu: encapsulamento diferente, problema na outra ponta."};
+ document.querySelectorAll("#leitor .chip").forEach(b=>b.onclick=()=>{document.querySelectorAll("#leitor .chip").forEach(c=>c.classList.toggle("on",c===b));const k=b.dataset.k.split("|");$("leitorTxt").innerHTML=`<b>Status ${k[0]} · Protocol ${k[1]}</b><br>${ST[b.dataset.k]}`});
+ document.querySelector("#leitor .chip").click()}
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 1.7 — A linha de comando do Cisco IOS",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 1 · Conteúdo tirado da própria aula",
+deck:window.DECK,
+mapa:{centro:["CLI do","Cisco IOS"],ramos:[["Acesso",["console 9600 bps","SSH (TCP 22)","Telnet: em claro"]],["Modos",["> usuário","# privilegiado","(config) · -if · -line"]],["Navegar",["exit: um nível (config)","end / Ctrl+Z","do no config"]],["Ajuda",["? opções","Tab completa","abreviar sem ambiguidade"]],["Configurações",["running (RAM)","startup (NVRAM)","copy run start"]],["show",["ip interface brief","running-config","interfaces · version"]],["Status/Protocol",["admin down: shutdown","down/down: físico","up/down: camada 2"]],["Segurança",["enable secret","password-encryption fraca","SSH (Módulo 12)"]]]},
+anim:{html:`<div class="card"><h2>Simulador da CLI: faça a configuração básica</h2><p class="muted">Um terminal didático que imita a CLI do IOS para praticar modos, <b>?</b>, <b>Tab</b>, abreviações e salvar. As saídas são <b>simplificadas</b> e não substituem o equipamento real ou o Packet Tracer. A G0/0 tem um equipamento ativo na outra ponta; a G0/1 está sem cabo.</p>
+<div class="term" id="term" aria-live="polite"></div><div class="lin"><span id="pr"></span><input id="cmd" autocomplete="off" spellcheck="false" aria-label="Comando"></div>
+<div class="row" style="margin-top:8px"><button class="btn sec" id="zera">↺ Recomeçar do zero</button><span class="muted">Teclas: Enter executa · ? ajuda · Tab completa · ↑ ↓ histórico</span></div>
+<h3>Missões (<span id="mCont"></span>)</h3><ol class="missoes" id="missoes"></ol>
+<p class="muted">Sugestão de sequência (Exemplo 1.7.1): <code>enable</code>, <code>conf t</code>, <code>hostname R1</code>, <code>no ip domain-lookup</code>, <code>enable secret</code> + uma senha sua de laboratório, <code>int g0/0</code>, <code>ip address 10.1.1.1 255.255.255.0</code>, <code>no shut</code>, <code>do sh ip int br</code>, <code>end</code>, <code>copy run start</code>, <code>reload</code>.</p></div>
+<div class="card"><h2>Animação: RAM × NVRAM</h2><p class="muted">Acompanha o simulador acima. Mude algo, salve, reinicie e veja o que acontece com cada memória.</p>
+<div class="mem"><div class="card"><b>running-config</b><br><span class="muted">RAM · vale na hora</span><pre id="mRun"></pre></div><div class="card"><b>startup-config</b><br><span class="muted">NVRAM · carregada ao ligar</span><pre id="mStart"></pre></div></div><p id="mDif"></p></div>
+<div class="card" id="leitor"><h2>Leitor: Status e Protocol</h2><p class="muted">Clique numa combinação do <code>show ip interface brief</code>.</p><div class="row"><button class="chip" data-k="up|up">up / up</button><button class="chip" data-k="administratively down|down">administratively down / down</button><button class="chip" data-k="down|down">down / down</button><button class="chip" data-k="up|down">up / down</button></div><div class="reco" id="leitorTxt"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Os modos e como passar de um para o outro</h2><svg viewBox="0 0 900 230" width="100%">${[["R1>","EXEC de usuário",20],["R1#","EXEC privilegiado",200],["R1(config)#","Configuração global",380],["R1(config-if)#","Interface",620],["R1(config-line)#","Linha",620]].map((m,i)=>{const y=i===4?150:40;return `<rect x="${m[2]}" y="${y}" width="${i>=3?220:160}" height="56" rx="10" fill="${mmCor(["--c1","--c3","--c4","--c2","--c7"][i])}"/><text x="${m[2]+(i>=3?110:80)}" y="${y+24}" text-anchor="middle" style="fill:#fff;font-weight:700">${m[0]}</text><text x="${m[2]+(i>=3?110:80)}" y="${y+44}" text-anchor="middle" style="fill:#fff;font-size:12px">${m[1]}</text>`}).join("")}
+<text x="190" y="30" text-anchor="middle" style="font-size:12px">enable →</text><text x="370" y="30" text-anchor="middle" style="font-size:12px">configure terminal →</text><text x="600" y="30" text-anchor="middle" style="font-size:12px">interface g0/0 →</text><text x="560" y="145" text-anchor="middle" style="font-size:12px">line console 0 ↘</text>
+<text x="450" y="225" text-anchor="middle" style="font-size:13px">na configuração: exit volta um nível · end ou Ctrl+Z volta direto ao R1#</text></svg></div>
+<div class="card"><h2>Formas de acesso</h2><table><tr><th>Acesso</th><th>Como</th><th>Quando usar</th></tr><tr><td>Console</td><td>Cabo na porta de console e emulador de terminal (PuTTY, Tera Term, <code>screen</code>), em geral a 9600 bps</td><td>Primeira configuração; rede fora do ar</td></tr><tr><td>SSH</td><td>Pela rede, cifrado (TCP 22)</td><td>Operação do dia a dia</td></tr><tr><td>Telnet</td><td>Pela rede, <b>em claro</b> (TCP 23)</td><td>Não usar em produção: senha e comandos legíveis</td></tr></table></div>
+<div class="card"><h2>Comandos show essenciais</h2><table><tr><th>Comando</th><th>Mostra</th></tr>${[["show version","Modelo, versão do software, tempo ligado, memória, registro de configuração"],["show running-config","A configuração em execução"],["show startup-config","A configuração salva"],["show ip interface brief","Todas as interfaces, com IP e estado (Status e Protocol)"],["show interfaces g0/0","Velocidade, duplex, MTU, contadores de erro"],["show interfaces status (switch)","Porta, VLAN, duplex, velocidade e tipo"],["show ip route","A tabela de roteamento"],["show cdp neighbors","Os vizinhos Cisco (Módulo 2)"],["show mac address-table (switch)","A tabela de MAC (Módulo 2)"],["show inventory","Componentes físicos e números de série"],["show logging","Mensagens de log em memória"]].map(r=>`<tr><td><code>${r[0]}</code></td><td>${r[1]}</td></tr>`).join("")}</table></div>`,
+sim:{titulo:"Simulação: situações na CLI",intro:"Escolha o diagnóstico ou o comando certo.",fim:"Antes de qualquer mudança, guarde o “antes”: show running-config e os show relevantes.",casos:[
+{p:"🎫 O técnico configurou o roteador ontem, tudo funcionava. Hoje, depois de uma queda de energia, a configuração sumiu.",o:["Defeito na NVRAM","Ele esqueceu de salvar: a running-config se perdeu no reinício"],c:1,e:"Mudanças valem na hora e se perdem ao reiniciar se não forem salvas com copy running-config startup-config."},
+{p:"🎫 <code>R1(config)# ip address 10.1.1.1 255.255.255.0</code> devolve erro.",o:["O endereço é inválido","ip address pertence ao modo de interface: entre antes com interface g0/0"],c:1,e:"Configurar no modo errado é um erro comum."},
+{p:"🎫 A interface tem IP, mas o <code>show ip interface brief</code> mostra <i>administratively down / down</i>.",o:["Falta no shutdown","O cabo está rompido"],c:0,e:"Em roteadores, as interfaces vêm desligadas."},
+{p:"🎫 A interface mostra <i>down / down</i>, e o no shutdown já foi dado.",o:["Problema físico: cabo, porta remota desligada, transceptor","Falta salvar"],c:0,e:"down/down = sem sinal físico."},
+{p:"🎫 O engenheiro pede o <code>show interfaces status</code> do switch do 3º andar. Você está no modo de configuração.",o:["Sair até o # ou usar do show interfaces status","Digitar show no (config)# sem do"],c:0,e:"No modo de configuração, do executa um comando EXEC."},
+{p:"🎫 Para acesso remoto ao roteador em produção, o colega sugere Telnet.",o:["Tudo bem, é mais simples","Não: o Telnet trafega senha e comandos em claro; use SSH"],c:1,e:"Telnet: porta 23, em claro. SSH: porta 22, cifrado."},
+{p:"🎫 O ping está rodando sem parar e você precisa interrompê-lo.",o:["Ctrl+Shift+6","Ctrl+Z"],c:0,e:"Ctrl+Shift+6 interrompe ping ou traceroute em andamento."}]},
+quiz:[
+{p:"Qual prompt indica o EXEC privilegiado?",o:["R1>","R1#","R1(config)#"],c:1,e:"Entra-se com enable."},
+{p:"Que comando leva à configuração global?",o:["enable","configure terminal","interface g0/0"],c:1,e:"R1# configure terminal → R1(config)#."},
+{p:"O que end (ou Ctrl+Z) faz?",o:["Volta um nível","Volta direto ao EXEC privilegiado","Reinicia o equipamento"],c:1,e:"Na configuração, exit volta um nível; end volta ao #."},
+{p:"Onde fica a running-config?",o:["Na NVRAM","Na RAM","No servidor TFTP"],c:1,e:"Em execução, na RAM; perde-se ao reiniciar se não for salva."},
+{p:"Como salvar a configuração?",o:["copy running-config startup-config","show running-config","reload"],c:0,e:"Ou a forma antiga, write memory."},
+{p:"Status up e Protocol down indica:",o:["shutdown","Sem sinal físico","Há sinal, mas a camada 2 não se estabeleceu"],c:2,e:"Encapsulamento diferente, problema na outra ponta."},
+{p:"Por que preferir enable secret a enable password?",o:["É mais curta","É guardada como hash","Funciona no Telnet"],c:1,e:"service password-encryption só esconde as outras senhas com codificação fraca."},
+{p:"Para que serve no ip domain-lookup?",o:["Desligar o DNS da rede","Impedir que um comando digitado errado seja tratado como nome a resolver","Ligar o SSH"],c:1,e:"Evita que a CLI trave alguns segundos."},
+{p:"sh ip int br funciona porque:",o:["É um apelido configurado","Comandos podem ser abreviados sem ambiguidade","É outro comando"],c:1,e:"= show ip interface brief."},
+{p:"Qual acesso é usado na primeira configuração ou com a rede fora do ar?",o:["SSH","Console","Telnet"],c:1,e:"Console: fora da rede de dados, em geral a 9600 bps."}],
+flash:[["R1>","EXEC de usuário: consultas limitadas."],["R1#","EXEC privilegiado (enable): todos os show, copy, reload."],["R1(config)#","Configuração global (configure terminal)."],["R1(config-if)#","Configuração de interface (interface g0/0)."],["exit × end","Na configuração, exit volta um nível; end ou Ctrl+Z volta ao #. No #, exit encerra a sessão."],["?","Lista os comandos possíveis naquele ponto."],["Tab","Completa um comando digitado em parte."],["do","Executa um comando EXEC dentro da configuração."],["running-config","Em execução, na RAM; perde-se no reinício se não for salva."],["startup-config","Salva na NVRAM; carregada na inicialização."],["Salvar","copy running-config startup-config (ou write memory)."],["administratively down","Interface com shutdown: falta no shutdown."],["down / down","Sem sinal físico: cabo, porta remota, transceptor."],["enable secret","Senha do privilegiado guardada como hash."],["Telnet","Porta 23, em claro: não usar em produção. Use SSH (22)."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>Laboratório no Cisco Packet Tracer: configuração básica de um roteador</h2>
+<p class="aviso"><b>Situação:</b> roteiro <b>ainda não executado</b> no Packet Tracer. Será marcado como aprovado só depois de rodado, com evidência.</p>
+<h3>Objetivo</h3><p>Fazer a configuração básica do Exemplo 1.7.1, conferir o estado da interface e provar a diferença entre running-config e startup-config.</p>
+<h3>Topologia</h3><p>Router0 (ISR4331) ligado a um PC0 pela G0/0/0 com cabo de cobre direto. (No Packet Tracer, o ISR4331 nomeia as interfaces como G0/0/0; a aula usa g0/0 como exemplo genérico.) Acesso à CLI pela aba CLI do roteador, que faz o papel da console.</p>
+<h3>Passos</h3><ol>
+<li>Na CLI do Router0, faça a configuração do Exemplo 1.7.1, trocando <code>g0/0</code> por <code>g0/0/0</code>. Para as senhas, use uma senha de laboratório criada por você. <b>Não use uma senha real e não a anote no relatório.</b></li>
+<li>Configure o PC0 com 10.1.1.10/24 e gateway 10.1.1.1 (Desktop → IP Configuration).</li>
+<li>No roteador: <code>show ip interface brief</code>. Esperado: G0/0/0 com 10.1.1.1, <i>up / up</i>.</li>
+<li>No PC0: <code>ping 10.1.1.1</code>. Esperado: respostas.</li></ol>
+<h3>Prova da running × startup</h3><ol>
+<li>Antes de salvar, rode <code>show startup-config</code>: o que aparece?</li>
+<li>Salve com <code>copy running-config startup-config</code> e rode de novo.</li>
+<li>Mude o <code>hostname</code> para R1-TESTE <b>sem salvar</b> e reinicie com <code>reload</code> (responda que não quer salvar, se perguntado). Qual nome volta?</li></ol>
+<h3>Falha simulada</h3><p>Dê <code>shutdown</code> na G0/0/0 e rode <code>show ip interface brief</code>. Que Status e Protocol aparecem? O ping do PC0 ainda funciona? Corrija com <code>no shutdown</code>.</p>
+<h3>Critérios de aprovação</h3><ul><li>Print do <code>show ip interface brief</code> com <i>up / up</i>.</li><li>Print do ping do PC0.</li><li>Resposta: qual hostname voltou depois do reload, e por quê.</li><li>Print do estado durante o shutdown, com a leitura correta.</li></ul></div>`}
+});
+</script>
+</body>
+</html>

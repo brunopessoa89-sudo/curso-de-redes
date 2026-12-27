@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:260px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:70px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.saida{white-space:pre-wrap;word-break:break-all;font-size:12px;margin:6px 0 0}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const int=(v,a,b)=>{v=String(v).trim().replace(/\./g,"");return/^\d+$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function v4(s){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim());if(!m)return null;const o=m.slice(1).map(Number);return o.every(x=>x<=255)&&m.slice(1).every(x=>x==="0"||!/^0/.test(x))?o:null}
+const n4=o=>(((o[0]<<24)>>>0)+(o[1]<<16)+(o[2]<<8)+o[3])>>>0;
+const pub=n=>[n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join(".");
+
+/* ---------- 1. roteador com PAT ---------- */
+function lerLinhas(t){return t.split(/\r?\n/).map((l,i)=>[i+1,l.replace(/!.*$/,"").trim()]).filter(x=>x[1])}
+function ep(s){const m=/^(\d+\.\d+\.\d+\.\d+):(\d{1,5})$/.exec(s||"");if(!m)return null;const o=v4(m[1]),p=+m[2];return o&&p<=65535?{ip:n4(o),p}:null}
+function simula(pubTxt,aclTxt,estTxt,pktTxt){
+ const E=[],po=v4(pubTxt);if(!po)E.push("Endereço público (inside global): um IPv4 válido, como 203.0.113.2.");
+ const ACL=[];for(const[n,l]of lerLinhas(aclTxt)){const m=/^permit\s+(\S+)\s+(\S+)$/i.exec(l),h=/^permit\s+(?:host\s+)?(\d+\.\d+\.\d+\.\d+)$/i.exec(l);
+  if(m&&v4(m[1])&&v4(m[2]))ACL.push({a:n4(v4(m[1])),w:n4(v4(m[2])),txt:l});else if(h&&v4(h[1]))ACL.push({a:n4(v4(h[1])),w:0,txt:l});
+  else E.push(`ACL, linha ${n}: use "permit &lt;rede&gt; &lt;curinga&gt;" ou "permit host &lt;endereço&gt;", como permit 10.1.1.0 0.0.0.255.`)}
+ const EST=[];for(const[n,l]of lerLinhas(estTxt)){let m=/^(tcp|udp)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\d+)$/i.exec(l);
+  if(m&&v4(m[2])&&v4(m[4])&&+m[3]<=65535&&+m[5]<=65535){EST.push({pr:m[1].toLowerCase(),li:n4(v4(m[2])),lp:+m[3],gi:n4(v4(m[4])),gp:+m[5]});continue}
+  m=/^(\S+)\s+(\S+)$/.exec(l);if(m&&v4(m[1])&&v4(m[2])){EST.push({pr:null,li:n4(v4(m[1])),gi:n4(v4(m[2]))});continue}
+  E.push(`Estática, linha ${n}: "tcp 10.3.3.10 80 203.0.113.2 8080" (porta) ou "10.3.3.10 203.0.113.10" (1:1).`)}
+ const P=[];for(const[n,l]of lerLinhas(pktTxt)){const m=/^(out|in)\s+(tcp|udp|icmp)\s+(\S+)\s+(\S+)$/i.exec(l);const a=m&&ep(m[3]),b=m&&ep(m[4]);
+  if(m&&a&&b)P.push({n,dir:m[1].toLowerCase(),pr:m[2].toLowerCase(),s:a,d:b});else E.push(`Pacote, linha ${n}: "out tcp 10.1.1.10:51544 198.51.100.1:80" ou "in tcp 192.0.2.10:1025 203.0.113.2:8080".`)}
+ if(!P.length&&!E.length)E.push("Escreva pelo menos um pacote.");
+ if(E.length)return{erro:E};
+ const G=n4(po),T=[],L=[];
+ const casa=ip=>ACL.find(r=>((ip&~r.w)>>>0)===((r.a&~r.w)>>>0));
+ const usada=(pr,ip,p)=>T.some(t=>t.pr===pr&&t.gi===ip&&t.gp===p)||EST.some(e=>e.pr===pr&&e.gi===ip&&e.gp===p);
+ const S=(ip,p)=>pub(ip)+":"+p;
+ for(const k of P){
+  if(k.dir==="out"){
+   const e1=EST.find(e=>!e.pr&&e.li===k.s.ip),ep_=EST.find(e=>e.pr===k.pr&&e.li===k.s.ip&&e.lp===k.s.p);
+   if(e1||ep_){const gi=(e1||ep_).gi,gp=ep_?ep_.gp:k.s.p;
+    if(T.some(t=>t.pr===k.pr&&t.li===k.s.ip&&t.lp===k.s.p&&t.o.ip===k.d.ip&&t.o.p===k.d.p)){L.push([k,"ok",`resposta de uma sessão já na tabela: sai como <b>${S(gi,gp)}</b>`]);continue}
+    T.push({pr:k.pr,gi,gp,li:k.s.ip,lp:k.s.p,o:k.d,est:true});L.push([k,"ok",`regra estática: sai como <b>${S(gi,gp)}</b>`]);continue}
+   const r=casa(k.s.ip);
+   if(!r){L.push([k,"ruim",`a ACL não permite ${pub(k.s.ip)}: sai <b>sem tradução</b>, com a origem privada, e a resposta não volta`]);continue}
+   if(k.s.ip===G){L.push([k,"med","a origem já é o endereço público: nada a traduzir"]);continue}
+   let t=T.find(t=>t.pr===k.pr&&t.li===k.s.ip&&t.lp===k.s.p&&!t.est);
+   if(t&&t.o.ip===k.d.ip&&t.o.p===k.d.p){L.push([k,"ok",`mesma conexão: sai como <b>${S(t.gi,t.gp)}</b>`]);continue}
+   if(t){T.push({...t,o:k.d});L.push([k,"ok",`reusa o mapeamento ${S(t.gi,t.gp)} (mesma origem interna) para outro destino: é o mapeamento independente do destino que a RFC 4787 exige para UDP (seção 4.1)`]);continue}
+   let gp=k.s.p,nota="porta mantida, estava livre";
+   if(usada(k.pr,G,gp)){gp=1024;while(gp<=65535&&usada(k.pr,G,gp))gp++;if(gp>65535){L.push([k,"ruim","sem portas livres neste endereço público: a conexão falha"]);continue}nota=`a porta ${k.s.p} já estava em uso; recebeu a ${gp}`}
+   T.push({pr:k.pr,gi:G,gp,li:k.s.ip,lp:k.s.p,o:k.d});L.push([k,"ok",`origem trocada para <b>${S(G,gp)}</b> (${nota}, casou com "${esc(r.txt)}")`]);continue}
+  /* in */
+  if(k.d.ip!==G&&!EST.some(e=>e.gi===k.d.ip)){L.push([k,"med",`o destino ${pub(k.d.ip)} não é um endereço deste NAT: o pacote só é roteado`]);continue}
+  const t=T.find(t=>t.pr===k.pr&&t.gi===k.d.ip&&t.gp===k.d.p&&(!t.o||(t.o.ip===k.s.ip&&t.o.p===k.s.p)))||T.find(t=>t.pr===k.pr&&t.gi===k.d.ip&&t.gp===k.d.p);
+  if(t){L.push([k,"ok",`achou a linha: destino trocado para <b>${S(t.li,t.lp)}</b>, depois roteado para dentro`]);continue}
+  const e=EST.find(e=>e.pr===k.pr&&e.gi===k.d.ip&&e.gp===k.d.p)||EST.find(e=>!e.pr&&e.gi===k.d.ip);
+  if(e){const lp=e.pr?e.lp:k.d.p;T.push({pr:k.pr,gi:e.gi,gp:e.pr?e.gp:k.d.p,li:e.li,lp,o:k.s,est:true});L.push([k,"ok",`regra estática: destino trocado para <b>${S(e.li,lp)}</b>; a sessão entra na tabela`]);continue}
+  L.push([k,"ruim",`nenhuma linha para ${S(k.d.ip,k.d.p)}: não entra. O pacote é para o próprio roteador${k.pr==="tcp"?"; no Lab 10.2, o TCP recebeu reset (\"Server Reset Connection\")":""}`])}
+ const lin=[];EST.forEach(e=>lin.push([e.pr||"---",e.pr?S(e.gi,e.gp):pub(e.gi),e.pr?S(e.li,e.lp):pub(e.li),"---","---"]));
+ T.forEach(t=>lin.push([t.pr,S(t.gi,t.gp),S(t.li,t.lp),S(t.o.ip,t.o.p),S(t.o.ip,t.o.p)]));
+ return{L,lin}}
+const PAT=[
+["Exemplo 10.5.1","203.0.113.2","permit 10.0.0.0 0.255.255.255","tcp 10.3.3.10 80 203.0.113.2 8080","out icmp 10.1.1.10:1 198.51.100.1:1\nout tcp 10.1.1.10:51544 198.51.100.1:80\nout tcp 10.3.3.11:51544 198.51.100.1:80\nin tcp 198.51.100.1:80 203.0.113.2:1024\nin tcp 192.0.2.10:40000 203.0.113.2:22"],
+["Exemplo 10.5.3","203.0.113.2","permit 10.0.0.0 0.255.255.255","","out tcp 10.1.1.10:51544 198.51.100.1:80\nin tcp 198.51.100.1:80 203.0.113.2:51544"],
+["Lab 10.2, passo 3","203.0.113.2","permit 10.1.1.0 0.0.0.255","","out icmp 10.1.1.10:5 198.51.100.1:5\nout icmp 10.3.3.10:5 198.51.100.1:5"],
+["Lab 10.2, passos 4 a 7","203.0.113.2","permit 10.1.1.0 0.0.0.255\npermit 10.3.3.0 0.0.0.255","tcp 10.3.3.10 80 203.0.113.2 8080","out icmp 10.3.3.10:5 198.51.100.1:5\nin tcp 192.0.2.10:1025 203.0.113.2:8080\nin tcp 192.0.2.10:1026 203.0.113.2:80"],
+["Curinga errada","203.0.113.2","permit 10.1.1.0 0.0.0.0","","out tcp 10.1.1.10:50000 198.51.100.1:443\nout tcp 10.1.1.20:50001 198.51.100.1:443"],
+["Estático 1:1","203.0.113.2","permit 10.0.0.0 0.255.255.255","10.3.3.10 203.0.113.10","in tcp 192.0.2.10:2000 203.0.113.10:443\nout tcp 10.3.3.10:443 192.0.2.10:2000\nin tcp 192.0.2.10:2001 203.0.113.2:443"]];
+
+/* ---------- 2. classificar ---------- */
+const FAIXAS=[["10.0.0.0",8,"privado (RFC 1918)","ruim","Não é roteado na Internet: precisa de NAT para sair."],["172.16.0.0",12,"privado (RFC 1918)","ruim","Não é roteado na Internet: precisa de NAT para sair."],["192.168.0.0",16,"privado (RFC 1918)","ruim","Não é roteado na Internet: precisa de NAT para sair."],
+["100.64.0.0",10,"espaço compartilhado do CGNAT (RFC 6598)","med","Na WAN do seu roteador, indica um segundo NAT no provedor: publicar um serviço para fora não funciona sem IP público. Não atravessa a fronteira entre provedores."],
+["127.0.0.0",8,"loopback","med","Fica no próprio host; nunca sai pela rede."],["169.254.0.0",16,"link-local (APIPA)","med","Autoconfiguração sem DHCP; não é roteado (Módulo 4)."],
+["192.0.2.0",24,"documentação (RFC 5737)","med","Reservado para exemplos, como os do curso; não aparece na Internet real."],["198.51.100.0",24,"documentação (RFC 5737)","med","Reservado para exemplos, como os do curso; não aparece na Internet real."],["203.0.113.0",24,"documentação (RFC 5737)","med","Reservado para exemplos, como os do curso; não aparece na Internet real."],
+["192.0.0.0",24,"uso especial (RFC 6890)","med","Reservado para protocolos do IETF; não é um endereço público comum."],["198.18.0.0",15,"testes de desempenho (RFC 2544)","med","Reservado para testar equipamentos de rede; não é roteado na Internet."],
+["224.0.0.0",4,"multicast","med","Destino de grupo, não um host; não é traduzido como origem."],["0.0.0.0",8,"\"esta rede\"","med","Não é endereço de host válido."],["240.0.0.0",4,"reservado","med","Não é usado como endereço de host."]];
+function classifica(o){const n=n4(o);for(const[f,l,nome,c,e]of FAIXAS){const m=l===0?0:(0xFFFFFFFF<<(32-l))>>>0;if(((n&m)>>>0)===(n4(v4(f))&m)>>>0)return{f:f+"/"+l,nome,c,e}}return{f:null,nome:"público",c:"ok",e:"Roteável na Internet: é o tipo de endereço que vira inside global."}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const R1=()=>{const o=$("nOut"),r=simula($("nG").value,$("nA").value,$("nE").value,$("nP").value);if(r.erro){o.innerHTML=erro(r.erro);return}
+  o.innerHTML=`<div class="tw"><table><tr><th>#</th><th>Pacote</th><th>O roteador</th></tr>${r.L.map(([k,c,t])=>`<tr><td>${k.n}</td><td class="mono">${k.dir==="out"?"→":"←"} ${k.pr} ${pub(k.s.ip)}:${k.s.p} → ${pub(k.d.ip)}:${k.d.p}</td><td><span class="${c}">${c==="ok"?"✓":c==="ruim"?"✗":"!"}</span> ${t}</td></tr>`).join("")}</table></div>
+<p style="margin:8px 0 0"><b>show ip nat translations</b></p>${r.lin.length?`<div class="tw"><table class="mono"><tr><th>Pro</th><th>Inside global</th><th>Inside local</th><th>Outside local</th><th>Outside global</th></tr>${r.lin.map(l=>`<tr>${l.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table></div>`:`<p class="muted" style="margin:4px 0 0">tabela vazia</p>`}`};
+ ["nG","nA","nE","nP"].forEach(i=>$(i).oninput=R1);
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const p=PAT[+b.dataset.p];$("nG").value=p[1];$("nA").value=p[2];$("nE").value=p[3];$("nP").value=p[4];R1()});
+ document.querySelector("[data-p]").click();
+ /* 2 */
+ const R2=()=>{const o=$("cOut"),s=$("cI").value.trim();const b=v4(s);if(!b){o.innerHTML=erro(["Digite um endereço IPv4 válido, como 100.72.15.9."]);return}
+  const c=classifica(b);o.innerHTML=`<p style="margin:0"><span class="${c.c}">${esc(s)}: ${c.nome}</span>${c.f?` — faixa <span class="mono">${c.f}</span>`:""}</p><p style="margin:6px 0 0">${c.e}</p>`};
+ $("cI").oninput=R2;document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cI").value=b.dataset.c;R2()});document.querySelector("[data-c]").click();
+ /* 3 */
+ const R3=()=>{const o=$("gOut"),E=[],a=int($("gA").value,0,65535),b=int($("gB").value,0,65535),k=int($("gK").value,1,65536),c=int($("gC").value,1,1e9);
+  if(a===null||b===null)E.push("Faixa de portas: inteiros de 0 a 65.535.");else if(b<a)E.push("A porta final precisa ser maior ou igual à inicial.");
+  if(k===null)E.push("Portas por cliente: inteiro de 1 a 65.536.");if(c===null)E.push("Clientes: inteiro de 1 a 1.000.000.000.");
+  if(!E.length&&k>b-a+1)E.push("O bloco por cliente é maior que a faixa: nenhum cliente caberia.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const tot=b-a+1,por=Math.floor(tot/k),sob=tot-por*k,ips=Math.ceil(c/por);
+  o.innerHTML=`<p style="margin:0">${fmt(tot,0)} portas ÷ ${fmt(k,0)} = <b>${fmt(por,0)} clientes por endereço público</b>${sob?`, sobram ${fmt(sob,0)} portas`:""}.</p>
+<p style="margin:6px 0 0">Para ${fmt(c,0)} clientes: ⌈${fmt(c,0)} ÷ ${fmt(por,0)}⌉ = <b>${fmt(ips,0)} endereços públicos</b>.</p>
+<p style="margin:6px 0 0">Cada cliente tem no máximo ${fmt(k,0)} conexões simultâneas por protocolo${k<=1000?"; muitas abas, aplicativos e dispositivos podem esgotar o bloco, e as conexões novas falham":""}. No registro de incidentes, o provedor precisa do IP público, da <b>porta</b> e do horário.</p>`};
+ ["gA","gB","gK","gC"].forEach(i=>$(i).oninput=R3);
+ document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const u=b.dataset.g.split("|");["gA","gB","gK","gC"].forEach((i,k)=>$(i).value=u[k]);R3()});
+ document.querySelector("[data-g]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.5 — NAT e PAT",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCNA v2.0 4.3; CCST 2.1 · Conteúdo da aula e o Lab 10.2 medido no Packet Tracer 9.0.1",
+deck:window.DECK,
+mapa:{centro:["NAT"],ramos:[["Endereços",["inside local","inside global","outside local","outside global"]],["Tipos",["estático","dinâmico","PAT","redirecionamento"]],["Configuração",["inside/outside","ACL padrão","overload"]],["Verificação",["translations","statistics","clear"]],["Limitações",["entrada","ALG","fim a fim","NAT-T"]],["CGNAT",["100.64.0.0/10","portas por cliente","registro"]]]},
+anim:{html:`<div class="card"><h2>Roteador com PAT</h2>
+<div class="form"><label for="nG">Endereço público (G0/1)</label><input id="nG" spellcheck="false"></div>
+<label class="rot" for="nA">ACL NAT-INTERNO</label><textarea id="nA" class="cola" spellcheck="false"></textarea>
+<label class="rot" for="nE">Regras estáticas</label><textarea id="nE" class="cola" style="min-height:44px" spellcheck="false"></textarea>
+<label class="rot" for="nP">Pacotes, em ordem (out = de dentro para fora; in = de fora para dentro)</label><textarea id="nP" class="cola" style="min-height:100px" spellcheck="false"></textarea>
+<div class="ops">${PAT.map((p,i)=>`<button class="btn sec" data-p="${i}">${p[0]}</button>`).join("")}</div>
+<div class="reco" id="nOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo didático: a porta de origem é mantida se estiver livre; senão, recebe a primeira livre a partir de 1024, como no Exemplo 10.5.1. Cada equipamento tem a sua regra de escolha. No ICMP, o número depois de ":" é o identificador da consulta.</p></div>
+<div class="card"><h2>Que endereço é este?</h2>
+<div class="form"><label for="cI">Endereço IPv4</label><input id="cI" spellcheck="false"></div>
+<div class="ops"><button class="btn sec" data-c="10.3.3.10">10.3.3.10</button><button class="btn sec" data-c="172.31.255.1">172.31.255.1</button><button class="btn sec" data-c="172.32.0.1">172.32.0.1</button><button class="btn sec" data-c="100.72.15.9">WAN 100.72.15.9</button><button class="btn sec" data-c="100.128.0.1">100.128.0.1</button><button class="btn sec" data-c="203.0.113.2">203.0.113.2</button><button class="btn sec" data-c="169.254.10.20">169.254.10.20</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>Portas no CGNAT</h2>
+<div class="form"><label for="gA">Porta inicial</label><input id="gA" inputmode="numeric"><label for="gB">Porta final</label><input id="gB" inputmode="numeric">
+<label for="gK">Portas por cliente</label><input id="gK" inputmode="numeric"><label for="gC">Clientes do provedor</label><input id="gC" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-g="1024|65535|1000|10000">10.5.2</button><button class="btn sec" data-g="1024|65535|2000|10000">2000 portas</button><button class="btn sec" data-g="1024|65535|512|10000">512 portas</button></div>
+<div class="reco" id="gOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os 10.000 clientes dos atalhos são um número de exemplo.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Endereços</h2><table><tr><td>Inside local</td><td>host interno, visto de dentro</td></tr><tr><td>Inside global</td><td>host interno, visto de fora</td></tr><tr><td>Outside global</td><td>host externo, real</td></tr><tr><td>Outside local</td><td>host externo, visto de dentro</td></tr></table></div>
+<div class="card"><h2>Faixas</h2><table><tr><td class="mono">10/8 · 172.16/12 · 192.168/16</td><td>privadas</td></tr><tr><td class="mono">100.64.0.0/10</td><td>CGNAT</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td class="mono">ip nat inside | outside</td><td>lado da interface</td></tr><tr><td class="mono">… source list ACL interface X overload</td><td>PAT</td></tr><tr><td class="mono">… source static tcp IP P IP/intf P</td><td>porta</td></tr><tr><td class="mono">show ip nat translations | statistics</td><td>verificar</td></tr><tr><td class="mono">clear ip nat translation *</td><td>limpar dinâmicas</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de NAT",intro:"Escolha a melhor resposta.",fim:"O NAT traduz; quem filtra é o firewall.",casos:[
+{p:"🌐 Só a LAN-B ficou sem Internet.",o:["Conferir a ACL do NAT","Trocar o provedor"],c:0,e:"A ACL escolhe."},
+{p:"📭 Nenhuma tradução aparece.",o:["Conferir inside/outside","Aumentar o pool"],c:0,e:"Interfaces."},
+{p:"🛡️ \"Temos NAT, não precisamos de firewall.\"",o:["Errado: o NAT não é política","Certo"],c:0,e:"Efeito colateral."},
+{p:"🏠 WAN do roteador é 100.70.1.5 e o servidor de casa não abre de fora.",o:["CGNAT: falta IP público","Falta redirecionar a porta 80"],c:0,e:"Dois NATs."},
+{p:"🧪 PT recusa \"… interface g0/1 8080\".",o:["Usar o endereço público","Trocar o roteador"],c:0,e:"E.22."},
+{p:"🔍 Incidente: identificar o cliente atrás do CGNAT.",o:["IP público, porta e horário","Só o IP público"],c:0,e:"Registro."},
+{p:"🔁 Mudou a ACL e nada mudou.",o:["clear ip nat translation *","Reiniciar o PC"],c:0,e:"Entradas antigas."},
+{p:"🚫 Acesso de fora na porta 80 sem mapeamento.",o:["Não entra: não há linha","Entra no primeiro host"],c:0,e:"Reset."}]},
+quiz:[
+{p:"Endereço do host interno visto de fora:",o:["Inside global","Inside local","Outside local"],c:0,e:"Inside: o host é de dentro. Global: visto de fora."},
+{p:"Muitos hosts num endereço público:",o:["PAT (overload)","NAT estático","NAT dinâmico"],c:0,e:"A porta separa um host do outro."},
+{p:"Publicar um servidor numa porta pública:",o:["Redirecionamento de porta","PAT","ACL de saída"],c:0,e:"Uma linha fixa liga a porta pública ao servidor interno."},
+{p:"Origem fora da ACL do NAT:",o:["Sai sem tradução","É descartada antes","Usa o pool"],c:0,e:"O pacote sai com o endereço privado, e a resposta não volta."},
+{p:"Na saída, o roteador primeiro:",o:["Roteia","Traduz","Filtra"],c:0,e:"Na volta é o contrário: traduz e depois roteia."},
+{p:"Faixa do CGNAT:",o:["100.64.0.0/10","172.16.0.0/12","169.254.0.0/16"],c:0,e:"RFC 6598, só entre o provedor e os clientes."},
+{p:"No ICMP, o PAT usa como porta:",o:["O identificador da consulta","O TTL","O tipo"],c:0,e:"No Lab 10.2, o ping apareceu como 203.0.113.2:5."},
+{p:"Blocos de 1000 portas em 1024–65535:",o:["64 clientes","65 clientes","1000 clientes"],c:0,e:"64.512 ÷ 1000 = 64, com sobra de 512 portas."},
+{p:"Comando que mostra acertos e falhas:",o:["show ip nat statistics","show ip nat translations","show ip route"],c:0,e:"Mostra também quais interfaces são inside e outside."},
+{p:"Mínimo da RFC 4787 para mapeamento UDP:",o:["2 minutos","30 segundos","24 horas"],c:0,e:"O recomendado é 5 minutos ou mais."}],
+flash:[["NAT","Troca endereço privado por público."],["PAT","Traduz também a porta; muitos em um."],["Inside local","Host interno, visto de dentro."],["Inside global","Host interno, visto de fora."],["SNAT · DNAT","Troca a origem · troca o destino."],["overload","PAT no IOS."],["ACL do NAT","Só escolhe o que traduzir."],["Curinga","0 confere, 1 ignora."],["Ordem","Sai: roteia e traduz. Volta: traduz e roteia."],["Checksum","Recalculado no IP e no TCP/UDP."],["ICMP no PAT","O identificador faz o papel da porta."],["ALG","Tratamento de FTP ativo, SIP."],["CGNAT","100.64.0.0/10; dois NATs."],["Registro","IP público, porta e horário."],["NAT ≠ firewall","Traduzir não é filtrar."]],
+pratica:{aba:"Lab 10.2 no Packet Tracer",html:`<div class="card"><h2>NAT, PAT e redirecionamento (Lab 10.2)</h2>
+<p class="aviso"><b>Medido:</b> Packet Tracer 9.0.1, roteadores 2911 com IOS 15.1(4)M5, em 04/12/2026, na rede do Lab 4.2 com o SRV-WEB (10.3.3.10) e o PC-EXT (192.0.2.10).</p>
+<ol class="passos"><li>No ISP, remova a rota para 10.0.0.0/8 e teste PC-A → 198.51.100.1.</li>
+<li>No R2: inside (G0/0, G0/2), outside (G0/1), ACL <span class="mono">NAT-INTERNO</span> só com <span class="mono">permit 10.1.1.0 0.0.0.255</span> e o PAT.</li>
+<li>Teste da LAN-A e da LAN-B; <span class="mono">show ip nat translations</span> e <span class="mono">show ip nat statistics</span>.</li>
+<li>Acrescente <span class="mono">permit 10.3.3.0 0.0.0.255</span>, <span class="mono">clear ip nat translation *</span> e repita.</li>
+<li>Publique o servidor na porta 8080.</li>
+<li>Do PC-EXT, <span class="mono">http://203.0.113.2:8080</span>; depois <span class="mono">http://203.0.113.2</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Passo</th><th>Resultado</th></tr>
+<tr><td>1</td><td>4/4 <span class="mono">Request timed out</span>: o ISP não tem volta para 10.x</td></tr>
+<tr><td>3</td><td>PC-A 4/4; LAN-B 4/4 <span class="mono">Request timed out</span>. Tabela: <span class="mono">icmp 203.0.113.2:5 10.1.1.10:5 198.51.100.1:5 198.51.100.1:5</span> (e :6, :7, :8), nenhuma linha de 10.3.3.x. Estatísticas: <span class="mono">Hits: 4 Misses: 7</span>, <span class="mono">Expired translations: 1</span></td></tr>
+<tr><td>4</td><td>as duas LANs 4/4; a ACL mostra <span class="mono">permit 10.1.1.0 0.0.0.255 (8 match(es))</span></td></tr>
+<tr><td>5</td><td>a forma com <span class="mono">interface g0/1</span> foi <span class="ruim">recusada</span> (<span class="mono">% Invalid input detected</span>); a forma com o endereço foi aceita: <span class="mono">ip nat inside source static tcp 10.3.3.10 80 203.0.113.2 8080</span></td></tr>
+<tr><td>6</td><td>a página do Server-PT carregou. Tabela: <span class="mono">tcp 203.0.113.2:8080 10.3.3.10:80 --- ---</span> e <span class="mono">tcp 203.0.113.2:8080 10.3.3.10:80 192.0.2.10:1025 192.0.2.10:1025</span></td></tr>
+<tr><td>7</td><td>"Server Reset Connection", na hora: não há mapeamento para a porta 80 pública</td></tr></table></div>
+<p style="margin:6px 0 0">Reproduza os passos na ferramenta "Roteador com PAT" (atalhos "Lab 10.2").</p></details>
+<h3>Critério de aprovação</h3><p>A tabela de tradução comentada com os quatro endereços, a explicação de cada falha (passos 1, 3 e 7) e a resposta: quem na Internet alcança o 203.0.113.2:8080, e como limitar isso (ACL de entrada na G0/1, Módulo 12).</p></div>`}
+});
+</script>
+</body>
+</html>

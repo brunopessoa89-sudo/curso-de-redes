@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- 1. leitor de JSON com mensagens em português (RFC 8259) ---------- */
+function leJ(t){let i=0;const av=[],er=(m,p=i)=>{throw{m,p}},ws=()=>{while(i<t.length&&" \t\n\r".includes(t[i]))i++};
+ const txt=()=>{const a=i++;let s="";for(;;){if(i>=t.length)er("Este texto abriu aspas e não fechou.",a);const c=t[i];if(c==='"'){i++;return s}if(c<" ")er("Há uma quebra de linha ou tabulação dentro do texto. Faltou fechar as aspas?");if(c==="\\"){const e=t[i+1],m={'"':'"',"\\":"\\","/":"/",b:"\b",f:"\f",n:"\n",r:"\r",t:"\t"};if(e==="u"){const h=t.slice(i+2,i+6);if(!/^[0-9a-fA-F]{4}$/.test(h))er("Depois de \\u vêm quatro dígitos hexadecimais.");s+=String.fromCharCode(parseInt(h,16));i+=6;continue}if(e===undefined||!(e in m))er("A barra invertida só pode vir antes de alguns caracteres. Para escrever uma barra invertida, use duas: \\\\");if("bfnrt".includes(e)&&/^[A-Za-z]:/.test(t.slice(a+1,a+3)))av.push(`No caminho de arquivo, \\${e} virou um caractere especial, sem dar erro. Use duas barras invertidas.`);s+=m[e];i+=2;continue}s+=c;i++}};
+ const val=()=>{ws();if(i>=t.length)er("O texto acabou, e aqui faltava um valor.");const c=t[i];
+  if(c==='"')return txt();
+  if(c==="{"){i++;const o=Object.create(null);ws();if(t[i]==="}"){i++;return o}for(;;){ws();const p=i;if(i>=t.length)er("Faltou fechar a chave }.");if(t[i]==="}")er("Há uma vírgula sobrando antes de }.");if(t[i]==="'"||t[i]==="“"||t[i]==="”")er("Use aspas duplas e retas em volta do nome.");if(t[i]==="/"||t[i]==="#")er("JSON não aceita comentários.");if(t[i]!=='"')er("O nome do campo precisa de aspas duplas.");const k=txt();ws();if(t[i]!==":")er("Faltaram os dois-pontos depois do nome.");i++;if(k in o)av.push(`O nome "${k}" aparece duas vezes na mesma ficha. O resultado depende do programa; muitos ficam com o último.`);o[k]=val();ws();if(t[i]===","){i++;continue}if(t[i]==="}"){i++;return o}fim("}")}}
+  if(c==="["){i++;const L=[];ws();if(t[i]==="]"){i++;return L}for(;;){ws();if(t[i]==="]")er("Há uma vírgula sobrando antes de ].");L.push(val());ws();if(t[i]===","){i++;continue}if(t[i]==="]"){i++;return L}fim("]")}}
+  if(c==="'"||c==="“"||c==="”")er("Use aspas duplas e retas no texto.");if(c==="/"||c==="#")er("JSON não aceita comentários.");
+  const n=/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.exec(t.slice(i));if(n){if(/^-?0\d/.test(t.slice(i)))er("Número não pode começar com zero à esquerda. Se for um código, use aspas.");const v=+n[0];if(/^-?\d+$/.test(n[0])&&!Number.isSafeInteger(v))av.push(`O número ${n[0]} é grande demais para alguns programas, que o arredondam. Em dados assim, use texto.`);i+=n[0].length;return v}
+  const w=/^[\p{L}\p{N}_.+-]+/u.exec(t.slice(i)),p=w?w[0]:"";if(p==="true"||p==="false"||p==="null"){i+=p.length;return p==="null"?null:p==="true"}if(/^(true|false|null)$/i.test(p))er(`Escreva ${p.toLowerCase()}, com letras minúsculas.`);if(p==="None")er("None é do Python. Em JSON, use null.");if(c===","||c==="}"||c==="]")er("Faltou um valor aqui.");er("Este valor não é número, true, false nem null. Se for texto, use aspas duplas.")};
+ const fim=f=>{if(i>=t.length)er(`Faltou fechar com ${f}.`);if(t[i]==="/"||t[i]==="#")er("JSON não aceita comentários.");if(t[i]==="}"||t[i]==="]")er(`Aqui era para fechar com ${f}, não com ${t[i]}.`);er("Faltou uma vírgula entre os itens.")};
+ try{if(t[0]==="\ufeff")er("O arquivo começa com um BOM, uma marca invisível. Salve em UTF-8 sem BOM.");const v=val();ws();if(i<t.length)er("Sobrou texto depois do fim dos dados.");return{ok:1,v,av}}catch(e){if(e.m===undefined)throw e;const a=t.slice(0,e.p).split("\n");return{ok:0,m:e.m,p:e.p,lin:a.length,col:a[a.length-1].length+1,txt:t.split("\n")[a.length-1]||""}}}
+const ehC=v=>v!==null&&typeof v==="object",vazio=v=>ehC(v)&&!Object.keys(v).length;
+function conta(v){let f=0,l=0,n=0,pr=0;const a=(x,p)=>{pr=Math.max(pr,p);if(Array.isArray(x)){l++;x.forEach(y=>a(y,p+1))}else if(ehC(x)){f++;Object.values(x).forEach(y=>a(y,p+1))}else n++};a(v,0);return{f,l,n,pr}}
+
+/* ---------- 2. YAML: o que cada regra entende ---------- */
+function y11(s){if(/^(~|null|Null|NULL|)$/.test(s))return["nada (nulo)",null];if(/^(y|Y|yes|Yes|YES|true|True|TRUE|on|On|ON)$/.test(s))return["verdadeiro",true];if(/^(n|N|no|No|NO|false|False|FALSE|off|Off|OFF)$/.test(s))return["falso",false];const g=s[0]==="-"?-1:1,u=s.replace(/^[-+]/,"").replace(/_/g,"");if(/^[-+]?0b[0-1_]+$/.test(s))return["número",g*parseInt(u.slice(2),2)];if(/^[-+]?0[0-7_]+$/.test(s))return["número, lido em base 8",g*parseInt(u,8)];if(/^[-+]?(0|[1-9][0-9_]*)$/.test(s))return["número",g*+u];if(/^[-+]?0x[0-9a-fA-F_]+$/.test(s))return["número, lido em base 16",g*parseInt(u,16)];if(/^[-+]?[1-9][0-9_]*(:[0-5]?[0-9])+$/.test(s))return["número, lido em base 60",g*u.split(":").reduce((a,x)=>a*60+ +x,0)];if(/^[-+]?([0-9][0-9_]*\.[0-9_]*|\.[0-9][0-9_]*)([eE][-+][0-9]+)?$/.test(s))return["número",g*+u];if(/^([-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$/.test(s))return["número especial",s];if(/^\d{4}-\d\d-\d\d$|^\d{4}-\d\d?-\d\d?([Tt]|[ \t]+)\d\d?:\d\d:\d\d(\.\d*)?([ \t]*(Z|[-+]\d\d?(:\d\d)?))?$/.test(s))return["data",s];return["texto",s]}
+function y12(s){if(/^(~|null|Null|NULL|)$/.test(s))return["nada (nulo)",null];if(/^(true|True|TRUE)$/.test(s))return["verdadeiro",true];if(/^(false|False|FALSE)$/.test(s))return["falso",false];if(/^[-+]?[0-9]+$/.test(s))return["número",+s];if(/^0o[0-7]+$/.test(s))return["número, lido em base 8",parseInt(s.slice(2),8)];if(/^0x[0-9a-fA-F]+$/.test(s))return["número, lido em base 16",parseInt(s.slice(2),16)];if(/^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$/.test(s))return["número",+s];if(/^([-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$/.test(s))return["número especial",s];return["texto",s]}
+function escY(b){let s=b.trim(),q=/^"((?:[^"\\]|\\.)*)"(\s+#.*)?$/.exec(s)||/^'((?:[^']|'')*)'(\s+#.*)?$/.exec(s);if(q)return{asp:1,s:q[1]};if(/^["']/.test(s))return{e:"As aspas abriram e não fecharam no fim do valor."};const c=/(^|\s)#/.exec(s);let cort=0;if(c){s=s.slice(0,c.index).trim();cort=1}if(/:(\s|$)/.test(s))return{e:"Dois-pontos seguidos de espaço, ou no fim, parecem outro campo. Use aspas."};if(/^[\[\]{},&*!|>%@`]/.test(s)||/^[-?](\s|$)/.test(s))return{e:`O valor começa com ${s[0]}, que tem função especial no YAML. Use aspas.`};return{s,cort}}
+const limpo=s=>y11(s)[0]==="texto"&&y12(s)[0]==="texto"&&/^[\p{L}\p{N}_\/.][\p{L}\p{N} _\/.,:()+@#-]*$/u.test(s)&&!/:(\s|$)|\s#|\s$/.test(s),sY=v=>typeof v==="string"?(limpo(v)?v:JSON.stringify(v)):String(v).replace(/^(-?\d+)e/,"$1.0e");
+function paraY(v){if(!ehC(v)||vazio(v))return[ehC(v)?(Array.isArray(v)?"[]":"{}"):sY(v)];if(Array.isArray(v))return v.flatMap(x=>{const L=paraY(x);return["- "+L[0],...L.slice(1).map(l=>"  "+l)]});return Object.entries(v).flatMap(([k,x])=>ehC(x)&&!vazio(x)?[sY(k)+":",...paraY(x).map(l=>"  "+l)]:[sY(k)+": "+paraY(x)[0]])}
+const escX=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function paraX(v,n="dados",r=""){const bom=/^[\p{L}_][\p{L}\p{N}_.-]*$/u.test(n)&&!/^xml/i.test(n),a=bom?n:`campo nome="${escX(n)}"`,f=bom?n:"campo";if(v===null||vazio(v)||v==="")return[`${r}<${a}/>`];if(Array.isArray(v))return[`${r}<${a}>`,...v.flatMap(x=>paraX(x,"item",r+"  ")),`${r}</${f}>`];if(ehC(v))return[`${r}<${a}>`,...Object.entries(v).flatMap(([k,x])=>Array.isArray(x)&&x.length?x.flatMap(y=>paraX(y,k,r+"  ")):paraX(x,k,r+"  ")),`${r}</${f}>`];return[`${r}<${a}>${escX(v)}</${f}>`]}
+
+/* ---------- 3. caminho ---------- */
+function anda(v,c){let s=c.trim().replace(/^dados(?=\s*(\[|$))/,""),P=[],at="dados";while(s.trim()){const m=/^\s*\[\s*(?:"([^"]*)"|'([^']*)'|(-?\d+))\s*\]/.exec(s);if(!m)return{e:`Não entendi "${s.trim().slice(0,30)}". Cada passo vai entre colchetes: ["nome"] ou [0].`,P};s=s.slice(m[0].length);if(!ehC(v))return{e:`${at} já é um valor simples. Não há nada dentro dele.`,P};if(m[3]!==undefined){const n=+m[3];if(!Array.isArray(v))return{e:`${at} é uma ficha. Use o nome do campo, não a posição.`,P};const k=n<0?v.length+n:n;if(k<0||k>=v.length)return{e:`IndexError: a lista tem ${v.length} item(ns), de 0 a ${v.length-1}. A posição ${n} não existe.`,P};v=v[k];at+=`[${n}]`}else{const k=m[1]??m[2];if(Array.isArray(v))return{e:`${at} é uma lista. Escolha antes a posição, como [0].`,P};if(!Object.prototype.hasOwnProperty.call(v,k)){const q=Object.keys(v),x=q.find(z=>z.toLowerCase()===k.toLowerCase());return{e:`KeyError: "${k}" não existe aqui. ${x?`Existe "${x}": as maiúsculas contam.`:`Existem: ${q.join(", ")}.`}`,P}}v=v[k];at+=`["${k}"]`}P.push(at)}return{v,P}}
+const tipo=v=>v===null?"nada":Array.isArray(v)?`lista com ${v.length} item(ns)`:typeof v==="object"?`ficha com ${Object.keys(v).length} campo(s)`:{string:"texto",number:"número",boolean:"booleano"}[typeof v],emPy=v=>v===null?"None":v===true?"True":v===false?"False":null;
+
+/* ---------- 4. esquema de VLANs ---------- */
+function esquema(v){const E=[];if(!Array.isArray(v))return["O arquivo precisa ser uma lista, entre colchetes."];if(!v.length)E.push("A lista está vazia.");const V=new Map();v.forEach((x,i)=>{const p=`Item ${i}: `;if(!ehC(x)||Array.isArray(x)){E.push(p+"precisa ser uma ficha, entre chaves.");return}if(!("vlan"in x))E.push(p+"falta o campo vlan.");else if(typeof x.vlan!=="number")E.push(p+`vlan é ${tipo(x.vlan)}; precisa ser número.`);else if(!Number.isInteger(x.vlan)||x.vlan<1||x.vlan>4094)E.push(p+`vlan ${x.vlan} não é um número inteiro de 1 a 4094.`);else if(V.has(x.vlan))E.push(p+`a VLAN ${x.vlan} já apareceu no item ${V.get(x.vlan)}.`);else V.set(x.vlan,i);if(!("nome"in x))E.push(p+"falta o campo nome.");else if(typeof x.nome!=="string"||!x.nome.trim())E.push(p+"nome precisa ser um texto não vazio.");Object.keys(x).forEach(k=>{if(k!=="vlan"&&k!=="nome")E.push(p+`o campo "${k}" não está previsto.`)})});return E}
+
+const EX=`{
+  "equipamento": "R1",
+  "interfaces": [
+    {"nome": "GigabitEthernet0/0", "habilitada": true, "ipv4": "10.1.1.1/24"},
+    {"nome": "GigabitEthernet0/2", "habilitada": false, "ipv4": null}
+  ]
+}`;
+function initAnim(){const $=id=>document.getElementById(id),erro=r=>`<p style="margin:0"><span class="ruim">Linha ${r.lin}, coluna ${r.col}:</span> ${esc(r.m)}</p><pre class="mono">${esc((r.col>60?r.txt.slice(r.col-60):r.txt).slice(0,90)||" ")}\n${" ".repeat(Math.min(r.col-1,r.col>60?59:60))}▲</pre>`;
+ const liga=(a,id,P,f)=>{$(id).oninput=f;document.querySelectorAll(`[data-${a}]`).forEach(b=>b.onclick=()=>{$(id).value=P[+b.dataset[a]];f()});document.querySelector(`[data-${a}]`).click()};
+ liga("v","vT",[EX,"{\n  \"vlan\": 10,\n  \"nome\": \"USUARIOS\",\n}","{'vlan': 10}",'{\n  "vlan": 010\n}','{"vlan": 10, "vlan": 20}','{"arquivo": "C:\\temp"}'],()=>{const r=leJ($("vT").value);if(!r.ok){$("vOut").innerHTML=erro(r);return}const c=conta(r.v);$("vOut").innerHTML=`<span class="ok">JSON válido.</span> ${c.f} ficha(s), ${c.l} lista(s), ${c.n} valor(es) e ${c.pr} nível(is) de profundidade.${[...new Set(r.av)].map(a=>`<p style="margin:6px 0 0"><span class="med">Cuidado:</span> ${esc(a)}</p>`).join("")}`});
+ liga("t","tT",[EX,'{"pais": "NO", "versao": "1.10", "vlan": 10, "nota": "Acesso: restrito"}','{"empresa": "R&D", "regra": "a < b", "vazio": []}','{"interface": [{"nome": "Gi0/0"}]}'],()=>{const r=leJ($("tT").value);if(!r.ok){$("tOut").innerHTML=erro(r);return}const y=paraY(r.v),a=/"/.test(y.join("")),u=Object.values(ehC(r.v)?r.v:{}).some(x=>Array.isArray(x)&&x.length===1);$("tOut").innerHTML=`<b>XML</b><pre class="mono">${esc(paraX(r.v).join("\n"))}</pre><b style="display:block;margin-top:8px">YAML</b><pre class="mono">${esc(y.join("\n"))}</pre>${a?`<p style="margin:6px 0 0">As aspas do YAML protegem textos que podem confundir o leitor. Na dúvida, a página põe.</p>`:""}${u?`<p style="margin:6px 0 0"><span class="med">Repare:</span> com um item só, o XML não mostra que aquilo era uma lista.</p>`:""}`});
+ const D=leJ(EX).v;liga("k","kT",['["equipamento"]','["interfaces"][0]["ipv4"]','["interfaces"][-1]["habilitada"]','["interfaces"]["nome"]','["interfaces"][2]','["Equipamento"]'],()=>{const c=$("kT").value;if(!c.trim()){$("kOut").innerHTML=`<span class="ruim">Escreva um caminho.</span>`;return}const r=anda(D,c);$("kOut").innerHTML=`${r.P.length?`<ol class="passos mono">${r.P.map(p=>`<li>${esc(p)}</li>`).join("")}</ol>`:""}<p style="margin:6px 0 0">${r.e?`<span class="ruim">Parou aqui.</span> ${esc(r.e)}`:`<span class="ok">Encontrou:</span> ${tipo(r.v)}. <code>${esc(JSON.stringify(r.v))}</code>${emPy(r.v)?` No Python aparece <code>${emPy(r.v)}</code>.`:""}`}</p>`});
+ const vl=x=>x===null?"null":typeof x==="string"?x:String(x);liga("y","yT",["NO","1.10","010","22:30","10.0.0.1",'"NO"',"Acesso: restrito"],()=>{const b=$("yT").value,r=escY(b);if(r.e){$("yOut").innerHTML=`<span class="ruim">Erro:</span> ${esc(r.e)}`;return}if(r.asp){$("yOut").innerHTML=`<span class="ok">Texto nas duas regras:</span> <code>${esc(r.s)}</code>. As aspas decidem.`;return}const A=y11(r.s),B=y12(r.s),dif=A[0]!==B[0]||String(A[1])!==String(B[1]);$("yOut").innerHTML=`<p style="margin:0"><b>YAML 1.1:</b> ${A[0]} <code>${esc(vl(A[1]))}</code></p><p style="margin:6px 0 0"><b>YAML 1.2:</b> ${B[0]} <code>${esc(vl(B[1]))}</code></p>${r.cort?`<p style="margin:6px 0 0"><span class="med">O que vem depois de # virou comentário.</span></p>`:""}<p style="margin:6px 0 0">${dif?`<span class="ruim">As regras discordam.</span> Se quer texto, use aspas.`:A[0]==="texto"?`<span class="ok">Texto nas duas.</span>`:`<span class="med">Não é texto em nenhuma.</span> Se era um código ou nome, use aspas.`}</p>`});
+ liga("e","eT",['[\n  {"vlan": 10, "nome": "USUARIOS"},\n  {"vlan": 20, "nome": "VOZ"}\n]','[\n  {"vlan": 5000, "nome": "USUARIOS"}\n]','[\n  {"vlan": "10", "nome": "USUARIOS"},\n  {"vlan": 20}\n]','[\n  {"vlan": 10, "nome": "USUARIOS"},\n  {"vlan": 10, "nome": "VOZ"}\n]'],()=>{const r=leJ($("eT").value);if(!r.ok){$("eOut").innerHTML=erro(r)+"O esquema nem começa: primeiro a escrita.";return}const E=esquema(r.v);$("eOut").innerHTML=E.length?`<span class="ok">A escrita está certa.</span> <span class="ruim">O conteúdo, não:</span><ul class="lis">${E.slice(0,12).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${E.length>12?`e mais ${E.length-12}.`:""}`:`<span class="ok">Escrita e conteúdo certos.</span> Pode seguir para o piloto.`})}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ta=(id,n,t)=>`<textarea id="${id}" class="mono larg" rows="${n}" spellcheck="false" aria-label="${t}"></textarea>`;
+const ln=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" class="mono larg" autocomplete="off" spellcheck="false">`;
+const rc=id=>`<div class="reco" id="${id}" aria-live="polite"></div>`;
+const PY=`import json
+
+dados = json.load(open("vlans.json", encoding="utf-8"))
+erros = 0
+for i, v in enumerate(dados):
+    n = v.get("vlan")
+    if type(n) is not int or not 1 <= n <= 4094:
+        print("item", i, "- vlan inválida:", n)
+        erros += 1
+    if not v.get("nome"):
+        print("item", i, "- falta o nome")
+        erros += 1
+print("erros:", erros)`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.2 — Formatos de dados: JSON, XML e YAML",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 5.3 e 5.5",
+deck:window.DECK,
+mapa:{centro:["Dados","estruturados"],ramos:[["JSON",["ficha { }","lista [ ]","aspas duplas"]],["XML",["abre e fecha","uma raiz","NETCONF"]],["YAML",["recuo","sem Tab","Ansible"]],["Tipos",["texto","número","true/false","null"]],["Caminho",["nome","posição","começa em 0"]],["Conferir",["sintaxe","esquema","UTF-8 sem BOM"]]]},
+anim:{html:`<div class="card"><h2>Onde está o erro?</h2><p>Use só dados de estudo.</p>${ta("vT",7,"JSON para conferir")}${bt("v",["Certo","Vírgula a mais","Aspas simples","Zero à esquerda","Nome repetido","Caminho do Windows"])}${rc("vOut")}</div>
+<div class="card"><h2>Um dado, três roupas</h2>${ta("tT",7,"JSON para converter")}${bt("t",["Roteador","Textos perigosos","Sinais & e &lt;","Lista de um"])}${rc("tOut")}</div>
+<div class="card"><h2>Siga o caminho</h2><pre class="mono">${esc(EX)}</pre><div style="margin-top:8px">${ln("kT","Caminho")}</div>${bt("k",["Equipamento","1º endereço","Último","Sem posição","Posição 2","Maiúscula"])}${rc("kOut")}</div>
+<div class="card"><h2>O que o YAML entendeu?</h2>${ln("yT","Valor, escrito depois de campo:")}${bt("y",["NO","1.10","010","22:30","10.0.0.1","\"NO\"","Dois-pontos"])}${rc("yOut")}</div>
+<div class="card"><h2>Passa no esquema?</h2><p>Regra: uma lista de VLANs, cada uma com número de 1 a 4094 e nome, sem repetir.</p>${ta("eT",5,"Lista de VLANs em JSON")}${bt("e",["Certa","VLAN 5000","Texto e falta","Repetida"])}${rc("eOut")}</div>`,init:initAnim},
+info:`<div class="card"><h2>Lado a lado</h2><table><tr><th></th><th>JSON</th><th>XML</th><th>YAML</th></tr><tr><td>Estrutura</td><td>{ } e [ ]</td><td>etiquetas</td><td>recuo e hífen</td></tr><tr><td>Comentário</td><td>não tem</td><td><code>&lt;!-- --&gt;</code></td><td><code>#</code></td></tr><tr><td>Onde</td><td>REST, RESTCONF</td><td>NETCONF</td><td>Ansible</td></tr></table></div>
+<div class="card"><h2>Quando usar aspas no YAML</h2><ul class="lis"><li>palavras como yes, no, on, off</li><li>versões: "1.10"</li><li>códigos com zero na frente: "010"</li><li>horas: "22:30"</li><li>textos com dois-pontos e espaço</li></ul></div>
+<div class="card"><h2>Trocas no XML</h2><table><tr><td><code>&amp;</code></td><td><code>&amp;amp;</code></td></tr><tr><td><code>&lt;</code></td><td><code>&amp;lt;</code></td></tr></table></div>`,
+sim:{titulo:"Simulação: a mesa dos arquivos quebrados",intro:"O que aconteceu?",fim:"Escrita, tipo e sentido: confira os três.",casos:[
+{p:"📄 O JSON foi copiado de um editor de texto e falha na linha 1. As aspas parecem inclinadas.",o:["Trocar por aspas retas","Tirar todas as aspas"],c:0,e:"Aspas curvas são outro caractere."},
+{p:"👻 O arquivo parece perfeito, mas o Python reclama de \"Unexpected UTF-8 BOM\".",o:["Salvar em UTF-8 sem BOM","Apagar a primeira chave"],c:0,e:"Há uma marca invisível no começo."},
+{p:"🔌 No arquivo YAML, a porta tem modo: off. O programa recebeu falso.",o:["Escrever \"off\" entre aspas","Escrever OFF"],c:0,e:"Em maiúsculas também vira falso."},
+{p:"🔢 A versão 1.10 aparece no relatório como 1.1.",o:["Faltaram aspas","O relatório arredondou por gentileza"],c:0,e:"Sem aspas, é um número."},
+{p:"🧭 O programa dá KeyError em \"IPv4\". No arquivo está \"ipv4\".",o:["As maiúsculas contam","O arquivo está corrompido"],c:0,e:"O nome tem de ser idêntico."},
+{p:"📐 Um colega alinhou o YAML com a tecla Tab.",o:["Trocar por espaços","Trocar por dois Tabs"],c:0,e:"Tab é proibido no recuo."},
+{p:"🏷️ O XML traz &lt;nome&gt;R1&lt;/Nome&gt;.",o:["Fechar com a mesma grafia","Está certo"],c:0,e:"O XML diferencia maiúsculas."},
+{p:"✅ O leitor aceitou o arquivo, mas a VLAN é 5000.",o:["Faltou validar com um esquema","Se leu, pode aplicar"],c:0,e:"O leitor só vê a escrita."}]},
+quiz:[
+{p:"Em JSON, uma lista fica entre:",o:["Colchetes","Parênteses","Chaves"],c:0,e:"As chaves guardam a ficha, com nomes e valores."},
+{p:"Qual destes é JSON válido?",o:["{\"ativo\": true}","{'ativo': true}","{\"ativo\": True}"],c:0,e:"Aspas duplas nos nomes, e true em minúsculas."},
+{p:"Qual formato usa o recuo para mostrar a estrutura?",o:["YAML","JSON","XML"],c:0,e:"No JSON e no XML, o recuo só ajuda a leitura."},
+{p:"O NETCONF troca dados em:",o:["XML","YAML","CSV"],c:0,e:"O RESTCONF é que aceita JSON ou XML."},
+{p:"O primeiro item de uma lista está na posição:",o:["0","1","-1"],c:0,e:"O segundo está na posição 1."},
+{p:"\"true\", entre aspas, é um:",o:["Texto","Booleano","Número"],c:0,e:"Sem aspas, seria um booleano."},
+{p:"Qual formato não aceita comentários?",o:["JSON","YAML","XML"],c:0,e:"No YAML usa-se #; no XML, uma marca própria."},
+{p:"No YAML 1.1, no sem aspas vira:",o:["Falso","Texto","Zero"],c:0,e:"Ele lê como não. Com aspas, continua texto."},
+{p:"Quantas etiquetas raiz um XML pode ter?",o:["Uma","Duas","Quantas quiser"],c:0,e:"Tudo o que existe no arquivo fica dentro dela."},
+{p:"Um esquema serve para:",o:["Conferir campos, tipos e faixas","Compactar o arquivo","Desenhar a topologia"],c:0,e:"O leitor comum só confere a escrita."}],
+flash:[["Dado estruturado","Informação com nome e tipo."],["JSON","Fichas { } e listas [ ]."],["Objeto","Pares de nome e valor."],["Array","O nome em inglês da lista."],["null","Nenhum valor."],["XML","Dados entre etiquetas."],["Raiz","A etiqueta que envolve todas."],["&amp;","O sinal & escrito em XML."],["YAML","Estrutura feita com recuo."],["# no YAML","Começa um comentário."],["Índice","A posição na lista, a partir de 0."],["KeyError","O nome pedido não existe."],["Esquema","As regras do conteúdo."],["BOM","Marca invisível no início do arquivo."],["json.tool","Conferidor de JSON do Python."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Quebre e conserte</h2>
+<ol class="passos"><li>Crie uma pasta e salve nela <code>vlans.json</code>, em UTF-8, com este conteúdo:</li></ol>
+<pre class="mono">[
+  {"vlan": 10, "nome": "USUARIOS"},
+  {"vlan": 5000, "nome": "VOZ"},
+  {"vlan": "30"}
+]</pre>
+<ol class="passos" start="2"><li>No terminal, dentro da pasta, rode <code>python -m json.tool vlans.json</code>. O arquivo aparece arrumado: a escrita está certa.</li><li>Ponha uma vírgula depois do último <code>}</code>, salve e rode de novo. Deve aparecer um erro com linha e coluna.</li><li>Tire a vírgula.</li></ol></div>
+<div class="card"><h2>2. Agora, o sentido</h2><ol class="passos"><li>Salve como <code>esquema.py</code>:</li></ol><pre class="mono">${esc(PY)}</pre><ol class="passos" start="2"><li>Rode <code>python esquema.py</code>.</li><li>Corrija o arquivo até zerar os erros.</li></ol>
+<p><b>Resultado esperado:</b> na primeira vez, <code>erros: 3</code>: a VLAN 5000, a VLAN "30" em texto e o nome que falta.</p></div>
+<div class="card"><h2>3. No papel</h2><p>a) Escreva em YAML: o equipamento SW1 tem as VLANs 10 e 20. b) Nos dados da ferramenta "Siga o caminho", qual é o caminho até o nome da segunda interface? c) Por que <code>versao: 1.10</code> é perigoso?</p>
+<details><summary>Gabarito</summary><pre class="mono">equipamento: SW1
+vlans:
+  - 10
+  - 20</pre><p>b) <code>["interfaces"][1]["nome"]</code>. c) Sem aspas, é lido como o número 1.1.</p></details>
+<h3>Critério de aprovação</h3><p>O programa chegando a <code>erros: 0</code> e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

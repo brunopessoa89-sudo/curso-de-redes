@@ -1,0 +1,22 @@
+/* Roteiro da videoaula 10.2: uma lista de frases por slide. É a legenda e, por ferramentas/falado.cjs, o texto da narração.
+   Mudou uma frase? O áudio daquele slide precisa ser gerado de novo. */
+(function(r){const R=[
+["Olá! Quando você abre um vídeo, ele quase sempre vem de uma cópia perto de você.","Nesta aula, você vai entender cookies e cache, e calcular o alívio no enlace.","Vai ver também como o vídeo se adapta à rede e como funciona o par a par."],
+["Pense na padaria do bairro, que guarda um estoque.","Só o que falta vem da fábrica.","Se a fábrica abre depósitos em cada cidade, temos uma CDN.","O limite da comparação: a cópia digital não acaba, mas pode ficar velha."],
+["O HTTP não tem memória, e o cookie resolve isso.","O servidor responde com um valor.","O navegador guarda esse valor, e o servidor guarda a sessão.","Nos pedidos seguintes, o navegador devolve o cookie e é reconhecido."],
+["Veja um cookie do nosso teste.","Primeiro, o nome e o valor.","Depois, a marca que impede os scripts da página de lerem o cookie.","Por fim, a validade: seiscentos segundos.","Sem ele, o servidor respondeu quatrocentos e um: não autorizado."],
+["Quem decide o que pode ser guardado é o servidor.","Max age diz por quantos segundos a cópia vale.","No cache engana: pode guardar, mas precisa perguntar antes de usar.","No store é que proíbe guardar.","E private limita a cópia ao navegador do próprio usuário."],
+["Como o cache sabe se a cópia ainda vale?","Na primeira vez, ele guarda o objeto e a etiqueta de versão.","Depois, pergunta: ainda é a versão um?","Se for, vem trezentos e quatro, sem corpo, e ele usa a cópia.","Se mudou, vem o objeto novo."],
+["Quatro códigos aparecem nesse assunto.","Trezentos e quatro: nada mudou, use a cópia.","Quatrocentos e doze: a condição falhou em outro tipo de pedido.","Duzentos e seis traz só um pedaço do arquivo, e quatrocentos e dezesseis avisa que o pedaço não existe.","Nem todo servidor entrega pedaços: o do nosso teste mandou tudo."],
+["Quanto um cache alivia?","Sem cache, passam noventa dos cem megabits: a fila cresce.","Suponha que quarenta por cento dos pedidos sejam atendidos pela cópia.","Agora passam cinquenta e quatro, e sobra folga."],
+["Vamos à conta: noventa objetos de um megabit por segundo são noventa megabits por segundo.","Só sessenta por cento saem: cinquenta e quatro.","O tempo médio cai para cento e oitenta e quatro milissegundos.","E ninguém precisou comprar mais banda."],
+["Agora, o vídeo.","Ele é cortado em pedaços de poucos segundos.","Cada pedaço existe em várias taxas.","O cliente mede a vazão antes de cada pedido.","Se ela cai, ele pede o próximo pedaço numa taxa menor."],
+["E se ele não trocasse?","O vídeo gasta três megabits por segundo, chegam só dois, e há vinte segundos de reserva.","A cada segundo, a reserva perde um terço de segundo.","Em sessenta segundos, ela acaba e o vídeo trava.","Por isso, o cliente baixa a taxa antes disso."],
+["Como a CDN escolhe o servidor?","Muitas vezes, pelo DNS: o usuário pergunta ao resolvedor.","A CDN enxerga o endereço do resolvedor, e não o do usuário.","Se o resolvedor está longe, o usuário pode ser mandado para longe.","Uma extensão permite informar parte do endereço do cliente."],
+["No par a par, quem recebe também envia.","Com um servidor só, ele precisa mandar uma cópia para cada um.","No par a par, soma-se o envio de todos.","Nas fórmulas, F é o tamanho do arquivo e N é o número de pares.","No BitTorrent, o arquivo vai em pedaços, e o mais raro vem primeiro."],
+["Veja com números.","Um gigabit para cem pares, e um servidor que envia a cem megabits por segundo.","Só com o servidor, mil segundos.","Com a ajuda dos pares, cerca de cento e sessenta e sete."],
+["Do sintoma à causa.","Página antiga num computador só: cache do navegador.","Página antiga para todos: cache da CDN ou do proxy.","Vídeo que muda de qualidade: a vazão está instável.","E endereços diferentes em cada resolvedor são normais com CDN."],
+["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
+["Vamos recapitular.","O cookie dá memória ao HTTP.","Trezentos e quatro quer dizer: a sua cópia ainda vale.","O cache alivia o enlace sem comprar banda.","No vídeo, quem escolhe a taxa é o cliente.","Na próxima aula, o DNS. Até lá!"]
+];
+if(typeof module!=="undefined")module.exports={R};else r.ROTEIRO={R}})(this);

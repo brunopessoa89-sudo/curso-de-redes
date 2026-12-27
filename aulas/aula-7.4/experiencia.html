@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const ip4=s=>{const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);if(!m)return null;const o=m.slice(1).map(Number);if(o.some(x=>x>255))return null;return((o[0]<<24)>>>0)+(o[1]<<16)+(o[2]<<8)+o[3]};
+const pareceMascara=w=>{if(w===0)return false;const inv=(~w)>>>0;return((w&(w+1))>>>0)!==0&&((inv&(inv+1))>>>0)===0&&(w>>>24)===255};
+const contigua=w=>((w&(w+1))>>>0)===0;
+const nome=s=>{const m=String(s).trim().match(/^([a-z]+)[\s]*([\d/.:]+)$/i);if(!m)return null;const p=m[1].toLowerCase();
+ const pre=p.startsWith("lo")?"Lo":p.startsWith("g")?"G":p.startsWith("f")?"F":p.startsWith("t")?"Te":p.startsWith("s")?"S":p.startsWith("e")?"E":null;return pre?pre+m[2]:null};
+const PAPEL={transito:"trânsito",trânsito:"trânsito",lan:"LAN",loop:"loopback",loopback:"loopback",isp:"provedor",provedor:"provedor"};
+
+function confere(ti,tc){const E=[],I=[],N=[];let pDef=false;const pas=new Set(),nopas=new Set();let rid=null;
+ ti.split(/\n/).forEach((l,k)=>{l=l.trim();if(!l)return;const p=l.split(/\s+/);
+  const n=nome(p[0]);if(!n){E.push(`Interface, linha ${k+1}: nome não reconhecido (${p[0]}). Use G0/0, Gi0/1, Lo0, S0/0/0…`);return}
+  const q=(p[1]||"").split("/");if(q.length!==2||ip4(q[0])===null||!/^\d+$/.test(q[1])||+q[1]<8||+q[1]>32){E.push(`Interface ${n}: escreva o endereço como 10.0.123.1/24.`);return}
+  if(I.some(x=>x.n===n)){E.push(`Interface ${n} repetida.`);return}
+  const pap=p[2]?PAPEL[p[2].toLowerCase()]:(n.startsWith("Lo")?"loopback":"");if(p[2]&&!pap){E.push(`Interface ${n}: o papel é transito, lan, loop ou isp.`);return}
+  I.push({n,ip:q[0],pref:+q[1],v:ip4(q[0]),pap})});
+ tc.split(/\n/).forEach((l,k)=>{l=l.trim();if(!l||l.startsWith("!"))return;let m;
+  if(/^router ospf \d+$/i.test(l))return;
+  if(m=l.match(/^router-id\s+(\S+)$/i)){if(ip4(m[1])===null)E.push(`Linha ${k+1}: router-id no formato IPv4.`);else rid=m[1];return}
+  if(m=l.match(/^network\s+(\S+)\s+(\S+)\s+area\s+(\S+)$/i)){const a=ip4(m[1]),w=ip4(m[2]);
+   if(a===null||w===null){E.push(`Linha ${k+1}: network &lt;endereço&gt; &lt;curinga&gt; area &lt;n&gt;, com endereços IPv4.`);return}
+   if(!/^\d+$/.test(m[3])&&ip4(m[3])===null){E.push(`Linha ${k+1}: a área é um número ou um endereço como 0.0.0.1.`);return}
+   N.push({txt:l,a,w,area:m[3],k:k+1});return}
+  if(/^passive-interface\s+default$/i.test(l)){pDef=true;return}
+  if(m=l.match(/^(no\s+)?passive-interface\s+(.+)$/i)){const n=nome(m[2]);if(!n){E.push(`Linha ${k+1}: interface não reconhecida.`);return}(m[1]?nopas:pas).add(n);return}
+  if(/^(auto-cost|default-information)/i.test(l))return;
+  E.push(`Linha ${k+1}: comando não tratado aqui (${esc(l)}). Use network, passive-interface, router-id.`)});
+ if(!E.length&&!I.length)E.push("Liste pelo menos uma interface.");
+ if(E.length)return{erro:E};
+ const av=[];
+ N.forEach(x=>{if(pareceMascara(x.w))av.push(`<span class="ruim">Linha ${x.k}:</span> <span class="mono">${esc(x.txt)}</span> usa uma máscara de sub-rede no lugar da curinga. Ela exige o fim do endereço igual e deixa o começo "tanto faz": a curinga certa para essa ideia é <span class="mono">${(()=>{const inv=(~x.w)>>>0;return[inv>>>24,(inv>>>16)&255,(inv>>>8)&255,inv&255].join(".")})()}</span>.`);
+  else if(!contigua(x.w))av.push(`<span class="med">Linha ${x.k}:</span> curinga não contígua. É válida, mas difícil de ler; prefira blocos.`);
+  if(!pareceMascara(x.w)&&((x.a&x.w)>>>0)!==0)av.push(`<span class="med">Linha ${x.k}:</span> o endereço tem bits onde a curinga diz "tanto faz"; eles são ignorados.`)});
+ const linhas=I.map(i=>{const casa=N.filter(x=>(((i.v^x.a)&~x.w)>>>0)===0),areas=[...new Set(casa.map(x=>x.area))];
+  const passiva=pDef?!nopas.has(i.n):pas.has(i.n),no=casa.length>0;let sit=[];
+  if(!no){if(i.pap==="trânsito")sit.push('<span class="ruim">Fora do OSPF:</span> sem vizinhança por aqui.');else if(i.pap==="LAN")sit.push('<span class="ruim">Fora do OSPF:</span> a LAN não é anunciada.');else if(i.pap==="loopback")sit.push('<span class="med">Fora do OSPF:</span> a loopback de gerência não é anunciada.');else sit.push("Fora do OSPF.")}
+  else{if(areas.length>1)sit.push(`<span class="ruim">Casa com network de áreas diferentes (${areas.map(esc).join(", ")}):</span> deixe a interface com um só.`);else if(casa.length>1)sit.push("Casa com mais de um network, todos na mesma área.");
+   if(passiva&&i.pap==="trânsito")sit.push('<span class="ruim">Trânsito passiva:</span> a rede é anunciada, mas sem hellos não há vizinhança. No Lab 7.5, os dois vizinhos do R1 caíram no mesmo segundo.');
+   else if(!passiva&&i.pap==="provedor")sit.push('<span class="ruim">Enlace do provedor no OSPF, enviando hellos:</span> o provedor não roda o seu OSPF. No Lab 7.1, esse enlace ficou fora e a saída foi pela rota padrão.');
+   else if(!passiva&&i.pap==="LAN")sit.push('<span class="med">LAN enviando hellos:</span> qualquer equipamento da LAN poderia formar vizinhança. Deixe passiva.');
+   else if(!sit.length)sit.push('<span class="ok">OK</span>')}
+  return{i,casa,areas,passiva,no,sit}});
+ return{linhas,av,pDef,rid}}
+
+function lerSaida(txt){const R=[];
+ for(const bruta of txt.split(/\n/)){const l=bruta.replace(/\s+$/,"");if(!l.trim())continue;let m,t=l.trim(),ex;
+  if(/^(Neighbor ID|Interface\s+PID|Codes|Gateway of last resort|\s*[a-z]\s*-\s)/i.test(t)||/^[A-Z]\d* - /.test(t)||/^(R\d|Router)[\w-]*#/.test(t)){R.push([l,'<span class="muted">cabeçalho ou prompt</span>']);continue}
+  if(m=t.match(/^\d+\.\d+\.\d+\.\d+\/\d+ is (variably )?subnetted/)||/is (variably )?subnetted/.test(t)){R.push([l,"Linha de agrupamento: as rotas abaixo pertencem a esse bloco classful."]);continue}
+  if(m=t.match(/^(O\*?\s*(?:IA|E1|E2|N1|N2)?)\s+(\d+\.\d+\.\d+\.\d+(?:\/\d+)?)\s+\[(\d+)\/(\d+)\]\s+via\s+(\d+\.\d+\.\d+\.\d+)(?:,\s*([\d:hdwm]+))?(?:,\s*(\S+))?/)){
+   const c=m[1].replace(/\s/g,""),tipo=c.includes("IA")?"OSPF de <b>outra área</b> (LSA tipo 3)":/E1|E2/.test(c)?`OSPF <b>externa</b> (${c.includes("E1")?"E1: soma o custo interno":"E2: mantém o custo do ASBR"})`:/N1|N2/.test(c)?"externa de área NSSA (além do CCNA)":"OSPF <b>da mesma área</b>";
+   ex=`${tipo}${c.includes("*")?", candidata a rota padrão":""}. Destino ${esc(m[2])}; AD ${m[3]}${m[3]!=="110"?' <span class="med">(diferente de 110: alguém mudou a distância)</span>':""}, custo ${m[4]}; próximo salto ${esc(m[5])}${m[7]?`, saindo pela ${esc(m[7])}`:""}${m[6]?`; aprendida há ${esc(m[6])}`:""}.`;R.push([l,ex]);continue}
+  if(m=t.match(/^\[(\d+)\/(\d+)\]\s+via\s+(\d+\.\d+\.\d+\.\d+)/)){R.push([l,`Mais um próximo salto (${esc(m[3])}) com o mesmo custo ${m[2]}: ECMP.`]);continue}
+  if(m=t.match(/^(\d+\.\d+\.\d+\.\d+)\s+(\d+)\s+([A-Z0-9]+)\/\s*(DR|BDR|DROTHER|-)\s*(?:(\d\d:\d\d:\d\d)\s*)?(?:(\d+\.\d+\.\d+\.\d+)\s*)?(\S+)?$/)){
+   const est=m[3],pap=m[4],sig={FULL:"adjacência completa",["2WAY"]:"vizinhos que se listam, sem trocar bases",INIT:"recebeu hello, mas o vizinho ainda não o lista",EXSTART:"negociando a troca de DBD",EXCHANGE:"trocando DBDs",LOADING:"pedindo os LSAs que faltam",DOWN:"sem hellos"}[est]||"estado não reconhecido";
+   ex=`Vizinho de RID ${esc(m[1])}, prioridade ${m[2]}. <b>${est}</b>: ${sig}${est==="2WAY"&&pap==="DROTHER"?' (<span class="ok">normal entre DROTHERs</span>)':""}.${/EXSTART|EXCHANGE/.test(est)?' <span class="med">Se não sair daqui, suspeite de MTU (aula 7.3).</span>':""} Papel ${pap==="-"?"nenhum: enlace ponto a ponto, sem eleição":pap==="DROTHER"?"DROTHER":`<b>${pap}</b> do segmento`}${m[2]==="0"&&pap==="-"?" (por isso a prioridade aparece 0)":""}.${m[5]?` Dead em ${m[5]}: se chegar a zero sem hello, a vizinhança cai.`:""}${m[6]?` Endereço ${esc(m[6])}`:""}${m[7]?`, pela ${esc(m[7])}.`:""}`;R.push([l,ex]);continue}
+  if(m=t.match(/^(\S+)\s+(\d+)\s+(\S+)\s+(\d+\.\d+\.\d+\.\d+\/\d+)\s+(\d+)\s+(\S+)\s+(\d+)\/(\d+)$/)){
+   const[,inf,pid,ar,ipm,cu,st,f,c]=m,s={DR:"é o DR do segmento",BDR:"é o BDR",DROTH:"é DROTHER",P2P:"ponto a ponto, sem eleição",LOOP:"loopback",WAIT:inf.toLowerCase().startsWith("lo")?"estado WAIT":"esperando o wait timer antes de eleger",DOWN:"interface fora do ar",POINT_TO_POINT:"ponto a ponto"}[st]||"estado "+esc(st);
+   ex=`${esc(inf)} no processo ${pid}, área ${esc(ar)}, ${esc(ipm)}; custo <b>${cu}</b>; ${s}. Vizinhos: ${f} Full de ${c} contados.`;
+   if(+f<+c&&st==="DROTH")ex+=' <span class="med">Menos Full que contados:</span> num DROTHER, é normal se os que faltam forem outros DROTHERs (2-Way). Confira no show ip ospf neighbor.';
+   else if(+f<+c)ex+=' <span class="ruim">Há vizinho sem adjacência completa:</span> veja o show ip ospf neighbor.';
+   else if(+c===0&&/^(DR|BDR|DROTH)$/.test(st))ex+=' <span class="med">Nenhum vizinho contado.</span> No Packet Tracer 9.0.1 aparece 0/0 mesmo com vizinhos Full (Lab 7.1): confirme pelo show ip ospf neighbor.';
+   if(st==="WAIT"&&inf.toLowerCase().startsWith("lo"))ex+=' <span class="med">No Packet Tracer, a Lo0 aparece em WAIT (Lab 7.1).</span>';
+   R.push([l,ex]);continue}
+  R.push([l,'<span class="med">Linha não reconhecida.</span> O leitor entende show ip route ospf, show ip ospf neighbor e show ip ospf interface brief.'])}
+ return R}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const C=()=>{const o=$("cOut"),r=confere($("cI").value,$("cC").value);
+  if(r.erro){o.innerHTML=r.erro.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const eq=r.linhas.filter(x=>x.no&&x.areas.length===1).map(x=>`interface ${x.i.n}\n ip ospf 1 area ${x.areas[0]}`).join("\n");
+  const pv=r.linhas.filter(x=>x.no&&x.passiva).map(x=>x.i.n);
+  o.innerHTML=`${r.av.length?`<p style="margin:0 0 6px">${r.av.join("<br>")}</p>`:""}<div class="tw"><table><tr><th>Interface</th><th>Endereço</th><th>Network que casou</th><th>Hellos</th><th>Situação</th></tr>${r.linhas.map(x=>`<tr><td>${esc(x.i.n)}${x.i.pap?`<br><span class="muted">${x.i.pap}</span>`:""}</td><td class="mono">${esc(x.i.ip)}/${x.i.pref}</td><td class="mono">${x.casa.map(c=>esc(c.txt.replace(/^network\s+/i,""))).join("<br>")||"—"}</td><td>${!x.no?"—":x.i.n.startsWith("Lo")?"não (loopback)":x.passiva?"não (passiva)":"sim"}</td><td>${x.sit.join(" ")}</td></tr>`).join("")}</table></div>
+  <p style="margin:8px 0 0"><b>O mesmo, por interface:</b></p><pre class="cfg">router ospf 1${r.rid?`\n router-id ${esc(r.rid)}`:""}${r.pDef?`\n passive-interface default${r.linhas.filter(x=>x.no&&!x.passiva).map(x=>`\n no passive-interface ${x.i.n}`).join("")}`:pv.map(n=>`\n passive-interface ${n}`).join("")}\n${esc(eq)||"! nenhuma interface entra"}${r.linhas.filter(x=>x.areas.length>1).map(x=>`\n! ${x.i.n}: escolha uma área só`).join("")}</pre>`};
+ ["cI","cC"].forEach(i=>$(i).oninput=C);
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const[x,y]=b.dataset.c.split("##");$("cI").value=x.split("|").join("\n");$("cC").value=y.split("|").join("\n");C()});
+ document.querySelector("[data-c]").click();
+ const L=()=>{const o=$("lOut"),t=$("lT").value;if(!t.trim()){o.innerHTML='<span class="med">Cole uma saída.</span>';return}
+  if(t.length>6000){o.innerHTML='<span class="ruim">Saída longa demais: cole até 6.000 caracteres.</span>';return}
+  o.innerHTML=`<div class="tw"><table><tr><th>Linha</th><th>Leitura</th></tr>${lerSaida(t).map(([l,e])=>`<tr><td class="mono" style="white-space:pre">${esc(l.trim())}</td><td>${e}</td></tr>`).join("")}</table></div>`};
+ $("lT").oninput=L;
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{$("lT").value=b.dataset.l.split("|").join("\n");L()});
+ document.querySelector("[data-l]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.4 — Configuração do OSPFv2 em área única",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.1 e 3.3 · Conteúdo da aula; medições dos Labs 7.1 e 7.5",
+deck:window.DECK,
+mapa:{centro:["Configurar","OSPFv2"],ramos:[["Processo",["router ospf 1 (local)","router-id","auto-cost igual"]],["Interfaces",["network + curinga","ip ospf 1 area 0","não use máscara"]],["Passivas",["LANs sem hellos","default + exceções","trânsito nunca"]],["Tipos",["ponto a ponto","nas duas pontas","sem DR"]],["Rota padrão",["estática no R2","default-information","O*E2 nos outros"]],["Verificar",["neighbor","interface brief","route ospf"]]]},
+anim:{html:`<div class="card"><h2>Quais interfaces entram no OSPF?</h2>
+<div class="form"><label for="cI">Interfaces</label><textarea id="cI" rows="4" spellcheck="false"></textarea>
+<label for="cC">Configuração</label><textarea id="cC" rows="6" spellcheck="false"></textarea></div>
+<p class="muted" style="margin:4px 0 0">Interfaces: nome, endereço/prefixo e, se quiser, o papel (transito, lan, loop ou isp). Configuração: network, passive-interface, router-id.</p>
+<div class="ops"><button class="btn sec" data-c="G0/0 10.0.123.1/24 transito|G0/1 10.1.1.1/24 lan|Lo0 10.255.0.1/32 loop##router ospf 1|router-id 1.1.1.1|network 10.0.123.0 0.0.0.255 area 0|network 10.1.1.0 0.0.0.255 area 0|network 10.255.0.1 0.0.0.0 area 0|passive-interface g0/1">R1 da aula</button><button class="btn sec" data-c="G0/0 10.0.123.1/24 transito|G0/1 10.1.1.1/24 lan|Lo0 10.255.0.1/32 loop##router ospf 1|network 10.0.123.0 0.0.0.255 area 0|network 10.1.1.0 255.255.255.0 area 0|passive-interface g0/1">Máscara no lugar</button><button class="btn sec" data-c="G0/0 10.0.123.1/24 transito|G0/1 10.1.1.1/24 lan|Lo0 10.255.0.1/32 loop##router ospf 1|router-id 1.1.1.1|network 10.0.123.0 0.0.0.255 area 0|network 10.1.1.0 0.0.0.255 area 0|network 10.255.0.1 0.0.0.0 area 0|passive-interface g0/0">Lab 7.5: Falha 3</button><button class="btn sec" data-c="G0/0 10.0.34.2/30 transito|G0/1 10.4.4.1/24 lan|Lo0 10.255.0.4/32 loop##router ospf 1|router-id 4.4.4.4|passive-interface default|no passive-interface g0/0|network 10.0.0.0 0.255.255.255 area 0">R4 com default</button><button class="btn sec" data-c="G0/0 10.0.123.2/24 transito|G0/1 203.0.113.2/30 isp|Lo0 10.255.0.2/32 loop##router ospf 1|router-id 2.2.2.2|network 0.0.0.0 255.255.255.255 area 0">R2: network tudo</button><button class="btn sec" data-c="G0/0 10.0.123.1/24 transito|G0/1 10.1.1.1/24 lan##router ospf 1|network 10.0.0.0 0.255.255.255 area 0|network 10.1.1.0 0.0.0.255 area 1">Duas áreas</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div></div>
+<div class="card"><h2>Leitor de saídas</h2>
+<div class="form"><label for="lT">Saída</label><textarea id="lT" rows="6" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-l="Neighbor ID     Pri   State           Dead Time   Address         Interface|2.2.2.2           1   FULL/BDR        00:00:34    10.0.123.2      GigabitEthernet0/0|3.3.3.3           1   FULL/DR         00:00:38    10.0.123.3      GigabitEthernet0/0">Aula: vizinhos</button><button class="btn sec" data-l="O*E2  0.0.0.0/0 [110/1] via 10.0.123.2, 00:05:12, GigabitEthernet0/0|      10.0.0.0/8 is variably subnetted, ...|O        10.0.34.0/30 [110/200] via 10.0.123.3, 00:05:12, GigabitEthernet0/0|O        10.4.4.0/24 [110/300] via 10.0.123.3, 00:05:12, GigabitEthernet0/0">Aula: rotas</button><button class="btn sec" data-l="Interface    PID   Area   IP Address/Mask    Cost  State Nbrs F/C|Lo0          1     0      10.255.0.3/32      1     LOOP  0/0|Gi0/1        1     0      10.0.34.1/30       100   P2P   1/1|Gi0/0        1     0      10.0.123.3/24      100   DR    2/2">Exemplo 7.4.1</button><button class="btn sec" data-l="O*E2 0.0.0.0/0 [110/1] via 10.0.123.2, 00:00:13, GigabitEthernet0/0|O 10.4.4.0 [110/2100] via 10.0.123.3">Lab 7.1: rotas medidas</button><button class="btn sec" data-l="4.4.4.4  0  FULL/ -  10.0.34.2  GigabitEthernet0/1|1.1.1.1  255  FULL/DR|2.2.2.2  1  FULL/BDR">Lab 7.1: vizinhos do R3</button><button class="btn sec" data-l="2.2.2.2           1   EXSTART/BDR     00:00:33    10.0.123.2      GigabitEthernet0/0">Preso em EXSTART</button></div>
+<div class="reco" id="lOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">"Aula" e "Exemplo 7.4.1" são saídas ilustrativas do texto; "Lab 7.1" são linhas medidas no Packet Tracer 9.0.1, como registradas na ficha (algumas sem todas as colunas).</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Curingas</h2><table><tr><th>Prefixo</th><th>Curinga</th></tr><tr><td>/32</td><td class="mono">0.0.0.0</td></tr><tr><td>/30</td><td class="mono">0.0.0.3</td></tr><tr><td>/24</td><td class="mono">0.0.0.255</td></tr><tr><td>/16</td><td class="mono">0.0.255.255</td></tr><tr><td>/8</td><td class="mono">0.255.255.255</td></tr></table></div>
+<div class="card"><h2>Bloco mínimo</h2><pre class="cfg">router ospf 1
+ router-id 1.1.1.1
+ auto-cost reference-bandwidth 100000
+ passive-interface default
+ no passive-interface g0/0
+interface g0/0
+ ip ospf 1 area 0</pre></div>
+<div class="card"><h2>Verificar, nesta ordem</h2><table><tr><th>1</th><td class="mono">show ip ospf neighbor</td></tr><tr><th>2</th><td class="mono">show ip ospf interface brief</td></tr><tr><th>3</th><td class="mono">show ip protocols</td></tr><tr><th>4</th><td class="mono">show ip route ospf</td></tr></table></div>`,
+sim:{titulo:"Simulação: encontre o detalhe",intro:"Escolha a melhor resposta.",fim:"Curinga, passiva e RID: confira sempre.",casos:[
+{p:"🧩 network 10.1.1.0 255.255.255.0 area 0 e a LAN não aparece.",o:["Máscara no lugar da curinga","Área errada"],c:0,e:"O certo é 0.0.0.255."},
+{p:"🔇 Os vizinhos do R1 sumiram depois de mexer nas passivas.",o:["A interface de trânsito ficou passiva","Faltou default-information"],c:0,e:"Medido no Lab 7.5."},
+{p:"🌐 default-information originate no R2, e nada de O*E2 nos outros.",o:["Falta a rota padrão no próprio R2","Falta network 0.0.0.0"],c:0,e:"Medido no Lab 7.1."},
+{p:"🔢 router ospf 1 no R1 e router ospf 10 no R2.",o:["Funciona: o número é local","Não formam vizinhança"],c:0,e:"A área é que precisa coincidir."},
+{p:"🏢 Roteador de acesso com 40 interfaces de usuário.",o:["passive-interface default e liberar o trânsito","40 comandos passive-interface"],c:0,e:"Mais seguro e mais curto."},
+{p:"🔗 ip ospf network point-to-point só numa ponta.",o:["Configure nas duas","Basta uma"],c:0,e:"Os tipos precisam combinar."},
+{p:"📋 Quero ver as interfaces passivas e a referência de banda.",o:["show ip protocols","show ip ospf neighbor"],c:0,e:"Lista passivas e referência."},
+{p:"🆔 O RID mudou depois de um reload.",o:["Faltou router-id","Faltou auto-cost"],c:0,e:"Sem router-id, vem das interfaces."}]},
+quiz:[
+{p:"Curinga para uma /30:",o:["0.0.0.3","255.255.255.252","0.0.0.4"],c:0,e:"A máscara termina em 252, e 255 − 252 = 3."},
+{p:"Curinga para um endereço exato:",o:["0.0.0.0","255.255.255.255","0.0.0.1"],c:0,e:"Todos os bits em 0: tudo tem que ser igual."},
+{p:"O número em router ospf 1:",o:["É local","Precisa ser igual nos vizinhos","É a área"],c:0,e:"O vizinho pode usar outro. A área é que precisa ser a mesma."},
+{p:"passive-interface:",o:["Anuncia a rede sem enviar hellos","Tira a rede do OSPF","Desliga a interface"],c:0,e:"A rede continua sendo anunciada; só não há hellos nem vizinhos por ela."},
+{p:"Equivalente a network por interface:",o:["ip ospf 1 area 0","ospf enable","router ospf area 0"],c:0,e:"O comando vai dentro da interface."},
+{p:"default-information originate exige:",o:["Rota padrão no próprio roteador (sem always)","Área stub","ip ospf cost"],c:0,e:"A opção always dispensa essa condição."},
+{p:"Comando que mostra passivas e referência:",o:["show ip protocols","show ip route","show ip ospf database"],c:0,e:"Ele também mostra o RID e as redes anunciadas."},
+{p:"Em O*E2 [110/1], o 1 é:",o:["O custo informado pelo ASBR","A AD","O número de saltos"],c:0,e:"Na E2, o caminho interno não é somado."},
+{p:"Lab 7.1 (PT): custo até a LAN-D:",o:["2100","300","110"],c:0,e:"1000 do segmento, 100 do enlace R3–R4 e 1000 da LAN-D."},
+{p:"Primeiro comando de verificação:",o:["show ip ospf neighbor","show ip ospf database","debug ip ospf adj"],c:0,e:"Sem vizinhos, não há rotas OSPF aprendidas."}],
+flash:[["network","Ativa por curinga."],["Curinga","Inverso da máscara."],["0.0.0.0","Endereço exato."],["ip ospf 1 area 0","Por interface."],["router ospf 1","Número local."],["router-id","Fixe sempre."],["auto-cost","Mesmo valor em todos."],["passive-interface","Anuncia, sem hellos."],["passive default","Tudo passivo, libere o trânsito."],["point-to-point","Nas duas pontas."],["default-information originate","Precisa da padrão local."],["O*E2","Padrão externa."],["show ip protocols","Passivas e referência."],["F/C","Full / contados."],["Ordem","Vizinhos, interfaces, rotas."]],
+pratica:{aba:"Lab 7.1",html:`<div class="card"><h2>Lab 7.1 — a configuração</h2>
+<p class="aviso"><b>Situação:</b> executado no Packet Tracer 9.0.1 em 03/12/2026 e aprovado. Cinco 2911, um 2960 e dois PCs. A parte de eleição está na aula 7.3; aqui, a configuração. Ficha: <span class="mono">etapa3/fichas/lab-7.1.md</span>.</p>
+<ol><li>Endereços e loopbacks (10.255.0.N/32) nos cinco roteadores.</li>
+<li>R1 com <span class="mono">network</span> (bloco desta aula); R2 e R3 seguindo o modelo; R4 por interface, com ponto a ponto no R3–R4.</li>
+<li><span class="mono">auto-cost reference-bandwidth 100000</span> em todos (observe o aviso).</li>
+<li>Rota padrão no R2 e rota de volta no ISP.</li>
+<li>Verificação na ordem: vizinhos, interfaces, rotas. Teste do PC-A ao PC-D e ao 198.51.100.1.</li></ol>
+<table><tr><th>Item</th><th>Medido no PT</th></tr><tr><td>Rota padrão no R1</td><td class="mono">O*E2 0.0.0.0/0 [110/1] via 10.0.123.2</td></tr><tr><td>LAN-D no R1</td><td class="mono">[110/2100] via 10.0.123.3</td></tr><tr><td>Pings</td><td>3 de 4 (o primeiro se perde no ARP); TTL 125 e 253</td></tr><tr><td>Sem a estática no R2</td><td>O O*E2 some do R1</td></tr><tr><td>interface brief</td><td>Lo0 em WAIT; segmento com F/C 0/0 mesmo com vizinhos Full</td></tr></table>
+<h3>Critério de aprovação</h3><p>Os pings funcionando, a soma do custo 2100 interface por interface e a explicação de cada linha do <span class="mono">show ip route ospf</span>.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+.mar{display:block;margin-top:6px;font-size:14px}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,9}$/.test(String(s).trim())?+s:NaN;
+
+/* ---------- 1. API simulada ---------- */
+const NOMES={200:"OK",201:"Created",204:"No Content",400:"Bad Request",401:"Unauthorized",404:"Not Found",405:"Method Not Allowed",409:"Conflict",415:"Unsupported Media Type"};
+const CT="Content-Type: application/json",INI=()=>new Map([[10,{nome:"USUARIOS",nota:"andar 1"}]]);
+function pede(S,q){const r=(c,b,h=[])=>({c,b:b===undefined?"":JSON.stringify(b),h:b===undefined?h:[CT,...h],S});
+ if(!q.t)return r(401,{erro:"falta o token"},["WWW-Authenticate: Bearer"]);
+ const p=q.p.trim().split("?")[0].replace(/^\/+|\/+$/g,"").split("/");if(p[0]!=="vlans"||p.length>2)return r(404,{erro:"caminho desconhecido"});
+ const col=p.length===1,n=/^\d{1,9}$/.test(p[1]||"")?+p[1]:0,f=k=>({vlan:k,...S.get(k)});
+ if(col&&!["GET","POST"].includes(q.m))return r(405,{erro:"método não aceito aqui"},["Allow: GET, POST"]);
+ if(!col&&q.m==="POST")return r(405,{erro:"método não aceito aqui"},["Allow: GET, PUT, PATCH, DELETE"]);
+ if(q.m==="GET")return col?r(200,[...S.keys()].map(f)):S.has(n)?r(200,f(n)):r(404,{erro:"VLAN não encontrada"});
+ if(q.m==="DELETE"){if(!S.has(n))return r(404,{erro:"VLAN não encontrada"});S=new Map(S);S.delete(n);return{...r(204),S}}
+ if(!q.j)return r(415,{erro:"use Content-Type: application/json"});
+ let b;try{b=JSON.parse(q.b)}catch{return r(400,{erro:"JSON inválido"})}
+ if(b===null||typeof b!=="object"||Array.isArray(b))return r(400,{erro:"o corpo precisa ser uma ficha"});
+ const e=Object.keys(b).find(k=>!["vlan","nome","nota"].includes(k));if(e!==undefined)return r(400,{erro:`campo desconhecido: ${e}`});
+ for(const k of["nome","nota"])if(k in b&&(typeof b[k]!=="string"||!b[k]))return r(400,{erro:`${k} precisa ser texto`});
+ const v=col?b.vlan:n;if(!Number.isInteger(v)||v<1||v>4094)return r(400,{erro:"vlan precisa ir de 1 a 4094"});
+ if(!col&&"vlan"in b&&b.vlan!==n)return r(400,{erro:"a VLAN do corpo difere da do endereço"});
+ const g=(o,c,h)=>{S=new Map(S);S.set(v,o);return{...r(c,f(v),h),S}},d={...("nome"in b&&{nome:b.nome}),...("nota"in b&&{nota:b.nota})};
+ if(q.m==="PATCH")return S.has(v)?g({...S.get(v),...d},200):r(404,{erro:"VLAN não encontrada"});
+ if(!("nome"in b))return r(400,{erro:"falta o campo nome"});
+ if(q.m==="POST"&&S.has(v))return r(409,{erro:"a VLAN já existe"});
+ return S.has(v)?g(d,200):g(d,201,[`Location: /vlans/${v}`])}
+const temC=m=>["POST","PUT","PATCH"].includes(m);
+const cmd=q=>`curl.exe -i${q.m==="GET"?"":" -X "+q.m}${q.t?' -H "Authorization: Bearer $T"':""}${temC(q.m)?(q.j?' -H "Content-Type: application/json"':"")+' -d "@corpo.json"':""} "http://127.0.0.1:8000${"/"+q.p.trim().replace(/^\/+/,"").replace(/["`$\s]/g,"")}"`;
+
+/* ---------- 2. códigos ---------- */
+const COD={200:["Deu certo, com resposta.","Leia o corpo."],201:["Criado.","O endereço do novo recurso costuma vir em Location."],204:["Deu certo, sem corpo.","Não procure JSON: não há."],400:["O servidor não entendeu o pedido.","Confira o JSON e os campos. Repetir igual não adianta."],401:["Falta credencial válida.","Renove o token ou confira o cabeçalho."],403:["Entendido, mas recusado.","Com credencial enviada, em geral falta permissão. Não repita com a mesma."],404:["Não encontrado.","Confira o caminho, a versão da API e o identificador."],405:["O recurso existe, mas não aceita esse método.","Veja os aceitos no cabeçalho Allow."],409:["Conflito com o estado atual.","Leia o recurso e decida. Talvez ele já exista."],415:["Formato do corpo não aceito.","Confira o Content-Type."],429:["Pedidos demais.","Espere o tempo de Retry-After, se vier, e diminua o ritmo."],500:["Erro interno do servidor.","Registre e avise. Repita só o que puder repetir sem dano."],501:["O servidor não tem essa função.","Troque o método ou a versão."],502:["Um intermediário recebeu resposta ruim do servidor de trás.","Espere um pouco; o serviço pode estar subindo."],503:["Serviço indisponível no momento.","Espere o tempo de Retry-After, se vier."],504:["Um intermediário cansou de esperar o servidor de trás.","O pedido pode ter sido atendido: confira antes de repetir."]};
+function codigo(n){const k={1:["Informação","med"],2:["Sucesso","ok"],3:["Redirecionamento","med"],4:["Erro no pedido","ruim"],5:["Erro no servidor","ruim"]}[Math.floor(n/100)],g={1:["Resposta provisória.","A resposta final vem depois."],2:["Deu certo.","Leia a documentação para o detalhe."],3:["Há outro passo, em geral outro endereço.","Veja o cabeçalho Location."],4:["O pedido tem um problema.","Corrija antes de repetir."],5:["O servidor falhou.","Espere e tente com cuidado."]}[Math.floor(n/100)];return{k,d:COD[n]||g,sab:n in COD}}
+
+/* ---------- 3. repetição ---------- */
+const OPS={get:["GET /vlans/20","lê"],post:["POST /pedidos","cria um pedido novo, com número dado pelo servidor"],unico:["POST /vlans com a VLAN 20","cria; o servidor recusa repetida"],put:["PUT /vlans/20","põe a ficha inteira"],mais:["PATCH que acrescenta uma linha à nota","soma"],troca:["PATCH que troca o nome","troca"],del:["DELETE /vlans/20","apaga"]};
+function repete(op,volta,n){const ch=volta?n:n-1;return{ch,soma:op==="post"||op==="mais",q:op==="get"?null:op==="post"||op==="mais"?ch:op==="del"?0:ch?1:0,resp:n<2?null:op==="post"?"201":op==="unico"?(ch>1?"409":"201"):op==="put"?(ch>1?"200":"201"):op==="del"?(ch>1?"404":"204"):"200"}}
+
+/* ---------- 4. Base64 ---------- */
+const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+function de64(s){s=s.trim().replace(/^(authorization:\s*)?basic\s+/i,"");if(!/^[A-Za-z0-9+/]+={0,2}$/.test(s)||s.length%4)return null;try{return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)))}catch{return null}}
+
+/* ---------- 5. páginas ---------- */
+function paginas(t,p,l){const n=Math.max(1,Math.ceil(t/p));return{n,ult:t?t-(n-1)*p:0,esp:Math.ceil(n/l)-1,off:Array.from({length:Math.min(n,4)},(_,i)=>i*p)}}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>"),nf=x=>x.toLocaleString("pt-BR");
+ let S=INI();const q=()=>({m:$("aM").value,p:$("aP").value,b:$("aB").value,t:$("aT").checked,j:$("aJ").checked}),lista=()=>`<b>Guardado no servidor</b><pre class="mono">${esc([...S].map(([k,v])=>`${k}: ${JSON.stringify(v)}`).join("\n")||"(vazio)")}</pre>`,ve=()=>{$("aC").hidden=!temC($("aM").value)},manda=()=>{const x=q(),r=pede(S,x);S=r.S;$("aOut").innerHTML=`<pre class="mono">${esc(`${x.m} ${"/"+x.p.trim().replace(/^\/+/,"")}\n\n${r.c} ${NOMES[r.c]}${r.h.length?"\n"+r.h.join("\n"):""}${r.b?"\n\n"+r.b:""}`)}</pre><p style="margin:6px 0"><span class="${r.c<300?"ok":"ruim"}">${r.c}:</span> ${codigo(r.c).d.join(" ")}</p>${lista()}<b style="display:block;margin-top:8px">No PowerShell</b><pre class="mono">${esc(cmd(x))}</pre>`};
+ const PA=[["GET","/vlans","",1,1],["POST","/vlans",'{"vlan": 20, "nome": "VOZ", "nota": "andar 2"}',1,1],["PATCH","/vlans/20",'{"nome": "TELEFONIA"}',1,1],["PUT","/vlans/20",'{"nome": "TELEFONIA"}',1,1],["DELETE","/vlans/20","",1,1],["GET","/vlans","",0,1]];
+ document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const i=+b.dataset.a;if(i===6){S=INI();$("aOut").innerHTML=lista();return}const p=PA[i];$("aM").value=p[0];$("aP").value=p[1];$("aB").value=p[2];$("aT").checked=!!p[3];$("aJ").checked=!!p[4];ve();manda()});$("aM").onchange=ve;$("aGo").onclick=manda;document.querySelector("[data-a]").click();
+ const R2=()=>{const n=int($("cN").value);if(!(n>=100&&n<=599)){$("cOut").innerHTML=er(["Digite um código de 100 a 599."]);return}const r=codigo(n);$("cOut").innerHTML=`<span class="${r.k[1]}">${n} · ${r.k[0]}.</span> ${r.d[0]}<p style="margin:6px 0 0"><b>E agora:</b> ${r.d[1]}</p>${r.sab?"":`<p style="margin:6px 0 0">Este código não está na lista da página. A explicação vale para toda a família ${Math.floor(n/100)}xx.</p>`}`};$("cN").oninput=R2;const PC=[204,401,403,409,429,502];document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cN").value=PC[+b.dataset.c];R2()});document.querySelector("[data-c]").click();
+ const R3=()=>{const n=int($("rN").value),op=$("rO").value,v=$("rV").value==="1";if(!(n>=1&&n<=10)){$("rOut").innerHTML=er(["Tentativas: de 1 a 10."]);return}const r=repete(op,v,n),t=r.soma?op==="post"?`${r.q} pedido(s) criado(s)`:`a linha aparece ${r.q} vez(es)`:op==="get"?"nada mudou no servidor":op==="del"?(r.ch?"a VLAN 20 foi apagada":"a VLAN 20 ainda existe"):op==="troca"?(r.q?"o nome novo está lá":"o nome ainda é o antigo"):r.q?"uma VLAN 20":"nenhuma VLAN 20",ok=!r.soma||r.q<=1;$("rOut").innerHTML=`<p style="margin:0">Chegaram ao servidor: <b>${r.ch}</b> de ${n}. ${r.resp?`A última resposta que você viu: <b>${r.resp}</b>.`:"Você não viu resposta."}</p><p style="margin:6px 0 0"><b>Ficou assim:</b> ${t}.</p><p style="margin:6px 0 0">${n<2?`<span class="med">Você ainda não sabe se chegou.</span>`:ok?`<span class="ok">Sem efeito repetido.</span>`:`<span class="ruim">O efeito se repetiu.</span>`} ${r.soma?"Antes de repetir, confira com um GET.":op==="unico"?(r.resp==="409"?"O 409 aqui é boa notícia: o primeiro pedido tinha funcionado.":"Foi a regra do servidor que protegeu, não o POST."):op==="del"&&r.resp==="404"?"O 404 mostra que ela já não estava lá.":op==="troca"?"Um PATCH que só troca um valor pode ser repetido; a regra geral do PATCH não garante isso.":"Este método pode ser repetido."}</p>`};["rO","rV"].forEach(i=>$(i).onchange=R3);$("rN").oninput=R3;const PR=[["post","1",2],["post","0",2],["unico","1",2],["put","1",3],["del","1",2],["mais","1",3]];document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const p=PR[+b.dataset.r];$("rO").value=p[0];$("rV").value=p[1];$("rN").value=p[2];R3()});document.querySelector("[data-r]").click();
+ const R4=()=>{const u=$("bU").value,s=$("bS").value;$("bOut").innerHTML=u.includes(":")?er(["O nome de usuário não pode ter dois-pontos: ele separa o nome da senha."]):`<code>Authorization: Basic ${esc(b64(u+":"+s))}</code>`},R5=()=>{const d=de64($("bD").value);$("dOut").innerHTML=!$("bD").value.trim()?er(["Cole um texto em Base64."]):d===null?er(["Isto não é Base64 de um texto."]):`<span class="ruim">Aberto, sem chave nenhuma:</span> <code>${esc(d)}</code>`};["bU","bS"].forEach(i=>$(i).oninput=R4);$("bD").oninput=R5;$("bU").value="leitura";$("bS").value="exemplo";$("bD").value="QWxhZGRpbjpvcGVuIHNlc2FtZQ==";R4();R5();$("bGo").onclick=()=>{if($("bU").value.includes(":"))return;$("bD").value="Basic "+b64($("bU").value+":"+$("bS").value);R5()};
+ const R6=()=>{const t=int($("gT").value),p=int($("gP").value),l=int($("gL").value),E=[];if(!(t>=0&&t<=1e6))E.push("Itens: de 0 a 1000000.");if(!(p>=1&&p<=10000))E.push("Por página: de 1 a 10000.");if(!(l>=1&&l<=100000))E.push("Limite: de 1 a 100000 pedidos por minuto.");if(E.length){$("gOut").innerHTML=er(E);return}const r=paginas(t,p,l);$("gOut").innerHTML=`<p style="margin:0"><b>${nf(r.n)} pedido(s).</b> O último traz ${nf(r.ult)} item(ns).</p><pre class="mono">${r.off.map(o=>`?offset=${o}&amp;limit=${p}`).join("\n")}${r.n>4?"\n…":""}</pre><p style="margin:6px 0 0">${r.esp?`<span class="med">Não cabe num minuto só.</span> Será preciso esperar a virada do minuto ${nf(r.esp)} vez(es).`:`<span class="ok">Cabe no limite de um minuto.</span>`}${r.n>1?` Quem lê só a primeira página perde ${nf(t-p)} item(ns).`:""}</p>`};["gT","gP","gL"].forEach(i=>$(i).oninput=R6);const PG=[[5000,100,300],[5000,100,20],[80,100,60]];document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{["gT","gP","gL"].forEach((i,k)=>$(i).value=PG[+b.dataset.g][k]);R6()});document.querySelector("[data-g]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const se=(id,t,L)=>`<label for="${id}">${t}</label><select id="${id}">${L.map(([v,x])=>`<option value="${v}">${x}</option>`).join("")}</select>`;
+const ck=(id,t)=>`<label class="mar"><input type="checkbox" id="${id}"> ${t}</label>`;
+const rc=id=>`<div class="reco" id="${id}" aria-live="polite"></div>`;
+const PY=`import json, secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+TOKEN = secrets.token_hex(8)
+vlans = {10: "USUARIOS"}
+
+class API(BaseHTTPRequestHandler):
+    def responde(self, codigo, corpo=None, **cab):
+        dados = b"" if corpo is None else json.dumps(corpo).encode()
+        self.send_response(codigo)
+        if corpo is not None:
+            self.send_header("Content-Type", "application/json")
+        if codigo != 204:
+            self.send_header("Content-Length", str(len(dados)))
+        for nome, valor in cab.items():
+            self.send_header(nome, valor)
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def atende(self):
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        texto = self.rfile.read(tamanho)
+        if self.headers.get("Authorization") != "Bearer " + TOKEN:
+            return self.responde(401, {"erro": "falta o token"}, **{"WWW-Authenticate": "Bearer"})
+        partes = self.path.strip("/").split("/")
+        if partes[0] != "vlans" or len(partes) > 2:
+            return self.responde(404, {"erro": "caminho"})
+        if len(partes) == 1 and self.command == "GET":
+            return self.responde(200, [{"vlan": v, "nome": n} for v, n in vlans.items()])
+        if self.command in ("POST", "PUT"):
+            try:
+                nome = json.loads(texto)["nome"]
+                numero = json.loads(texto)["vlan"] if self.command == "POST" else int(partes[1])
+            except (ValueError, KeyError, TypeError, IndexError):
+                return self.responde(400, {"erro": "corpo ou caminho"})
+            if type(numero) is not int or not 1 <= numero <= 4094:
+                return self.responde(400, {"erro": "vlan de 1 a 4094"})
+            novo = numero not in vlans
+            if self.command == "POST" and not novo:
+                return self.responde(409, {"erro": "ja existe"})
+            vlans[numero] = nome
+            if novo:
+                return self.responde(201, {"vlan": numero, "nome": nome}, Location=f"/vlans/{numero}")
+            return self.responde(200, {"vlan": numero, "nome": nome})
+        if len(partes) == 1:
+            return self.responde(405, {"erro": "metodo"}, Allow="GET, POST")
+        numero = int(partes[1]) if partes[1].isdecimal() else 0
+        if numero not in vlans:
+            return self.responde(404, {"erro": "vlan"})
+        if self.command == "DELETE":
+            del vlans[numero]
+            return self.responde(204)
+        return self.responde(200, {"vlan": numero, "nome": vlans[numero]})
+
+    do_GET = do_POST = do_PUT = do_DELETE = atende
+
+print("token:", TOKEN, flush=True)
+HTTPServer(("127.0.0.1", 8000), API).serve_forever()`;
+const CL=`import json, os, urllib.request, urllib.error
+
+pedido = urllib.request.Request(
+    "http://127.0.0.1:8000/vlans", method="POST",
+    data=json.dumps({"vlan": 40, "nome": "CAMERAS"}).encode(),
+    headers={"Content-Type": "application/json",
+             "Authorization": "Bearer " + os.environ["LAB_TOKEN"]})
+try:
+    with urllib.request.urlopen(pedido, timeout=5) as r:
+        print("criada:", r.headers["Location"])
+except urllib.error.HTTPError as e:
+    print("já existia, tudo bem" if e.code == 409 else f"erro {e.code}")`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.3 — APIs REST",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 5.3 · CCST 5.4",
+deck:window.DECK,
+mapa:{centro:["API","REST"],ramos:[["Pedido",["endereço","método","cabeçalhos","corpo JSON"]],["Verbos",["GET","POST","PUT","PATCH","DELETE"]],["Resposta",["2xx","4xx","5xx"]],["Credencial",["token","básica","OAuth 2.0","chave de API"]],["Repetir",["idempotente","conferir com GET"]],["Volume",["páginas","429","Retry-After"]]]},
+anim:{html:`<div class="card"><h2>Converse com a API</h2>
+<div class="form">${se("aM","Método",["GET","POST","PUT","PATCH","DELETE"].map(x=>[x,x]))}${ci("aP","Endereço")}</div>
+<div id="aC"><label class="mar" for="aB">Corpo</label><textarea id="aB" class="mono larg" rows="2" spellcheck="false"></textarea>${ck("aJ","Enviar Content-Type: application/json")}</div>${ck("aT","Enviar o token")}
+<div class="ops"><button class="btn" id="aGo">Enviar</button></div>${bt("a",["Listar","Criar a 20","Corrigir o nome","Substituir","Apagar","Sem token","Zerar dados"])}${rc("aOut")}</div>
+<div class="card"><h2>E agora?</h2><div class="form">${ci("cN","Código recebido")}</div>${bt("c",["204","401","403","409","429","502"])}${rc("cOut")}</div>
+<div class="card"><h2>A resposta sumiu</h2>
+<div class="form">${se("rO","Pedido",Object.entries(OPS).map(([k,v])=>[k,v[0]]))}${se("rV","Na 1ª vez, perdeu-se",[["1","a resposta"],["0","o pedido"]])}${ci("rN","Tentativas")}</div>
+${bt("r",["Criar, e a resposta sumiu","Criar, e o pedido sumiu","Criar com proteção","Substituir","Apagar","Acrescentar"])}${rc("rOut")}</div>
+<div class="card"><h2>Abra o Base64</h2><p>Use só palavras inventadas, nunca uma senha sua.</p>
+<div class="form">${ci("bU","Usuário")}${ci("bS","Senha inventada")}</div>${rc("bOut")}<div class="ops"><button class="btn sec" id="bGo">Levar para baixo</button></div><label class="mar" for="bD">Texto para abrir</label><input id="bD" class="mono larg" autocomplete="off" spellcheck="false">${rc("dOut")}</div>
+<div class="card"><h2>Quantos pedidos?</h2>
+<div class="form">${ci("gT","Itens na lista")}${ci("gP","Itens por página")}${ci("gL","Limite de pedidos por minuto")}</div>${bt("g",["5.000 itens","Limite apertado","Uma página"])}${rc("gOut")}</div>`,init:initAnim},
+info:`<div class="card"><h2>Posso repetir?</h2><table><tr><th>Método</th><th>Faz</th><th>Repetir é seguro?</th></tr><tr><td>GET</td><td>lê</td><td>sim</td></tr><tr><td>PUT</td><td>substitui ou cria</td><td>sim</td></tr><tr><td>DELETE</td><td>apaga</td><td>sim</td></tr><tr><td>PATCH</td><td>altera uma parte</td><td>não garantido</td></tr><tr><td>POST</td><td>cria ou executa</td><td>não</td></tr></table></div>
+<div class="card"><h2>Cabeçalhos</h2><table><tr><td><code>Authorization</code></td><td>a sua credencial</td></tr><tr><td><code>Content-Type</code></td><td>o formato do que você manda</td></tr><tr><td><code>Accept</code></td><td>o formato que você quer</td></tr><tr><td><code>Location</code></td><td>onde está o que foi criado</td></tr><tr><td><code>Allow</code></td><td>os métodos aceitos</td></tr><tr><td><code>Retry-After</code></td><td>quanto esperar</td></tr></table></div>
+<div class="card"><h2>curl no Windows</h2><ul class="lis"><li><code>curl.exe</code>, com o <code>.exe</code></li><li><code>-i</code> mostra código e cabeçalhos</li><li><code>-d "@arquivo.json"</code> manda o corpo de um arquivo</li><li><code>--fail</code> faz o comando falhar com 4xx e 5xx</li></ul></div>`,
+sim:{titulo:"Simulação: o programa e a controladora",intro:"O que o seu programa deve fazer?",fim:"Você leu o código antes de agir.",casos:[
+{p:"⏰ O script roda há duas horas. De repente, tudo volta 401.",o:["Renovar o token e continuar","Repetir o mesmo pedido até dar certo"],c:0,e:"O token pode ter vencido."},
+{p:"🔒 Ler funciona. Alterar volta 403.",o:["Pedir a permissão certa para a conta","Trocar o JSON"],c:0,e:"A conta pode ser só de leitura."},
+{p:"📭 O DELETE voltou 204, sem corpo, e o script acusou erro ao ler o JSON.",o:["Corrigir o script: 204 é sucesso","Apagar de novo"],c:0,e:"Não há corpo para ler."},
+{p:"🧾 O POST que abre um chamado deu tempo esgotado.",o:["Procurar o chamado antes de repetir","Repetir já"],c:0,e:"Ele pode ter sido criado."},
+{p:"🚦 Veio 429 com Retry-After: 120.",o:["Esperar dois minutos","Abrir dez conexões"],c:0,e:"O número está em segundos."},
+{p:"📚 O relatório diz que a rede tem exatamente 100 equipamentos. Você sabe que são 340.",o:["Faltou ler as outras páginas","A controladora perdeu os demais"],c:0,e:"Cem era o tamanho da página."},
+{p:"🪟 O mesmo curl funciona no Linux e volta 400 no PowerShell 5.1. O JSON está entre aspas simples.",o:["Pôr o corpo num arquivo","Tirar o token"],c:0,e:"As aspas duplas se perdem no caminho."},
+{p:"🐙 Alguém publicou o token no repositório e já apagou o arquivo.",o:["Revogar o token","Nada: o arquivo foi apagado"],c:0,e:"O histórico guarda, e alguém pode ter copiado."}]},
+quiz:[
+{p:"Qual método serve para ler?",o:["GET","POST","PATCH"],c:0,e:"POST cria, e PATCH altera uma parte."},
+{p:"O código 201 indica:",o:["Recurso criado","Pedido recusado","Servidor fora do ar"],c:0,e:"O cabeçalho Location costuma trazer o endereço novo."},
+{p:"Um erro que começa com 5 aponta para:",o:["O servidor","O seu JSON","O seu token"],c:0,e:"Os que começam com 4 pedem que você reveja o pedido."},
+{p:"Qual método troca só uma parte do recurso?",o:["PATCH","PUT","GET"],c:0,e:"O PUT substitui a ficha inteira."},
+{p:"Base64 serve para:",o:["Escrever dados em outro alfabeto","Cifrar a senha","Compactar o arquivo"],c:0,e:"Qualquer um desfaz, sem chave. Quem protege é o HTTPS."},
+{p:"Sem estado quer dizer que o servidor:",o:["Não guarda a conversa entre pedidos","Não guarda nenhum dado","Não responde erros"],c:0,e:"Por isso, a credencial vai em cada pedido."},
+{p:"O cabeçalho que diz o formato do corpo enviado é:",o:["Content-Type","Accept","Location"],c:0,e:"O Accept diz o formato que você quer receber."},
+{p:"Depois de um POST sem resposta, o primeiro passo é:",o:["Conferir se ele foi atendido","Repetir na hora","Trocar por DELETE"],c:0,e:"A resposta pode ter se perdido depois da criação."},
+{p:"O código 429 pede que você:",o:["Espere","Troque de senha","Mude o formato"],c:0,e:"Veja se a resposta traz o tempo, no Retry-After."},
+{p:"Um token pode ser usado por:",o:["Quem estiver com ele","Só quem o pediu","Só o servidor"],c:0,e:"Por isso, só por HTTPS, e cancele se vazar."}],
+flash:[["API","O balcão de pedidos de um programa."],["REST","Recursos com endereço e poucos verbos."],["Recurso","Aquilo que o endereço aponta."],["CRUD","Criar, ler, atualizar e apagar."],["PUT","A ficha inteira no lugar da outra."],["PATCH","Só um pedaço muda."],["204","Sucesso sem corpo."],["401","Falta credencial válida."],["403","Entendi, mas não deixo."],["409","Conflito com o que já existe."],["429","Pedidos demais."],["Bearer","Portador: quem está com o token."],["OAuth 2.0","Um servidor emite tokens com permissões limitadas."],["Paginação","A lista vem em partes."],["curl","Faz pedidos HTTP no terminal."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Ligue a sua API</h2>
+<ol class="passos"><li>Crie uma pasta e salve nela este programa, com o nome <code>api.py</code>:</li></ol><pre class="mono">${esc(PY)}</pre>
+<ol class="passos" start="2"><li>Abra o PowerShell nessa pasta e rode <code>python api.py</code>. Aparece uma linha com o token. Deixe a janela aberta.</li><li>Abra outro PowerShell na mesma pasta. Escreva <code>$T = "</code>, cole o token, feche com <code>"</code> e tecle Enter.</li></ol></div>
+<div class="card"><h2>2. Converse com ela</h2>
+<ol class="passos"><li>Salve <code>vlan.json</code> com <code>{"vlan": 20, "nome": "VOZ"}</code>.</li><li>Sem token: <code>curl.exe -i http://127.0.0.1:8000/vlans</code></li><li>Com token: <code>curl.exe -i -H "Authorization: Bearer $T" http://127.0.0.1:8000/vlans</code></li><li>Criar: <code>curl.exe -i -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d "@vlan.json" http://127.0.0.1:8000/vlans</code></li><li>Repita o passo 4.</li><li>Apagar: <code>curl.exe -i -X DELETE -H "Authorization: Bearer $T" http://127.0.0.1:8000/vlans/20</code></li><li>Repita o passo 6.</li></ol>
+<p><b>Resultado esperado:</b> 401, 200, 201, 409, 204 e 404, nessa ordem.</p></div>
+<div class="card"><h2>3. O mesmo em Python</h2><ol class="passos"><li>Salve como <code>cliente.py</code>:</li></ol><pre class="mono">${esc(CL)}</pre>
+<ol class="passos" start="2"><li>Guarde o token fora do programa: <code>$env:LAB_TOKEN = $T</code></li><li>Rode <code>python cliente.py</code> duas vezes.</li><li>No primeiro PowerShell, tecle Ctrl+C para desligar a API.</li></ol>
+<p><b>Resultado esperado:</b> <code>criada: /vlans/40</code> e, na segunda vez, <code>já existia, tudo bem</code>.</p></div>
+<div class="card"><h2>4. No papel</h2><p>a) Uma VLAN tem nome e nota. Você manda um PUT só com o nome. O que acontece com a nota? b) São 340 equipamentos, em páginas de 100. Quantos pedidos? c) Por que repetir um DELETE pode dar 404 e ainda assim ser idempotente?</p>
+<details><summary>Gabarito</summary><p>a) Some: o PUT substitui a ficha inteira. b) Quatro; o último traz 40. c) O que conta é o efeito no servidor, e ele é o mesmo: a VLAN não existe. A resposta pode mudar.</p></details>
+<h3>Critério de aprovação</h3><p>Os seis códigos na ordem e as três respostas justificadas.</p></div>`}
+});
+</script>
+</body>
+</html>

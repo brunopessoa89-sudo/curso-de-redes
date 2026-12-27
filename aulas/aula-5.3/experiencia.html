@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.3 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select,.form textarea{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.dig{display:flex;flex-wrap:wrap;gap:1px;font:14px ui-monospace,Consolas,monospace;margin-top:8px}
+.dig span{padding:2px 3px;border-radius:3px}.dig .p{background:#bbf7d0;color:#111}.dig .h{background:rgba(148,163,184,.2)}.dig .x{background:#fde68a;color:#111}.dig .sep{padding:2px 0}
+.rt{width:100%;border-collapse:collapse;font-size:13px}.rt td,.rt th{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.35);text-align:left}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const h4=x=>x.toString(16).padStart(4,"0");
+function v6(s){s=String(s).trim().toLowerCase();if(!s||/[^0-9a-f:]/.test(s)||s.includes(":::"))return null;const d=s.split("::");if(d.length>2)return null;
+ const sp=x=>x===""?[]:x.split(":");const a=sp(d[0]),b=d.length===2?sp(d[1]):[];if([...a,...b].some(g=>!/^[0-9a-f]{1,4}$/.test(g)))return null;
+ const fal=8-a.length-b.length;if(d.length===1&&a.length!==8)return null;if(d.length===2&&fal<1)return null;return [...a,...Array(d.length===2?fal:0).fill("0"),...b].map(g=>parseInt(g,16))}
+function canon(g){let bi=-1,bl=0;for(let i=0;i<8;){if(g[i]===0){let j=i;while(j<8&&g[j]===0)j++;if(j-i>bl&&j-i>1){bi=i;bl=j-i}i=j}else i++}
+ const h=g.map(x=>x.toString(16));return bi<0?h.join(":"):h.slice(0,bi).join(":")+"::"+h.slice(bi+bl).join(":")}
+const mascara=(g,n,um)=>g.map((x,i)=>{const ini=i*16;if(n>=ini+16)return x;if(n<=ini)return um?0xffff:0;const k=n-ini,m=(0xffff<<(16-k))&0xffff;return um?(x|(~m&0xffff)):(x&m)});
+const pot=e=>(2n**BigInt(e)).toLocaleString("pt-BR");
+function ent(s){s=String(s).trim();const m=s.match(/^(.+)\/(\d{1,3})$/);if(!m)return{erro:"Escreva endereço/prefixo, como 2001:db8:acad::/48."};const g=v6(m[1]),n=+m[2];if(!g)return{erro:"Endereço IPv6 inválido."};if(n>128)return{erro:"Prefixo acima de /128."};return{g,n}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- Ache o prefixo --- */
+ const ache=()=>{const g=v6($("aE").value),ns=$("aN").value.trim(),o=$("aOut");$("aDig").innerHTML="";
+  if(!g){o.innerHTML='<span class="ruim">Endereço IPv6 inválido.</span> Use 8 grupos de até 4 dígitos, com no máximo um ::.';return}
+  if(!/^\d{1,3}$/.test(ns)||+ns>128){o.innerHTML='<span class="ruim">Prefixo inválido.</span> Use de 0 a 128.';return}
+  const n=+ns,net=mascara(g,n,0),fim=mascara(g,n,1),dig=g.map(h4).join("");
+  let html="";for(let i=0;i<32;i++){const b0=i*4;const c=n>=b0+4?"p":n<=b0?"h":"x";html+=`<span class="${c}">${dig[i]}</span>`;if(i%4===3&&i<31)html+=`<span class="sep">:</span>`}
+  $("aDig").innerHTML=html;
+  let t=`<b>Prefixo da rede:</b> <span class="mono">${canon(net)}/${n}</span><br>`;
+  if(n%4===0)t+=`/${n} termina numa fronteira de dígito: mantenha os ${n/4} primeiros dígitos (em verde${n>0&&n<128?`; no ${Math.ceil(n/16)}º grupo, ${(n-1)%16/4+1|0} dígito(s)`:""}) e zere o resto.`;
+  else{const di=Math.floor(n/4),k=n%4,d=parseInt(dig[di],16),bin=d.toString(2).padStart(4,"0"),nd=(d>>(4-k))<<(4-k);
+   const gr=Math.floor(di/4)+1,dg=di%4+1;t+=`/${n} <b>não</b> é múltiplo de 4: o prefixo termina no ${gr}º grupo, onde ficam ${dg-1} dígito(s) inteiro(s), e o ${dg}º dígito do grupo (em amarelo, <b>${dig[di]}</b>) é dividido. Em binário, ${dig[di]} = <span class="mono"><b>${bin.slice(0,k)}</b>${bin.slice(k)}</span>: mantêm-se os ${k} primeiro(s) bit(s) e zera-se o resto → <span class="mono">${nd.toString(2).padStart(4,"0")}</span> = <b>${nd.toString(16)}</b>.`}
+  t+=`<br><b>Primeiro:</b> <span class="mono">${canon(net)}</span><br><b>Último:</b> <span class="mono">${canon(fim)}</span>`;
+  if(n<=64)t+=`<br>Contém <b>${pot(64-n)}</b> rede(s) /64.`;else t+=`<br>Contém <b>${pot(128-n)}</b> endereço(s).`;
+  if(n>64&&n<127)t+=`<br><span class="med">Maior que /64:</span> numa LAN, quebra o SLAAC (aula 5.6).`;else if(n===127)t+=`<br>/127: enlace entre roteadores (RFC 6164), dois endereços.`;else if(n===128)t+=`<br>/128: um único endereço, como a loopback de um roteador.`;else if(n===64)t+=`<br>/64: o tamanho de toda LAN.`;
+  o.innerHTML=t};
+ $("aE").oninput=ache;$("aN").oninput=ache;document.querySelectorAll("[data-ap]").forEach(b=>b.onclick=()=>{const [e,n]=b.dataset.ap.split("|");$("aE").value=e;$("aN").value=n;ache()});ache();
+ /* --- Monte o plano --- */
+ const plano=()=>{const e=ent($("pB").value),o=$("pOut"),tb=$("pTab");tb.innerHTML="";
+  if(e.erro){o.innerHTML=`<span class="ruim">${esc(e.erro)}</span>`;return}
+  if(e.n!==48&&e.n!==56){o.innerHTML=`<span class="ruim">Use um bloco /48 (empresa) ou /56 (residência ou filial pequena).</span> /${e.n} não é um tamanho típico de site.`;return}
+  const av=[],net=mascara(e.g,e.n,0);if(net.some((x,i)=>x!==e.g[i]))av.push(`<span class="med">O bloco tinha bits de host; usei ${canon(net)}/${e.n}.</span>`);
+  if((net[0]&0xfe00)===0xfc00){if(net[0]===0xfd00&&net[1]===0&&net[2]===0||net[0]===0xfd00&&(net[1]===0xcafe||net[1]===0xbeef))av.push(`<span class="med">ULA com número "fácil":</span> a RFC 4193 manda sortear os 40 bits depois de fd.`)}
+  else if((net[0]&0xe000)!==0x2000)av.push(`<span class="med">O bloco não é global (2000::/3) nem ULA (fd00::/8).</span>`);
+  const dig=e.n===48?4:2,linhas=$("pV").value.split("\n").map(l=>l.trim()).filter(Boolean),R=[],vist={};
+  for(const l of linhas){const m=l.match(/^(.+?)\s*[;,]\s*(\d+)$/);if(!m){av.push(`<span class="ruim">Linha não entendida:</span> "${esc(l)}" (use nome;número da VLAN).`);continue}
+   const v=+m[2],nome=m[1].trim();if(v<1||v>4094){av.push(`<span class="ruim">VLAN ${v} inválida</span> (1 a 4094).`);continue}
+   if(vist[v]){av.push(`<span class="ruim">VLAN ${v} repetida</span> (${esc(vist[v])} e ${esc(nome)}).`);continue}vist[v]=nome;
+   if(String(v).length>dig){av.push(`<span class="ruim">VLAN ${v} não cabe</span>: num /${e.n}, a sub-rede tem ${dig} dígitos.`);continue}
+   const sub=parseInt(String(v),16),g=[...net];if(e.n===48)g[3]=sub;else g[3]=(net[3]&0xff00)|sub;
+   R.push([nome,`VLAN ${v}`,canon(g)+"/64",`o "${v}" é hexadecimal: ${sub} em decimal`])}
+  const inf=[];if(e.n===48){const l=[...net];l[3]=0xf000;const lo=[...net];lo[3]=0xffff;inf.push(["Enlaces ponto a ponto","—",canon(l)+"/56","um /64 ou /127 por enlace"],["Loopbacks","—",canon(lo)+"/64","um /128 por roteador"])}
+  else{const l=[...net];l[3]=(net[3]&0xff00)|0xfe;const lo=[...net];lo[3]=(net[3]&0xff00)|0xff;inf.push(["Enlaces ponto a ponto","—",canon(l)+"/64","/127 por enlace dentro dele"],["Loopbacks","—",canon(lo)+"/64","um /128 por roteador"])}
+  tb.innerHTML=`<tr><th>Uso</th><th>VLAN</th><th>Prefixo</th><th>Nota</th></tr>`+[...R,...inf].map(r=>`<tr><td>${esc(r[0])}</td><td>${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+  const tot=e.n===48?65536:256,usa=R.length+(e.n===48?257:2);
+  o.innerHTML=(av.length?av.join("<br>")+"<br>":"")+`<b>${R.length} VLAN(s) planejada(s).</b> Do total de ${tot.toLocaleString("pt-BR")} /64 do bloco, sobram <b>${(tot-usa).toLocaleString("pt-BR")}</b>. A infraestrutura fica no fim do bloco: uma regra para toda ela é um prefixo só.`};
+ ["pB","pV"].forEach(i=>$(i).oninput=plano);
+ const PL={ex:["2001:db8:acad::/48","Usuários;10\nVoz;20\nImpressoras;30\nGerência;99"],res:["2001:db8:acad:4200::/56","Casa;1\nConvidados;2\nIoT;3"],err:["2001:db8:acad:5::/48","Usuários;10\nVoz;10\nCâmeras;12345\nServidores;4095\nWi-Fi;100"],ula:["fd00::/48","Usuários;10"]};
+ document.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{const v=PL[b.dataset.pl];$("pB").value=v[0];$("pV").value=v[1];plano()});plano();
+ /* --- Quantos cabem --- */
+ const qc=()=>{const a=$("qA").value.trim(),b=$("qB").value.trim(),o=$("qOut");if(!/^\d{1,3}$/.test(a)||!/^\d{1,3}$/.test(b)){o.innerHTML='<span class="ruim">Use números de 0 a 128.</span>';return}
+  const A=+a,B=+b;if(A>128||B>128){o.innerHTML='<span class="ruim">O máximo é /128.</span>';return}if(B<=A){o.innerHTML=`<span class="ruim">/${B} não cabe dentro de /${A}:</span> o segundo prefixo precisa ser maior (mais longo).`;return}
+  let t=`Um /${A} contém 2<sup>${B-A}</sup> = <b>${pot(B-A)}</b> prefixos /${B}.`;
+  if(B-A>=4&&(B-A)%4===0)t+=` São ${(B-A)/4} dígito(s) hexadecimal(is) de diferença.`;
+  if(A===32&&B===48)t+=" Um provedor com /32 atende 65.536 empresas de /48.";if(A===32&&B===56)t+=" Um provedor com /32 atende mais de 16 milhões de residências de /56.";if(A===64&&B===128)t+=" É a quantidade de endereços de uma única LAN.";
+  o.innerHTML=t};
+ ["qA","qB"].forEach(i=>$(i).oninput=qc);document.querySelectorAll("[data-qc]").forEach(b=>b.onclick=()=>{const [x,y]=b.dataset.qc.split("|");$("qA").value=x;$("qB").value=y;qc()});qc()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.3 — Planejamento de prefixos",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; complemento citado (Silvério)",
+deck:window.DECK,
+mapa:{centro:["Plano IPv6","organizar"],ramos:[["Estrutura",["48 site","16 sub-rede","64 identificador"]],["Tamanhos",["LAN /64","enlace /127","loopback /128"]],["Quem recebe",["empresa /48","casa /56","RIR → provedor"]],["Legibilidade",["fronteira de dígito","VLAN = sub-rede","infra no fim"]],["Cálculo",["dígitos inteiros","dígito dividido","primeiro e último"]],["ULA",["opcional","40 bits sorteados","não substitui o global"]]]},
+anim:{html:`<div class="card"><h2>Ache o prefixo</h2>
+<div class="ops"><button class="btn sec" data-ap="2001:db8:acad:12ab::7|60">/60</button><button class="btn sec" data-ap="2001:db8:acad:12ab::7|56">/56</button><button class="btn sec" data-ap="2001:db8:acad:1234:5678::1|52">/52</button><button class="btn sec" data-ap="2001:db8:abcd:5678:9877:3322:5541:aabb|53">/53 (Silvério)</button><button class="btn sec" data-ap="2001:db8:acad:10::25|64">/64</button><button class="btn sec" data-ap="2001:db8:acad:f000::1|127">/127</button></div>
+<div class="form"><label for="aE">Endereço</label><input id="aE" value="2001:db8:acad:12ab::7"><label for="aN">Prefixo (/)</label><input id="aN" value="60"></div>
+<div class="dig" id="aDig" aria-label="Os 32 dígitos: verde = prefixo, amarelo = dígito dividido"></div><div class="reco" id="aOut" aria-live="polite"></div></div>
+<div class="card"><h2>Monte o plano</h2>
+<div class="ops"><button class="btn sec" data-pl="ex">Exemplo 5.3.1</button><button class="btn sec" data-pl="res">Residência /56</button><button class="btn sec" data-pl="err">Com erros</button><button class="btn sec" data-pl="ula">ULA "fácil"</button></div>
+<div class="form"><label for="pB">Bloco do site</label><input id="pB" value="2001:db8:acad::/48"><label for="pV">VLANs (nome;número)</label><textarea id="pV" rows="5">Usuários;10
+Voz;20
+Impressoras;30
+Gerência;99</textarea></div>
+<table class="rt" id="pTab" style="margin-top:8px"></table><div class="reco" id="pOut" aria-live="polite"></div></div>
+<div class="card"><h2>Quantos cabem?</h2>
+<div class="ops"><button class="btn sec" data-qc="48|64">/48 → /64</button><button class="btn sec" data-qc="56|64">/56 → /64</button><button class="btn sec" data-qc="32|48">/32 → /48</button><button class="btn sec" data-qc="32|56">/32 → /56</button><button class="btn sec" data-qc="64|128">/64 → /128</button></div>
+<div class="form"><label for="qA">Bloco /</label><input id="qA" value="48"><label for="qB">Dividido em /</label><input id="qB" value="64"></div><div class="reco" id="qOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Quantos /64</h2><table><tr><th>Bloco</th><th>/64</th></tr><tr><td>/64</td><td>1</td></tr><tr><td>/60</td><td>16</td></tr><tr><td>/56</td><td>256</td></tr><tr><td>/52</td><td>4.096</td></tr><tr><td>/48</td><td>65.536</td></tr></table></div>
+<div class="card"><h2>Dígitos do 4º grupo mantidos</h2><table><tr><th>Prefixo</th><th>Dígitos do 4º grupo</th></tr><tr><td>/48</td><td>0</td></tr><tr><td>/52</td><td>1</td></tr><tr><td>/56</td><td>2</td></tr><tr><td>/60</td><td>3</td></tr><tr><td>/64</td><td>4</td></tr><tr><td>outro</td><td>abrir o dígito dividido em binário</td></tr></table></div>
+<div class="card"><h2>Quem recebe o quê</h2><table><tr><th>Quem</th><th>Costuma receber</th></tr><tr><td>Empresa (por site)</td><td>/48</td></tr><tr><td>Residência</td><td>/56 a /48</td></tr><tr><td>LAN</td><td>/64</td></tr><tr><td>Enlace entre roteadores</td><td>/64 ou /127</td></tr><tr><td>Loopback</td><td>/128</td></tr></table><p class="muted">RIPE-690, RFC 6177, RFC 6164.</p></div>`,
+sim:{titulo:"Simulação: decisões de plano",intro:"Escolha a melhor resposta.",fim:"Um plano IPv6 bom é o que continua legível daqui a cinco anos.",casos:[
+{p:"🏢 Uma LAN tem 12 impressoras. Um colega quer usar /124.",o:["Use /64: o SLAAC precisa","/124 economiza"],c:0,e:"Toda LAN é /64."},
+{p:"🔗 Qual prefixo num enlace entre dois roteadores?",o:["/64 ou /127","/48"],c:0,e:"RFC 6164."},
+{p:"🧭 Como resumir toda a infraestrutura do Exemplo 5.3.1 num filtro?",o:["Prefixos no fim do bloco (f000::/56 e ffff::/64)","Listar cada /128"],c:0,e:"Infra agrupada = poucas regras."},
+{p:"🏠 O provedor entrega /56 a uma casa. Quantas redes /64 ela pode criar?",o:["256","1"],c:0,e:"2⁸."},
+{p:"🔢 VLAN 10 virou 2001:db8:acad:10::/64. Esse 10 vale quanto em decimal?",o:["16","10"],c:0,e:"É hexadecimal."},
+{p:"🤝 Duas empresas que usavam fd00::/48 se fundiram.",o:["Os ULA colidem: deviam ter sido sorteados","Sem problema"],c:0,e:"RFC 4193."},
+{p:"🌍 A filial nova recebeu só ULA. Os usuários não acessam a Internet por IPv6.",o:["Falta um global","O ULA é público"],c:0,e:"O ULA é interno."},
+{p:"🧮 Qual o prefixo /56 de 2001:db8:acad:12ab::7?",o:["2001:db8:acad:1200::/56","2001:db8:acad:12::/56"],c:0,e:"Mantêm-se 2 dígitos do 4º grupo."}]},
+quiz:[
+{p:"Tamanho de prefixo de toda LAN IPv6:",o:["/64","/48","/127"],c:0,e:"A configuração automática precisa de 64 bits para o identificador."},
+{p:"Quantos /64 cabem num /48?",o:["65.536","256","4.096"],c:0,e:"64 − 48 = 16, e 2¹⁶ = 65.536."},
+{p:"Quantos /64 cabem num /56?",o:["256","16","65.536"],c:0,e:"64 − 56 = 8, e 2⁸ = 256."},
+{p:"O que uma empresa costuma receber por site?",o:["/48","/64","/32"],c:0,e:"São 65.536 redes /64 para cada local."},
+{p:"Prefixo /60 de 2001:db8:acad:12ab::7:",o:["2001:db8:acad:12a0::/60","2001:db8:acad:12ab::/60","2001:db8:acad:1200::/60"],c:0,e:"60 − 48 = 12 bits: três dígitos do 4º grupo ficam, e o último vira 0."},
+{p:"Prefixo /53 de 2001:db8:abcd:5678::1:",o:["2001:db8:abcd:5000::/53","2001:db8:abcd:5600::/53","2001:db8:abcd:5678::/53"],c:0,e:"Ficam 5 bits do 4º grupo: 0101 0. O resto vira zero."},
+{p:"Prefixo de enlace entre roteadores recomendado pela RFC 6164:",o:["/127","/126","/30"],c:0,e:"São dois endereços, um para cada ponta."},
+{p:"Os 3 primeiros bits de um global são:",o:["001","111","000"],c:0,e:"Por isso ele começa com 2 (0010) ou 3 (0011)."},
+{p:"Os 40 bits depois de fd num ULA devem ser:",o:["Sorteados","Zero","O número da empresa"],c:0,e:"Assim, duas redes que se unam dificilmente terão o mesmo prefixo."},
+{p:"Prefixos que terminam numa fronteira de dígito:",o:["Múltiplos de 4","Múltiplos de 8 apenas","Ímpares"],c:0,e:"Cada dígito hexadecimal vale 4 bits."}],
+flash:[["Estrutura típica","48 site · 16 sub-rede · 64 identificador."],["001","3 primeiros bits do global (2000::/3)."],["/64","Toda LAN (o SLAAC precisa)."],["/127","Enlace entre roteadores (RFC 6164)."],["/128","Um endereço (loopback)."],["/48","65.536 /64; um site de empresa."],["/56","256 /64; residência."],["2^(B−A)","Quantos /B cabem num /A."],["Fronteira de dígito","Prefixo múltiplo de 4."],["/52 do 4º grupo","Mantém 1 dígito."],["Dígito dividido","Abrir em binário, manter os bits do prefixo."],["VLAN = sub-rede","…:10::/64 para a VLAN 10 (lido em hex)."],["Infra no fim","f000::/56, ffff::/64: filtro curto."],["ULA","Opcional, interno; 40 bits sorteados."],["Distribuição","IANA → RIR (LACNIC) → provedor → cliente."]],
+pratica:{aba:"Plano do Lab 5.2",html:`<div class="card"><h2>Prática de projeto — o plano do Lab 5.2</h2>
+<p class="aviso"><b>Situação:</b> atividade de papel sobre o endereçamento do Lab 5.2, que foi aprovado no Packet Tracer 9.0.1 (ficha em <span class="mono">etapa3/fichas/lab-5.2.md</span>). Não há equipamento a configurar nesta aula; a configuração vem na aula 5.7.</p>
+<p><b>O plano do lab:</b> LAN-A <span class="mono">2001:db8:acad:1::/64</span>, LAN-B <span class="mono">2001:db8:acad:2::/64</span>, enlace R1–R2 <span class="mono">2001:db8:acad:12::/64</span>, enlace com o provedor <span class="mono">2001:db8:f00d:1::/64</span>; o provedor tem uma única rota, para <span class="mono">2001:db8:acad::/48</span>, via R2.</p>
+<ol><li>Qual é o bloco do site? Por que uma única rota no provedor basta para as três redes?</li><li>No "Ache o prefixo", confira que o <span class="mono">2001:db8:acad:12::/64</span> está dentro do /48.</li><li>A empresa vai ganhar as VLANs 10 (usuários), 20 (voz) e 99 (gerência) na LAN-A. Refaça o plano pela convenção da aula no "Monte o plano" e diga o que muda na rota do provedor.</li><li>Proponha onde ficariam as loopbacks do R1 e do R2 e o enlace R1–R2 num plano com a infraestrutura no fim do bloco.</li></ol>
+<h3>Conferido no Packet Tracer (Lab 5.2)</h3><ul><li>Com a rota do provedor para o /48, todos os pings IPv6 funcionaram, e o traceroute IPv6 do PC-A ao destino mostrou <span class="mono">2001:db8:acad:1::1</span>, <span class="mono">2001:db8:acad:12::2</span> e o destino.</li></ul>
+<h3>Critério de aprovação</h3><p>O plano novo em tabela (uso, VLAN, prefixo) e a resposta: a rota do provedor continua uma só, porque todas as redes novas estão dentro do mesmo /48.</p></div>`}
+});
+</script>
+</body>
+</html>

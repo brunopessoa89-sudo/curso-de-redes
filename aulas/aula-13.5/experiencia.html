@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+.mar{display:block;margin-top:6px;font-size:14px}
+.cks{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:14px}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,9}$/.test(String(s).trim())?+s:NaN;
+const ipOk=h=>/^\d{1,3}(\.\d{1,3}){3}$/.test(h)&&h.split(".").every(x=>+x<=255);
+
+/* ---------- 1. intenção vira regra ---------- */
+const NTP="10.10.60.1",DNS="10.10.60.2";
+function regras(g,p,ntp,dns,tudo){if(tudo)return["permit ip any any"];const R=[`permit tcp any host ${g} eq ${p}`];if(ntp)R.push(`permit udp any host ${NTP} eq 123`);if(dns)R.push(`permit udp any host ${DNS} eq 53`);R.push("deny ip any any");return R}
+function passa(R,t){for(const r of R){const m=r.split(" ");if(m[1]==="ip"&&m[2]==="any"&&m[3]==="any")return m[0]==="permit";if(m[1]===t.pr&&m[4]===t.ip&&+m[6]===t.po)return m[0]==="permit"}return false}
+function trafegos(g,p){return[{n:"Vídeo para o gravador",pr:"tcp",ip:g,po:p,quer:true},{n:"Acertar o relógio (NTP)",pr:"udp",ip:NTP,po:123,quer:true},{n:"Perguntar nomes (DNS)",pr:"udp",ip:DNS,po:53,quer:true},{n:"Um invasor tenta acessar o servidor de arquivos",pr:"tcp",ip:"10.10.20.9",po:445,quer:false}]}
+
+/* ---------- 2. direção ---------- */
+const DIR=[["NETCONF da controladora para um switch","baixo","A controladora mexe no equipamento."],["CAPWAP entre a controladora e um ponto de acesso","baixo","É o canal de controle do Wi-Fi."],["SNMP lendo contadores de um roteador","baixo","A controladora consulta o equipamento."],["O sistema de chamados pede a lista de equipamentos","cima","Um sistema da empresa usa a API REST da controladora."],["Um script de inventário pede o token","cima","Todo programa da empresa entra por cima."],["A controladora avisa o sistema de chamados por webhook","cima","É a conversa com os sistemas da empresa. Aqui, quem começa é a controladora."]];
+
+/* ---------- 3. tarefa assíncrona ---------- */
+const T0=()=>({rel:0,tar:[],nomes:[]});
+function tAcao(s,a){s={rel:s.rel,tar:s.tar.map(x=>({...x})),nomes:[...s.nomes]};const ir=m=>[s,m];const u=s.tar[s.tar.length-1];
+ if(a==="cri"||a==="rep"){if(a==="rep"&&!s.nomes.length)return ir("Crie a primeira descoberta antes.");const dup=s.nomes.includes("andar-4");s.nomes.push("andar-4");s.tar.push({n:s.tar.length+1,ini:s.rel,dup});return ir(`202, aceito. Tarefa ${s.tar.length}. Um script ingênuo já escreveria: <span class="ruim">sucesso</span>.`)}
+ if(a==="esp"){s.rel++;return ir("Passou 1 segundo.")}
+ if(a==="con"){if(!u)return ir("Não há tarefa para consultar.");if(s.rel-u.ini<2)return ir(`Tarefa ${u.n}: <span class="med">ainda rodando</span>. Espere e consulte de novo.`);return ir(u.dup?`Tarefa ${u.n}: <span class="ruim">isError true</span>, nome de descoberta repetido.`:`Tarefa ${u.n}: <span class="ok">terminou sem erro</span>.`)}
+ return ir("")}
+const TB=[["cri","Criar descoberta"],["rep","Criar de novo, mesmo nome"],["con","Consultar a tarefa"],["esp","Esperar 1 segundo"],["zer","Recomeçar"]];
+
+/* ---------- 4. webhook ---------- */
+function recebe(txt,seg){if(!seg)return[0,"Combine um segredo antes de receber alertas."];let d;try{d=JSON.parse(txt)}catch{return[400,"O corpo não é JSON."]}if(d===null||typeof d!=="object"||Array.isArray(d))return[400,"O alerta precisa ser um objeto entre chaves."];
+ if(String(d.sharedSecret??"")!==seg)return[401,d.sharedSecret===undefined?"O alerta veio sem segredo.":"O segredo não bate."];return[200,`Aceito: ${d.alertType?String(d.alertType):"alerta sem tipo"}.`]}
+
+/* ---------- 5. local ou nuvem ---------- */
+const FAT=[["fD","Os dados de gerência precisam ficar na empresa",2,0],["fE","A equipe é pequena e não quer cuidar de servidor",0,2],["fS","Há muitas filiais pequenas, sem técnico no local",0,2],["fR","Há regra que proíbe depender de serviço de fora",2,0],["fA","Já existe datacenter com gente para manter",1,0]];
+function decide(m){let l=0,n=0;FAT.forEach(([id,,a,b],i)=>{if(m[i]){l+=a;n+=b}});if(!l&&!n)return["Marque pelo menos um ponto.",""];if(l>n)return["Controladora local","Os pontos marcados pesam mais para manter tudo em casa."];if(n>l)return["Gerência em nuvem","Os pontos marcados pesam mais para não cuidar de servidor."];return["Empate","Os dois caminhos servem. Compare o custo e o contrato."]}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");
+ const R1=()=>{const g=$("iG").value.trim(),p=int($("iP").value),E=[];if(!ipOk(g))E.push("O gravador precisa de um endereço IPv4 válido.");if(!(p>=1&&p<=65535))E.push("Porta: de 1 a 65535.");if(E.length){$("iOut").innerHTML=er(E);return}
+  const R=regras(g,p,$("iN").checked,$("iD").checked,$("iT").checked),T=trafegos(g,p);let ruins=0;
+  $("iOut").innerHTML=`<b>A controladora gera</b><pre class="mono">${esc(R.join("\n"))}</pre><table><tr><th>Tráfego</th><th>Resultado</th></tr>${T.map(t=>{const ok=passa(R,t),bom=ok===t.quer;if(!bom)ruins++;return`<tr><td>${t.n}</td><td class="${bom?"ok":"ruim"}">${ok?"passa":"barrado"}</td></tr>`}).join("")}</table><p style="margin:6px 0 0">${ruins?`<span class="ruim">${ruins} problema(s).</span> A controladora fez exatamente o que a intenção mandou.`:`<span class="ok">A intenção cobre o que as câmeras precisam e nada mais.</span>`}</p>`};
+ ["iG","iP"].forEach(i=>$(i).oninput=R1);["iN","iD","iT"].forEach(i=>$(i).onchange=R1);
+ const PI=[["10.10.60.5","554",0,0,0],["10.10.60.5","554",1,1,0],["10.10.60.5","554",0,0,1]];document.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const p=PI[+b.dataset.i];$("iG").value=p[0];$("iP").value=p[1];$("iN").checked=!!p[2];$("iD").checked=!!p[3];$("iT").checked=!!p[4];R1()});document.querySelector("[data-i]").click();
+ const R2=()=>{const x=DIR[+$("dC").value];$("dOut").innerHTML=`<b>Para ${x[1]}</b> (${x[1]==="baixo"?"southbound":"northbound"}). ${x[2]}`};$("dC").onchange=R2;R2();
+ let S=T0();const mt=m=>{$("tOut").innerHTML=`<p style="margin:0">${m}</p><p style="margin:6px 0 0">Relógio: ${S.rel} s · tarefas criadas: ${S.tar.length}</p>`};
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const a=TB[+b.dataset.t][0];if(a==="zer"){S=T0();mt("Comece criando uma descoberta.");return}const r=tAcao(S,a);S=r[0];mt(r[1])});mt("Comece criando uma descoberta.");
+ const R4=()=>{const r=recebe($("wB").value,$("wS").value);$("wOut").innerHTML=r[0]?`<span class="${r[0]===200?"ok":"ruim"}">${r[0]}</span> ${esc(r[1])}${r[0]!==200?`<p style="margin:6px 0 0">O alerta vai para o lixo, sem gravar nada.</p>`:""}`:`<span class="med">${esc(r[1])}</span>`};
+ ["wB","wS"].forEach(i=>$(i).oninput=R4);const PW=[['{"alertType":"APs came up","sharedSecret":"troque-este-segredo"}'],['{"alertType":"APs came up","sharedSecret":"chute"}'],['{"alertType":"APs came up"}'],['alerta: APs came up']];document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{$("wS").value="troque-este-segredo";$("wB").value=PW[+b.dataset.w][0];R4()});document.querySelector("[data-w]").click();
+ const R5=()=>{const r=decide(FAT.map(f=>$(f[0]).checked));$("lOut").innerHTML=`<b>${r[0]}.</b> ${r[1]}<p style="margin:6px 0 0">Se a ligação com a gerência cair, em geral a rede segue passando tráfego. A exceção é o Wi-Fi em que os dados passam pela própria controladora. Param as mudanças e a visão do painel.</p>`};FAT.forEach(f=>$(f[0]).onchange=R5);R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const se=(id,t,L)=>`<label for="${id}">${t}</label><select id="${id}">${L.map(([v,x])=>`<option value="${v}">${x}</option>`).join("")}</select>`;
+const ck=(id,t)=>`<label><input type="checkbox" id="${id}"> ${t}</label>`;
+const rc=id=>`<div class="reco" id="${id}" aria-live="polite"></div>`;
+const PYS=`import base64, json, secrets, time, hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+USUARIO, SENHA = "aluno", "lab123"
+SEGREDO_WEBHOOK = "troque-este-segredo"
+TOKENS = set()
+TAREFAS = {}
+DESCOBERTAS = set()
+EQUIPAMENTOS = [
+    {"hostname": "SW-ANDAR1", "platformId": "C9300-48P",
+     "softwareVersion": "17.9.4", "reachabilityStatus": "Reachable"},
+    {"hostname": "SW-ANDAR2", "platformId": "C9300-48P",
+     "softwareVersion": "17.6.5", "reachabilityStatus": "Unreachable"},
+    {"hostname": "SW-ANDAR3", "platformId": "C9300-48P",
+     "softwareVersion": "17.9.4", "reachabilityStatus": "Reachable"},
+]
+
+class Controladora(BaseHTTPRequestHandler):
+    def responde(self, codigo, dados=None):
+        corpo = b"" if dados is None else json.dumps(dados).encode()
+        self.send_response(codigo)
+        if dados is not None:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def corpo(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            return json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return None
+
+    def com_token(self):
+        if self.headers.get("X-Auth-Token") in TOKENS:
+            return True
+        self.responde(401, {"erro": "token ausente ou inválido"})
+        return False
+
+    def do_POST(self):
+        if self.path == "/api/auth/token":
+            esperado = base64.b64encode(f"{USUARIO}:{SENHA}".encode()).decode()
+            if self.headers.get("Authorization") != "Basic " + esperado:
+                return self.responde(401, {"erro": "usuário ou senha errados"})
+            token = secrets.token_hex(16)
+            TOKENS.add(token)
+            return self.responde(200, {"Token": token})
+        if self.path == "/api/discovery":
+            if not self.com_token():
+                return
+            d = self.corpo()
+            if not isinstance(d, dict) or not isinstance(d.get("name"), str) or not d["name"].strip():
+                return self.responde(400, {"erro": "falta name"})
+            tid = secrets.token_hex(4)
+            TAREFAS[tid] = {"inicio": time.time(), "duplicada": d["name"] in DESCOBERTAS}
+            DESCOBERTAS.add(d["name"])
+            return self.responde(202, {"response": {"taskId": tid, "url": "/api/task/" + tid}})
+        if self.path == "/webhook":
+            d = self.corpo()
+            if not isinstance(d, dict):
+                return self.responde(400, {"erro": "JSON quebrado"})
+            recebido = str(d.get("sharedSecret", ""))
+            if not hmac.compare_digest(recebido.encode(), SEGREDO_WEBHOOK.encode()):
+                return self.responde(401, {"erro": "segredo errado"})
+            print("alerta aceito:", d.get("alertType", "?"), flush=True)
+            return self.responde(200, {"ok": True})
+        self.responde(404, {"erro": "caminho desconhecido"})
+
+    def do_GET(self):
+        if not self.com_token():
+            return
+        if self.path == "/api/network-device":
+            return self.responde(200, {"response": EQUIPAMENTOS})
+        if self.path.startswith("/api/task/"):
+            t = TAREFAS.get(self.path.rsplit("/", 1)[1])
+            if t is None:
+                return self.responde(404, {"erro": "tarefa desconhecida"})
+            if time.time() - t["inicio"] < 2:
+                return self.responde(200, {"response": {"isError": False, "progress": "rodando"}})
+            if t["duplicada"]:
+                return self.responde(200, {"response": {"isError": True, "endTime": 1,
+                                       "failureReason": "nome de descoberta repetido"}})
+            return self.responde(200, {"response": {"isError": False, "endTime": 1, "progress": "pronta"}})
+        self.responde(404, {"erro": "caminho desconhecido"})
+
+    def log_message(self, *a):
+        pass
+
+print("Controladora de treino em http://127.0.0.1:8080 (Ctrl+C para parar)")
+ThreadingHTTPServer(("127.0.0.1", 8080), Controladora).serve_forever()`;
+const PYC=`import base64, json, time, urllib.request, urllib.error
+
+BASE = "http://127.0.0.1:8080"
+
+def pede(metodo, caminho, cabecalhos=None, dados=None):
+    corpo = None if dados is None else json.dumps(dados).encode()
+    h = dict(cabecalhos or {})
+    if corpo is not None:
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(BASE + caminho, data=corpo, method=metodo, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+def espera(token, tid, limite=10):
+    for _ in range(limite):
+        _, t = pede("GET", "/api/task/" + tid, {"X-Auth-Token": token})
+        t = t["response"]
+        if "endTime" in t:
+            return t
+        time.sleep(1)
+    return {"isError": True, "failureReason": "a tarefa não terminou a tempo"}
+
+senha = base64.b64encode(b"aluno:lab123").decode()
+codigo, r = pede("POST", "/api/auth/token", {"Authorization": "Basic " + senha})
+if codigo != 200:
+    raise SystemExit(f"login recusado: {codigo}")
+token = r["Token"]
+
+_, r = pede("GET", "/api/network-device", {"X-Auth-Token": token})
+versoes = {}
+for eq in r["response"]:
+    versoes.setdefault(eq["softwareVersion"], []).append(eq["hostname"])
+    if eq["reachabilityStatus"] != "Reachable":
+        print("ATENÇÃO:", eq["hostname"], "inacessível")
+print("versões:", versoes)
+
+for tentativa in (1, 2):
+    codigo, r = pede("POST", "/api/discovery", {"X-Auth-Token": token}, {"name": "andar-4"})
+    tid = r["response"]["taskId"]
+    print(f"descoberta {tentativa}: {codigo}, tarefa {tid}")
+    t = espera(token, tid)
+    print("   resultado:", "falhou, " + t["failureReason"] if t["isError"] else "pronta")`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.5 — Controladoras e gerência em nuvem",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 5.3 · CCST 1.4 e 5.4",
+deck:window.DECK,
+mapa:{centro:["Controladora",""],ramos:[["Funções",["inventário","provisionamento","intenção","garantia"]],["Para baixo",["SSH e NETCONF","SNMP","CAPWAP"]],["Para cima",["API REST","token","webhook"]],["Plataformas",["Catalyst Center","Catalyst SD-WAN","WLC","Meraki"]],["Onde mora",["servidor local","nuvem"]],["Cuidados",["202 e tarefa","conta de serviço","429"]]]},
+anim:{html:`<div class="card"><h2>Intenção vira regra</h2><p>As câmeras precisam do gravador, do relógio (NTP, porta 123) e de nomes (DNS, porta 53).</p>
+<div class="form">${ci("iG","Gravador")}${ci("iP","Porta do vídeo")}</div><div class="cks">${ck("iN","Incluir o NTP")}${ck("iD","Incluir o DNS")}${ck("iT","Liberar tudo, para não dar problema")}</div>${bt("i",["Só o vídeo","Intenção completa","Liberou tudo"])}${rc("iOut")}</div>
+<div class="card"><h2>Para baixo ou para cima?</h2><div class="form">${se("dC","Conversa",DIR.map((x,i)=>[i,x[0]]))}</div>${rc("dOut")}</div>
+<div class="card"><h2>Recebido não é feito</h2><p>A tarefa leva 2 segundos para terminar.</p>${bt("t",TB.map(x=>x[1]))}${rc("tOut")}</div>
+<div class="card"><h2>A campainha</h2><div class="form">${ci("wS","Segredo combinado")}</div><label class="mar" for="wB">Alerta que chegou</label><textarea id="wB" class="mono larg" rows="2" spellcheck="false"></textarea>${bt("w",["Segredo certo","Segredo errado","Sem segredo","Não é JSON"])}${rc("wOut")}</div>
+<div class="card"><h2>Em casa ou na nuvem?</h2><div class="cks" style="flex-direction:column">${FAT.map(f=>ck(f[0],f[1])).join("")}</div>${rc("lOut")}</div>`,init:initAnim},
+info:`<div class="card"><h2>Funções e exemplos</h2><table><tr><td>Inventário</td><td>lista de equipamentos com modelo e versão</td></tr><tr><td>Provisionamento</td><td>switch novo configurado ao ligar</td></tr><tr><td>Intenção</td><td>"visitantes só acessam a Internet"</td></tr><tr><td>Garantia</td><td>"clientes do AP 3 com falha de DHCP"</td></tr><tr><td>API para cima</td><td>integração com chamados</td></tr></table></div>
+<div class="card"><h2>O token em dois produtos</h2><table><tr><th>Produto</th><th>Cabeçalho</th></tr><tr><td>Catalyst Center</td><td><code>X-Auth-Token: &lt;token&gt;</code></td></tr><tr><td>Meraki</td><td><code>Authorization: Bearer &lt;chave&gt;</code></td></tr></table><p>A chave da Meraki vale como senha: nunca no código.</p></div>
+<div class="card"><h2>O caminho de uma tarefa</h2><ol class="passos"><li><code>POST</code> → <b>202</b> com <code>taskId</code></li><li><code>GET /task/&lt;taskId&gt;</code> → ainda sem fim: espere</li><li>Com <code>endTime</code>: olhe o <code>isError</code></li><li><code>isError</code> verdadeiro: leia o motivo da falha</li></ol></div>
+<div class="card"><h2>Códigos que você vai ver</h2><table><tr><td>200</td><td>pronto, com dados</td></tr><tr><td>202</td><td>aceito; acompanhe a tarefa</td></tr><tr><td>401</td><td>sem token, ou token vencido</td></tr><tr><td>403</td><td>o token vale, mas o papel não permite</td></tr><tr><td>429</td><td>pedidos demais; espere</td></tr></table></div>`,
+sim:{titulo:"Simulação: a semana da controladora",intro:"O que você faz?",fim:"Você usou a controladora sem confiar cegamente nela.",casos:[
+{p:"📹 Depois da nova política, as câmeras gravam com a hora errada.",o:["Pôr o NTP na intenção","Trocar as câmeras"],c:0,e:"A intenção esqueceu o relógio."},
+{p:"✅ Seu script recebeu 202 e escreveu no relatório: feito.",o:["Consultar a tarefa até o fim","Confiar no 202"],c:0,e:"Aceito não é concluído."},
+{p:"🔔 Chegou um alerta no seu receptor com o segredo errado.",o:["Descartar sem gravar","Gravar, para não perder nada"],c:0,e:"Qualquer um pode tocar a campainha."},
+{p:"🔑 Um colega pôs a chave da API dentro do script, no repositório.",o:["Revogar a chave e usar variável de ambiente","Apagar só o arquivo"],c:0,e:"A chave vale como senha, e o histórico guarda tudo."},
+{p:"🤝 O sistema de chamados vai usar a API da controladora.",o:["Criar conta de serviço com papel mínimo","Emprestar a conta do administrador"],c:0,e:"Cada integração com a sua conta."},
+{p:"🌩️ A Internet da filial caiu. Ela é gerida pela nuvem.",o:["O tráfego local segue; as mudanças esperam","A filial inteira para"],c:0,e:"Perde-se o painel, não o encaminhamento."},
+{p:"🐢 O script começou a receber 429.",o:["Esperar o Retry-After e ir mais devagar","Repetir mais rápido"],c:0,e:"429 é pedido demais."},
+{p:"🧩 A política está certa no painel, mas o tráfego não passa.",o:["Conferir a configuração gerada no switch","Concluir que o painel está certo"],c:0,e:"O que vale é o que chegou no equipamento."}]},
+quiz:[
+{p:"Ligar um switch novo e ele receber a configuração sozinho é:",o:["Provisionamento zero-touch","Garantia","Inventário"],c:0,e:"O nome em inglês quer dizer sem toque."},
+{p:"A conversa da controladora com os equipamentos é:",o:["Para baixo (southbound)","Para cima (northbound)","Lateral"],c:0,e:"Para baixo. Usa SSH, NETCONF, SNMP e outros."},
+{p:"Um sistema de chamados usando a API REST da controladora é:",o:["Para cima (northbound)","Para baixo (southbound)","CAPWAP"],c:0,e:"Para cima: um sistema da empresa fala com ela."},
+{p:"No Catalyst Center, o token vai no cabeçalho:",o:["X-Auth-Token","Cookie","Host"],c:0,e:"O nome muda de produto para produto."},
+{p:"Na Meraki, a chave vai em:",o:["Authorization: Bearer","X-Auth-Token","No endereço"],c:0,e:"E a chave deve ser tratada como senha."},
+{p:"A resposta 202 significa:",o:["Pedido aceito, ainda não concluído","Tarefa concluída","Erro do servidor"],c:0,e:"O resultado só aparece quando a tarefa termina."},
+{p:"Com que o receptor de webhook da Meraki confere o alerta?",o:["O segredo compartilhado","O endereço IP de origem, só isso","O tamanho do texto"],c:0,e:"Ele vem no campo sharedSecret. Não bateu, descarte."},
+{p:"Se a ligação com a gerência em nuvem cair:",o:["O tráfego continua; param as mudanças","A rede inteira para","Os switches apagam a configuração"],c:0,e:"Param as mudanças pelo painel e a visão central."},
+{p:"O código 429 indica:",o:["Pedidos demais","Recurso não encontrado","Sem permissão"],c:0,e:"Espere. O Retry-After, quando vem, diz quanto."},
+{p:"Transformar \"câmeras só falam com o gravador\" em regras é:",o:["Política por intenção","Garantia","CAPWAP"],c:0,e:"Você diz o quê; a controladora gera o como."}],
+flash:[["Controladora","Um painel que enxerga e configura muitos equipamentos."],["Inventário","Quem está ligado, que modelo, que versão."],["Zero-touch","O equipamento novo se configura ao ligar."],["Intenção","Você diz o quê; a controladora faz o como."],["Garantia (assurance)","Junta eventos e sugere a causa provável."],["Southbound","Da controladora para os equipamentos."],["Northbound","Dos sistemas da empresa para a controladora."],["CAPWAP","Controle dos pontos de acesso Wi-Fi."],["Token","O crachá que vai em cada pedido."],["X-Auth-Token","Cabeçalho do token no Catalyst Center."],["Bearer","Palavra antes da chave da Meraki."],["202","Aceito, mas ainda não feito."],["Webhook","A controladora avisa você com um POST."],["Segredo compartilhado","Prova de que o alerta veio de quem combinou."],["429","Pedidos demais: espere."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Suba a controladora de treino</h2>
+<ol class="passos"><li>Crie uma pasta vazia e salve, dentro dela, como <code>controladora.py</code>:</li></ol><pre class="mono">${esc(PYS)}</pre>
+<ol class="passos" start="2"><li>Abra um PowerShell nessa pasta e rode <code>python controladora.py</code>. Deixe essa janela aberta.</li></ol>
+<p><b>Resultado esperado:</b> <code>Controladora de treino em http://127.0.0.1:8080 (Ctrl+C para parar)</code>. Ela só atende o próprio computador.</p></div>
+<div class="card"><h2>2. O relatório do dia</h2>
+<ol class="passos"><li>Na mesma pasta, salve como <code>relatorio.py</code>:</li></ol><pre class="mono">${esc(PYC)}</pre>
+<ol class="passos" start="2"><li>Abra um segundo PowerShell na pasta e rode <code>python relatorio.py</code>.</li></ol>
+<p><b>Resultado esperado</b> (os números das tarefas mudam a cada vez):</p><pre class="mono">ATENÇÃO: SW-ANDAR2 inacessível
+versões: {'17.9.4': ['SW-ANDAR1', 'SW-ANDAR3'], '17.6.5': ['SW-ANDAR2']}
+descoberta 1: 202, tarefa ...
+   resultado: pronta
+descoberta 2: 202, tarefa ...
+   resultado: falhou, nome de descoberta repetido</pre><p>As duas descobertas receberam 202. Só a consulta mostrou que a segunda falhou.</p></div>
+<div class="card"><h2>3. Sem crachá</h2><ol class="passos"><li>No segundo PowerShell, rode: <code>curl.exe -s -w " %{http_code}" http://127.0.0.1:8080/api/network-device</code></li></ol><p><b>Resultado esperado:</b> a mensagem de token ausente e o código <code>401</code>.</p></div>
+<div class="card"><h2>4. A campainha</h2><ol class="passos"><li>Crie o arquivo do alerta: <code>Set-Content bom.json '{"alertType":"APs came up","sharedSecret":"troque-este-segredo"}' -Encoding ascii</code></li><li>Envie: <code>curl.exe -s -w " %{http_code}" -X POST -H "Content-Type: application/json" -d "@bom.json" http://127.0.0.1:8080/webhook</code></li><li>Crie <code>ruim.json</code> igual, mas com o segredo <code>chute</code>, e envie do mesmo jeito.</li></ol>
+<p><b>Resultado esperado:</b> <code>200</code> para o certo, e a janela da controladora mostra <code>alerta aceito: APs came up</code>. Para o errado, <code>401</code>.</p><p>O alerta vai num arquivo porque o PowerShell 5.1 pode tirar as aspas do texto escrito direto no comando.</p></div>
+<div class="card"><h2>5. No papel</h2><p>a) Por que o relatório consulta a tarefa em vez de confiar no 202? b) A intenção "câmeras só falam com o gravador" deixou as câmeras sem hora certa. O que faltou? c) Por que o receptor usa <code>hmac.compare_digest</code> e não <code>==</code>?</p>
+<details><summary>Gabarito</summary><p>a) O 202 só diz que o pedido foi aceito; a descoberta repetida falhou depois. b) O NTP, e provavelmente o DNS. c) A comparação leva o mesmo tempo acerte ou erre, e não dá pistas do segredo a quem mede o tempo da resposta.</p></details>
+<h3>Critério de aprovação</h3><p>O relatório igual ao esperado, os códigos 401, 200 e 401 nos passos 3 e 4, e as três respostas justificadas.</p><p>Para parar a controladora, volte à primeira janela e aperte <b>Ctrl+C</b>.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+.cam{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0;font:12px ui-monospace,Consolas,monospace}
+.cam b{padding:2px 6px;border-radius:6px;background:rgba(148,163,184,.25)}
+.cam i{font-style:normal;padding:2px 6px;border-radius:6px;color:#fff;background:#0891b2}
+.cam i.min{background:#dc2626}
+.saida{font:15px ui-monospace,Consolas,monospace;letter-spacing:2px;word-break:break-all;overflow-wrap:anywhere;line-break:anywhere;max-width:100%}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const fmt=(x,d=1)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+const inteiro=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b;
+/* Fragmentação IPv4 com cabeçalho de 20 B (sem opções). */
+function fragmenta(total,mtu){const dados=total-20,por=Math.floor((mtu-20)/8)*8,f=[];let off=0;while(off<dados){const d=Math.min(por,dados-off);f.push({d,tot:d+20,off:off/8,mf:off+d<dados?1:0});off+=d}return{por,f}}
+/* Um teste de ping num caminho: devolve o símbolo do IOS e a explicação. */
+function testa(d,mtus,df,bloq){const k=mtus.findIndex(m=>d>m);if(k<0)return{s:"!",k:-1};if(!df)return{s:"!",k,frag:true};return bloq?{s:".",k}:{s:"M",k}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const F=()=>{const modo=$("fM").value,t=$("fT").value,m=$("fU").value,df=$("fD").checked,o=$("fOut");
+  if(!inteiro(m,68,65535)){o.innerHTML='<span class="ruim">O MTU é um número inteiro de 68 a 65535: o IPv4 exige que todo enlace aceite pelo menos 68 B (RFC 791).</span>';return}
+  const lim=modo==="ping"?65507:65535;if(!inteiro(t,modo==="ping"?0:21,lim)){o.innerHTML=`<span class="ruim">${modo==="ping"?"Os dados do ping vão de 0 a 65507 B (65535 − 20 do IP − 8 do ICMP).":"O datagrama vai de 21 a 65535 B (20 de cabeçalho e ao menos 1 de dados)."}</span>`;return}
+  const total=modo==="ping"?+t+28:+t,mtu=+m;
+  const ori=modo==="ping"?`Datagrama: ${t} de dados + 8 do ICMP + 20 do IP = <b>${total} B</b>. `:"";
+  if(total<=mtu){o.innerHTML=`${ori}<span class="ok">Cabe no MTU de ${mtu}:</span> sai inteiro, sem fragmentar${df?", mesmo com DF":""}.`;return}
+  if(df){o.innerHTML=`${ori}<span class="ruim">Não cabe e o DF está ligado:</span> o roteador descarta e devolve o ICMP 3/4, "fragmentação necessária e DF ligado", informando MTU ${mtu}. No ping do IOS, aparece <span class="mono">M</span>.`;return}
+  const r=fragmenta(total,mtu),soma=r.f.reduce((s,x)=>s+x.d,0);
+  o.innerHTML=`${ori}Dados por fragmento: ${mtu} − 20 = ${mtu-20}${r.por!==mtu-20?`, arredondado para o múltiplo de 8: <b>${r.por}</b>`:` (já é múltiplo de 8)`}.
+  <table><tr><th>#</th><th>Dados</th><th>Comprimento</th><th>Deslocamento</th><th>MF</th></tr>${r.f.map((x,i)=>`<tr><td>${i+1}</td><td class="mono">${x.d}</td><td class="mono">${x.tot}</td><td class="mono">${x.off} <span class="muted">(${x.off*8} B)</span></td><td class="mono">${x.mf}</td></tr>`).join("")}</table>
+  <p style="margin:6px 0 0"><b>Conferência:</b> ${r.f.map(x=>x.d).join(" + ")} = ${soma} = ${total} − 20. ${r.f.length} fragmentos, todos com a mesma identificação; a perda de qualquer um obriga a reenviar o datagrama inteiro. O Wireshark mostra o deslocamento em bytes (o número entre parênteses).</p>`};
+ ["fT","fU"].forEach(i=>$(i).oninput=F);["fM","fD"].forEach(i=>$(i).onchange=F);
+ document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const v=b.dataset.f.split(",");$("fM").value=v[0];$("fT").value=v[1];$("fU").value=v[2];$("fD").checked=v[3]==="1";F()});F();
+ const E=()=>{const base=+$("eB").value,pp=$("eP").checked,gr=$("eG").checked,ou=$("eO").value,o=$("eOut");
+  if(!inteiro(ou,0,1000)){o.innerHTML='<span class="ruim">A outra sobrecarga é um número inteiro de 0 a 1000 bytes.</span>';return}
+  const sob=(pp?8:0)+(gr?24:0)+(+ou),mtu=base-sob;
+  if(mtu<68){o.innerHTML='<span class="ruim">Sobrou menos de 68 B: nenhum pacote IPv4 válido cabe.</span>';return}
+  const encs=[pp?"PPPoE 8":"",gr?"GRE 24":"",+ou?`outra ${ou}`:""].filter(Boolean);
+  o.innerHTML=`<table><tr><th>MTU efetivo</th><td class="mono">${base}${encs.length?" − "+encs.join(" − "):""} = ${mtu} B</td></tr><tr><th>MSS (IPv4)</th><td class="mono">${mtu} − 40 = ${mtu-40}</td></tr><tr><th>MSS (IPv6)</th><td class="mono">${mtu>=1280?`${mtu} − 60 = ${mtu-60} (40 do IPv6 + 20 do TCP)`:"—"}</td></tr><tr><th>Windows</th><td class="mono">ping -f -l ${mtu-28} &lt;destino&gt;</td></tr><tr><th>Linux</th><td class="mono">ping -M do -s ${mtu-28} &lt;destino&gt;</td></tr><tr><th>macOS</th><td class="mono">ping -D -s ${mtu-28} &lt;destino&gt;</td></tr><tr><th>Cisco IOS</th><td class="mono">ping &lt;destino&gt; size ${mtu} df-bit</td></tr>${sob?`<tr><th>No túnel ou na WAN</th><td class="mono">ip mtu ${mtu}<br>ip tcp adjust-mss ${mtu-40}</td></tr>`:""}</table>
+  <p style="margin:6px 0 0">${mtu<1280?'<span class="ruim">Abaixo de 1280 B, o IPv6 não funciona nesse enlace.</span> ':""}${sob?`Os ${sob} B de sobrecarga saem do MTU, e o MSS cai junto.`:"Sem encapsulamento, MTU e MSS são os padrões do enlace."} Para IPsec, a sobrecarga depende dos algoritmos e do modo: meça o seu túnel e informe em "outra".</p>`};
+ ["eO"].forEach(i=>$(i).oninput=E);["eB","eP","eG"].forEach(i=>$(i).onchange=E);
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const v=b.dataset.e.split(",");$("eB").value=v[0];$("eP").checked=v[1]==="1";$("eG").checked=v[2]==="1";$("eO").value=v[3];E()});E();
+ const NOMES=["LAN de origem","WAN","Túnel","LAN de destino"];
+ const lerCam=()=>{const v=["c1","c2","c3","c4"].map(i=>$(i).value);if(!v.every(x=>inteiro(x,68,65535)))return null;return v.map(Number)};
+ const C=(var_)=>{const o=$("cOut"),mt=lerCam(),modo=$("cM").value,df=$("cD").checked,bl=$("cB").checked;
+  if(!mt){o.innerHTML='<span class="ruim">Cada MTU do caminho é um inteiro de 68 a 65535.</span>';return}
+  const mn=Math.min(...mt),ki=mt.indexOf(mn),conv=x=>modo==="win"?x+28:x;
+  const cam=`<div class="cam">${mt.map((m,i)=>`<b>${NOMES[i]}</b><i class="${i===ki?"min":""}">${m}</i>`).join("")}</div><p style="margin:0">MTU do caminho: <b>${mn} B</b> (o menor). ${modo==="win"?`Maior ping que passa com DF: <span class="mono">-l ${mn-28}</span>.`:`Maior <span class="mono">size</span> que passa com DF: <span class="mono">${mn}</span>.`}</p>`;
+  if(var_){const a=$("vA").value,b=$("vZ").value,p=$("vP").value,lo=modo==="win"?0:28,hi=modo==="win"?65507:65535;
+   if(!inteiro(a,lo,hi)||!inteiro(b,lo,hi)||!inteiro(p,1,10000)||+b<+a){o.innerHTML=`${cam}<span class="ruim">Varredura: mínimo e máximo inteiros de ${lo} a ${hi}, com o máximo maior ou igual ao mínimo, e passo inteiro a partir de 1.</span>`;return}
+   const n=Math.floor((+b-+a)/+p)+1;if(n>200){o.innerHTML=`${cam}<span class="ruim">São ${n} tamanhos: use no máximo 200.</span>`;return}
+   const rs=[];for(let s=+a;s<=+b;s+=+p)rs.push(testa(conv(s),mt,df,bl).s);
+   const ok=rs.filter(x=>x==="!").length;
+   o.innerHTML=`${cam}<p class="saida" style="margin:8px 0 4px">${rs.join("")}</p><p style="margin:0">${ok}/${rs.length} responderam (de ${a} a ${b}, de ${p} em ${p}). ${!df?'<span class="med">Sem DF, tudo passa fragmentado:</span> a varredura não acha o limite.':bl&&ok<rs.length?'<span class="ruim">Os grandes somem sem aviso:</span> buraco negro de MTU.':ok<rs.length?"Os <span class=\"mono\">M</span> marcam os tamanhos que não cabem.":"Todos couberam."}${df&&!bl&&ok<rs.length?' No EVE-NG, a varredura real de 1350 a 1450 deu <span class="mono">!!!!!!M.M.M</span>; os pontos entre os M são provavelmente o limite de taxa das mensagens ICMP do roteador, que este modelo não reproduz.':""}</p>`;return}
+  const t=$("cT").value,lo=modo==="win"?0:28,hi=modo==="win"?65507:65535;
+  if(!inteiro(t,lo,hi)){o.innerHTML=`${cam}<span class="ruim">O tamanho é um inteiro de ${lo} a ${hi}${modo==="win"?" (dados do ping)":" (datagrama)"}.</span>`;return}
+  const d=conv(+t),r=testa(d,mt,df,bl),cmd=modo==="win"?`ping ${df?"-f ":""}-l ${t} 10.20.0.10`:`ping 10.20.0.10 size ${t}${df?" df-bit":""}`;
+  const msg=r.s==="!"?(r.frag?`<span class="med">Resposta, mas fragmentada:</span> o pacote de ${d} B não cabe no enlace "${NOMES[r.k]}" (${mt[r.k]}), e sem DF o roteador o divide. O teste não mostra o limite.`:`<span class="ok">Resposta.</span> O pacote de ${d} B cabe em todos os enlaces.`):r.s==="M"?`<span class="ruim">${modo==="win"?'"O pacote precisa ser fragmentado, mas DF está definido."':"<span class=\"mono\">M.M.M</span>"}</span> O roteador antes do enlace "${NOMES[r.k]}" descartou e avisou: MTU ${mt[r.k]}. A PMTUD funciona.`:`<span class="ruim">${modo==="win"?'"Esgotado o tempo limite."':"<span class=\"mono\">.....</span>"}</span> O pacote de ${d} B foi descartado antes do enlace "${NOMES[r.k]}", e o aviso foi bloqueado: <b>buraco negro de MTU</b>. Com um tamanho menor, responde.`;
+  o.innerHTML=`${cam}<p class="mono" style="margin:8px 0 4px">${cmd}</p><p style="margin:0">${modo==="win"?`Datagrama: ${t} + 28 = ${d} B. `:""}${msg}</p>`};
+ ["c1","c2","c3","c4","cT"].forEach(i=>$(i).oninput=()=>C(false));["cM","cD","cB"].forEach(i=>$(i).onchange=()=>C(false));
+ $("cTest").onclick=()=>C(false);$("cVar").onclick=()=>C(true);
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const v=b.dataset.c.split(",");["c1","c2","c3","c4"].forEach((i,k)=>$(i).value=v[k]);$("cM").value=v[4];$("cT").value=v[5];$("cD").checked=v[6]==="1";$("cB").checked=v[7]==="1";if(v[8]){$("vA").value=v[8];$("vZ").value=v[9];$("vP").value=v[10];C(true)}else C(false)});C(false)}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.5 — MTU, fragmentação e PMTUD",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · CCNA v2.0 2.4 · Conteúdo da aula; medições do Lab 6.3",
+deck:window.DECK,
+mapa:{centro:["MTU e","PMTUD"],ramos:[["Tamanhos",["MTU 1500","MSS = MTU − 40","PPPoE, GRE, IPsec"]],["Fragmentar",["identificação","deslocamento ÷ 8","MF; remonta no destino"]],["Não fragmentar",["DF","ICMP 3/4","IPv6: tipo 2"]],["Falhas",["buraco negro","perda de um fragmento","firewalls"]],["Corrigir",["liberar ICMP","ip tcp adjust-mss","ip mtu"]],["Testar",["ping DF","varredura do IOS","dados × datagrama"]]]},
+anim:{html:`<div class="card"><h2>Fragmentador</h2>
+<div class="form"><label for="fM">Entrada</label><select id="fM"><option value="dg">Datagrama IP (B)</option><option value="ping">Dados do ping do Windows (-l)</option></select>
+<label for="fT">Tamanho</label><input type="number" id="fT" value="3000" min="0" step="1">
+<label for="fU">MTU do enlace</label><input type="number" id="fU" value="1400" min="68" step="1">
+<label for="fD">DF</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fD"> não fragmentar</label></div>
+<div class="ops"><button class="btn sec" data-f="dg,3000,1400,0">Exemplo 6.5.1</button><button class="btn sec" data-f="ping,4000,1500,0">Exemplo 6.5.2</button><button class="btn sec" data-f="ping,1472,1500,1">-f -l 1472</button><button class="btn sec" data-f="dg,1500,1400,1">1500 com DF</button></div>
+<div class="reco" id="fOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Cabeçalho IP de 20 B, sem opções.</p></div>
+<div class="card"><h2>MTU e MSS</h2>
+<div class="form"><label for="eB">Enlace</label><select id="eB"><option value="1500">Ethernet (1500)</option><option value="9000">Jumbo (9000)</option></select>
+<label for="eP">PPPoE</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="eP"> + 8 B</label>
+<label for="eG">GRE</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="eG"> + 24 B</label>
+<label for="eO">Outra (B)</label><input type="number" id="eO" value="0" min="0" step="1"></div>
+<div class="ops"><button class="btn sec" data-e="1500,0,0,0">Ethernet</button><button class="btn sec" data-e="1500,1,0,0">PPPoE</button><button class="btn sec" data-e="1500,0,1,0">GRE</button><button class="btn sec" data-e="1500,0,0,100">Túnel de 1400</button><button class="btn sec" data-e="9000,0,0,0">Jumbo</button></div>
+<div class="reco" id="eOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">"Túnel de 1400" usa 100 B só para chegar ao <span class="mono">ip mtu 1400</span> dos guias da Cisco; não é a sobrecarga medida de nenhum túnel.</p></div>
+<div class="card"><h2>Detetive do caminho</h2>
+<div class="form"><label for="c1">LAN de origem</label><input type="number" id="c1" value="1500" step="1">
+<label for="c2">WAN</label><input type="number" id="c2" value="1500" step="1">
+<label for="c3">Túnel</label><input type="number" id="c3" value="1400" step="1">
+<label for="c4">LAN de destino</label><input type="number" id="c4" value="1500" step="1">
+<label for="cM">Ping</label><select id="cM"><option value="win">Windows (-l: dados)</option><option value="ios">Cisco IOS (size: datagrama)</option></select>
+<label for="cT">Tamanho</label><input type="number" id="cT" value="1472" step="1">
+<label for="cD">DF</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cD" checked> não fragmentar</label>
+<label for="cB">Firewall</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cB"> bloqueia o aviso ICMP</label>
+<label for="vA">Varredura de</label><input type="number" id="vA" value="1350" step="1">
+<label for="vZ">até</label><input type="number" id="vZ" value="1450" step="1">
+<label for="vP">passo</label><input type="number" id="vP" value="10" step="1"></div>
+<div class="ops"><button class="btn" id="cTest">Testar o tamanho</button><button class="btn" id="cVar">Varrer</button></div>
+<div class="ops"><button class="btn sec" data-c="1500,1500,1400,1500,win,1472,1,0">VPN: -l 1472</button><button class="btn sec" data-c="1500,1500,1400,1500,win,1372,1,0">-l 1372</button><button class="btn sec" data-c="1500,1500,1400,1500,win,1373,1,0">-l 1373</button><button class="btn sec" data-c="1500,1500,1500,1400,ios,1500,1,0,1350,1450,10">Lab 6.3: varredura</button><button class="btn sec" data-c="1500,1500,1500,1400,ios,1500,1,1">Lab 6.3: buraco negro</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os nomes dos enlaces e o destino 10.20.0.10 são os do Exemplo 6.5.3. Nos presets do Lab 6.3, o MTU menor fica na LAN de destino, como no EVE-NG.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Tamanhos</h2><table><tr><th>Enlace</th><th>MTU</th><th>MSS</th><th>Windows -f -l</th></tr><tr><td>Ethernet</td><td>1500</td><td>1460</td><td>1472</td></tr><tr><td>PPPoE</td><td>1492</td><td>1452</td><td>1464</td></tr><tr><td>GRE</td><td>1476</td><td>1436</td><td>1448</td></tr><tr><td>Jumbo</td><td>9000</td><td>8960</td><td>8972</td></tr></table></div>
+<div class="card"><h2>Campos</h2><table><tr><th>Campo</th><th>Papel</th></tr><tr><td>Identificação</td><td>Igual em todos os fragmentos</td></tr><tr><td>Deslocamento</td><td>Posição em unidades de 8 B</td></tr><tr><td>MF</td><td>1, menos no último</td></tr><tr><td>DF</td><td>Proíbe fragmentar: descarte + ICMP 3/4</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><th>Comando</th><th>Faz</th></tr><tr><td>ping … size 1500 df-bit</td><td>Testa o MTU no IOS</td></tr><tr><td>ip mtu 1400</td><td>MTU IP da interface</td></tr><tr><td>ip tcp adjust-mss 1360</td><td>Reescreve o MSS no SYN</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de MTU",intro:"Escolha a melhor resposta.",fim:"Teste grande, com DF; o MTU do caminho é o menor.",casos:[
+{p:"🌐 Pela VPN, o login funciona e a página trava.",o:["Suspeitar de MTU e testar ping DF grande","Trocar o navegador"],c:0,e:"Sintoma clássico de buraco negro."},
+{p:"🏓 \"O ping responde, a rede está boa.\"",o:["O ping padrão é pequeno: teste com DF e tamanho máximo","Concordo"],c:0,e:"Pequeno sempre passa."},
+{p:"🔢 -f -l 1472 dá \"precisa ser fragmentado\".",o:["Algum enlace tem MTU menor que 1500 e o aviso chega","O destino está desligado"],c:0,e:"A PMTUD funciona."},
+{p:"⏳ Acima de certo tamanho, só \"Esgotado o tempo limite\".",o:["O aviso ICMP está bloqueado: buraco negro","O MTU é 1500"],c:0,e:"Sem aviso, a origem não reduz."},
+{p:"🛠️ Não dá para mexer no firewall do parceiro.",o:["ip tcp adjust-mss no túnel","Aumentar o MTU da LAN"],c:0,e:"Reescreve o MSS no SYN."},
+{p:"📈 \"Vamos aumentar o MTU da nossa LAN para 9000.\"",o:["Não muda o menor enlace do caminho","Resolve a VPN"],c:0,e:"O caminho é o menor."},
+{p:"🧩 Um dos três fragmentos se perdeu.",o:["O datagrama inteiro é reenviado","Só o fragmento perdido volta"],c:0,e:"A remontagem é no destino."},
+{p:"6️⃣ No IPv6, um roteador recebe um pacote grande demais.",o:["Descarta e manda o ICMPv6 tipo 2","Fragmenta"],c:0,e:"Roteadores IPv6 não fragmentam."}]},
+quiz:[
+{p:"MSS com IPv4, TCP sem opções e MTU 1500:",o:["1460","1472","1480"],c:0,e:"1500 − 20 do IP − 20 do TCP = 1460."},
+{p:"MTU com PPPoE:",o:["1492","1476","1500"],c:0,e:"O PPPoE gasta 8 bytes: 1500 − 8."},
+{p:"O deslocamento é contado em:",o:["Unidades de 8 B","Bytes","Fragmentos"],c:0,e:"Por isso os dados de cada fragmento, menos o último, são múltiplos de 8."},
+{p:"Quem remonta os fragmentos IPv4:",o:["Só o destino","Cada roteador","O primeiro roteador"],c:0,e:"Os roteadores só repassam cada pedaço."},
+{p:"DF ligado e pacote grande demais:",o:["Descarte e ICMP 3/4","Fragmentação","Envio parcial"],c:0,e:"O aviso traz o MTU do próximo enlace."},
+{p:"PMTUD depende de:",o:["Receber o aviso ICMP","Fragmentar no caminho","Aumentar o MTU"],c:0,e:"Sem o aviso, nasce o buraco negro de MTU."},
+{p:"ping -f -l 1472 do Windows equivale a, no IOS:",o:["size 1500 df-bit","size 1472 df-bit","size 1444 df-bit"],c:0,e:"1472 de dados + 8 do ICMP + 20 do IP = 1500."},
+{p:"ip tcp adjust-mss age:",o:["No SYN, e só no TCP","Em todo pacote UDP","Só no IPv6"],c:0,e:"O roteador troca o MSS anunciado na abertura da conexão."},
+{p:"MTU mínimo de um enlace IPv6:",o:["1280","576","1500"],c:0,e:"Está na RFC 8200."},
+{p:"Datagrama de 3000 B em MTU 1400: dados do 1º fragmento:",o:["1376","1380","1400"],c:0,e:"Cabem 1380, mas precisa ser múltiplo de 8: 172 × 8 = 1376."}],
+flash:[["MTU","Maior pacote IP que cabe no quadro."],["MSS","Maior bloco de dados do TCP: MTU − 40."],["PPPoE","8 B: MTU 1492."],["GRE","24 B: MTU 1476."],["Identificação","Igual em todos os fragmentos."],["Deslocamento","Posição em unidades de 8 B."],["MF","More fragments: 1 menos no último."],["DF","Don't fragment."],["ICMP 3/4","Fragmentação necessária e DF ligado."],["PMTUD","Descobre o MTU do caminho pelo aviso."],["Buraco negro","Aviso bloqueado: o grande some."],["adjust-mss","Reescreve o MSS no SYN."],["ip mtu","MTU IP, sem mudar o físico."],["IPv6","Roteador não fragmenta; ICMPv6 tipo 2."],["1472","Dados do ping que dão 1500."]],
+pratica:{aba:"Lab 6.3",html:`<div class="card"><h2>Lab 6.3 — MTU, fragmentação e buraco negro</h2>
+<p class="aviso"><b>Situação:</b> parte A executada no Windows 11 (Wi-Fi, tshark 4.6.9) e partes B e C no EVE-NG com IOL 15.5(2)T, em 09/12/2026; aprovado nas duas. No EVE-NG, o MTU menor ficou na LAN de destino, e o host foi um roteador IOL, sem Linux. No Packet Tracer 9.0.1, as partes B e C não são reproduzíveis. Ficha em <span class="mono">etapa3/fichas/lab-6.3.md</span>.</p>
+<h3>Parte A — fragmentos no seu computador</h3>
+<ol><li>Capture com o filtro <code>icmp</code> e envie <code>ping -l 4000 &lt;gateway&gt;</code>.</li><li>Compare identificação, deslocamento e MF com o Exemplo 6.5.2.</li></ol>
+<p><b>Medido:</b> 1500 + 1500 + 1068 B por eco, mesma identificação, deslocamento 185 e 370 no campo (1480 e 2960 no detalhe do Wireshark), MF 1, 1 e 0. O gateway não respondeu ao eco de 4000 B (respondeu ao de 1472); os fragmentos enviados bastam. Cada fragmento apareceu duas vezes, efeito da captura.</p>
+<h3>Partes B e C — DF, varredura e buraco negro</h3>
+<table><tr><th>Passo</th><th>Medido</th></tr><tr><td>ip mtu 1400</td><td class="mono">MTU is 1400 bytes</td></tr><tr><td>size 1500 df-bit / size 1400 df-bit</td><td class="mono">M.M.M / 5/5</td></tr><tr><td>Varredura 1350–1450, passo 10, com DF</td><td class="mono">!!!!!!M.M.M (6/11)</td></tr><tr><td>deny icmp any any packet-too-big</td><td class="mono">10 matches; 1500: ..... ; 1400: 5/5</td></tr><tr><td>ip tcp adjust-mss 1360</td><td class="mono">TCP Adjust MSS nas features da interface</td></tr></table>
+<p>No ping estendido, a ordem das perguntas é: Source, Type of service, <b>Set DF bit</b>, Validate reply data, Data pattern, Loose…, <b>Sweep range of sizes</b>, e então mínimo, máximo e intervalo. O efeito do <code>adjust-mss</code> sobre uma conexão TCP real não foi medido.</p>
+<h3>Critério de aprovação</h3><p>A tabela dos fragmentos, o maior tamanho que passa com DF e as duas saídas (com o aviso e com o aviso bloqueado), com uma frase explicando a diferença.</p></div>`}
+});
+</script>
+</body>
+</html>

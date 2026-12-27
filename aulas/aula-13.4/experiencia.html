@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.4 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+.mar{display:block;margin-top:6px;font-size:14px}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,9}$/.test(String(s).trim())?+s:NaN;
+
+/* ---------- 1. modelo de interface (parte do ietf-interfaces) ---------- */
+const RAIZ="ietf-interfaces:interface",TIPOS=["iana-if-type:ethernetCsmacd","iana-if-type:softwareLoopback"];
+const IF0=()=>({name:"GigabitEthernet2",description:"Livre",type:TIPOS[0],enabled:true});
+function muda(S,m,txt){const E=x=>({c:400,e:x,S});let d;try{d=JSON.parse(txt)}catch{return E("o JSON está quebrado")}
+ if(d===null||typeof d!=="object"||Array.isArray(d)||Object.keys(d).length!==1||!(RAIZ in d))return E(`o corpo começa com "${RAIZ}", só isso`);
+ let o=d[RAIZ];if(Array.isArray(o)&&o.length===1)o=o[0];if(o===null||typeof o!=="object"||Array.isArray(o))return E("a interface precisa ser uma ficha entre chaves");
+ for(const[k,v]of Object.entries(o)){
+  if(k==="oper-status")return E("oper-status é estado: só se lê");
+  if(!["name","description","type","enabled"].includes(k))return E(`o modelo não tem o campo ${k}`);
+  if(k==="enabled"&&typeof v!=="boolean")return E(`${JSON.stringify(v)} não serve para enabled: use true ou false, sem aspas`);
+  if(k!=="enabled"&&typeof v!=="string")return E(`${k} precisa ser texto`);
+  if(k==="type"&&!TIPOS.includes(v))return E("tipo de interface desconhecido");
+  if(k==="name"&&v!==S.name)return E("o nome no corpo difere do nome no endereço")}
+ if(m==="PUT"){if(!("name"in o))return E("falta name, a chave da lista");if(!("type"in o))return E("falta type, que é obrigatório")}
+ const N=m==="PUT"?{enabled:true,...o}:{...S,...o};return{c:204,S:N}}
+
+/* ---------- 2. endereço RESTCONF ---------- */
+const cod=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
+const casaOk=h=>/^\d+(\.\d+)*$/.test(h)?/^\d{1,3}(\.\d{1,3}){3}$/.test(h)&&h.split(".").every(x=>+x<=255):/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(h)&&!h.includes("..");
+function uri(h,n,f,c){if(n&&f==="oper-status")return`https://${h}/restconf/data/ietf-interfaces:interfaces-state/interface=${cod(n)}/oper-status`;return`https://${h}/restconf/data/ietf-interfaces:interfaces${n?`/interface=${cod(n)}${f?"/"+f:""}`:""}${c?"?content="+c:""}`}
+
+/* ---------- 3. rascunho ---------- */
+const ACL=["permite a gerência","permite o DNS","nega o resto"],Z0=()=>({run:0,cand:0,start:0,back:null});
+function passo(s,a){s={...s};const ir=m=>[s,m];
+ switch(a){
+ case"cli":if(s.back!==null)return ir("Há um commit com prazo correndo. Resolva-o antes.");if(s.run>=3)return ir("A lista já está completa.");s.run++;if(s.cand<s.run)s.cand=s.run;return ir(s.run<3?"A linha entrou em uso na hora. A lista está pela metade.":"A última linha entrou. Só agora a lista está inteira.");
+ case"ras":if(s.cand>=3)return ir("O rascunho já está completo.");s.cand++;return ir("A linha foi para o rascunho. A rede não percebeu nada.");
+ case"com":{if(s.back!==null){s.back=null;s.run=s.cand;return ir("Confirmado. O prazo foi cancelado.")}if(s.run===s.cand)return ir("Rascunho e configuração em uso já são iguais.");s.run=s.cand;return ir("Tudo o que estava no rascunho entrou de uma vez.")}
+ case"pra":if(s.back===null&&s.run===s.cand)return ir("Não há nada novo no rascunho.");if(s.back===null)s.back=s.run;s.run=s.cand;return ir("Entrou em uso, com prazo. Falta confirmar.");
+ case"des":s.cand=s.run;return ir("O rascunho voltou a ser igual à configuração em uso.");
+ case"que":if(s.back!==null){s.run=s.back;s.back=null;return ir("A sessão caiu sem confirmação. O equipamento desfez a mudança.")}return ir(s.run&&s.run<3?"A sessão caiu, e a lista ficou pela metade em uso.":"A sessão caiu. A configuração em uso não mudou.");
+ case"fim":if(s.back===null)return ir("Não há prazo correndo.");s.run=s.back;s.back=null;return ir("O prazo acabou. O equipamento voltou ao que era.");
+ case"sal":if(s.back!==null)return ir("Espere confirmar antes de gravar.");s.start=s.run;return ir("Gravado. Vai sobreviver a uma reinicialização.");
+ case"boo":s.run=s.cand=s.start;s.back=null;return ir("O equipamento reiniciou e carregou a startup.")}
+ return ir("")}
+const BP=[["ras","Linha no rascunho"],["com","Commit"],["pra","Commit com prazo"],["fim","O prazo acabou"],["que","A sessão caiu"],["cli","Linha direto em uso"],["des","Descartar rascunho"],["sal","Gravar"],["boo","Reiniciar"],["zer","Recomeçar"]];
+
+/* ---------- 4. envelope (RFC 6242, seção 4.2) ---------- */
+const tam=s=>new TextEncoder().encode(s).length;
+function envelope(x,max){const P=[];let a="",n=0;for(const ch of x){const t=tam(ch);if(n+t>max){P.push([n,a]);a="";n=0}a+=ch;n+=t}if(n)P.push([n,a]);return P}
+const monta=P=>P.map(([n,t])=>`\n#${n}\n${t}`).join("")+"\n##\n";
+
+/* ---------- 5. caminho ---------- */
+function rota(t,y,h){if(t==="olhar")return["CLI por SSH","Uma pessoa, uma vez, com os próprios olhos."];if(t==="graf")return["SNMP","É o forte dele, e quase todo equipamento fala."+(y?" Com modelos, a telemetria também serve.":"")];if(!y)return["CLI por SSH, com cuidado","Sem modelos, resta o texto. Faça cópia antes e confira depois."];if(t==="tudo")return["NETCONF","Com rascunho e commit, se o equipamento oferecer. Confirme isso na lista de capacidades."];return h?["RESTCONF","Um pedido HTTPS resolve."]:["RESTCONF ou NETCONF","Os dois usam o mesmo modelo. Escolha o que a sua ferramenta já fala."]}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");
+ let S=IF0();const corpo=o=>JSON.stringify({[RAIZ]:o}),ficha=()=>`<b>Na configuração em uso</b><pre class="mono">${esc(Object.entries(S).map(([k,v])=>`${k}: ${JSON.stringify(v)}`).join("\n"))}</pre>`,vai=()=>{const r=muda(S,$("yM").value,$("yB").value);S=r.S;$("yOut").innerHTML=(r.c===204?`<span class="ok">204: o roteador aceitou.</span>`:`<span class="ruim">400, recusado:</span> ${esc(r.e)}.<p style="margin:6px 0">Nada mudou.</p>`)+ficha()};
+ const PY1=[["PATCH",{name:"GigabitEthernet2",description:"Enlace R2-R3"}],["PATCH",{name:"GigabitEthernet2",enabled:"sim"}],["PATCH",{name:"GigabitEthernet2",enabled:false}],["PATCH",{name:"GigabitEthernet2","oper-status":"up"}],["PUT",{name:"GigabitEthernet2",type:TIPOS[0]}],["PUT",{name:"GigabitEthernet2",description:"Sem tipo"}]];
+ document.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{const p=PY1[+b.dataset.y];if(!p){S=IF0();$("yOut").innerHTML=ficha();return}$("yM").value=p[0];$("yB").value=corpo(p[1]);vai()});$("yGo").onclick=vai;document.querySelector("[data-y]").click();
+ const R2=()=>{const h=$("uH").value.trim(),n=$("uN").value.trim(),E=[];if(!casaOk(h))E.push("Escreva um endereço IPv4 ou um nome válido.");if(n.length>60)E.push("Nome de interface longo demais.");if(E.length){$("uOut").innerHTML=er(E);return}const u=uri(h,n,n?$("uF").value:"",$("uC").value),T=[...new Set([...n].filter(c=>cod(c)!==c))];$("uOut").innerHTML=`<code class="mono">${esc(u)}</code><p style="margin:6px 0 0">${!n?"Sem nome, você recebe todas as interfaces.":T.length?`Trocas no nome: ${T.map(c=>`<code>${esc(c===" "?"espaço":c)}</code> vira <code>${cod(c)}</code>`).join(", ")}.`:"O nome não precisou de troca."}</p>${$("uF").value&&!n?`<p class="med" style="margin:6px 0 0">Para pedir um campo só, escreva o nome da interface.</p>`:""}${n&&$("uF").value==="oper-status"?`<p style="margin:6px 0 0">O estado fica em <code>interfaces-state</code> nos modelos antigos, como no roteador que testamos. Nos novos, fica junto, em <code>interfaces</code>.</p>`:n&&!$("uF").value&&$("uC").value==="nonconfig"?`<p style="margin:6px 0 0">No roteador testado, isto voltou 204, vazio: o estado dele mora em <code>interfaces-state</code>.</p>`:""}<b style="display:block;margin-top:8px">No PowerShell</b><pre class="mono">${esc(`curl.exe -k -u admin -H "Accept: application/yang-data+json" "${u}"`)}</pre><p style="margin:6px 0 0">O <code>curl</code> pergunta a senha, e ela não fica no comando. O <code>-k</code> pula a conferência do certificado: só em laboratório.</p>`};["uH","uN"].forEach(i=>$(i).oninput=R2);["uF","uC"].forEach(i=>$(i).onchange=R2);const PU=[["10.0.99.1","GigabitEthernet2","",""],["10.0.99.1","GigabitEthernet1/0/1","",""],["10.0.99.1","GigabitEthernet2","oper-status",""],["10.0.99.1","","","config"]];document.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{["uH","uN","uF","uC"].forEach((i,k)=>$(i).value=PU[+b.dataset.u][k]);R2()});document.querySelector("[data-u]").click();
+ let Z=Z0();const L=n=>n?ACL.slice(0,n).map(x=>"• "+x).join("<br>"):"(vazia)",mz=m=>{$("zOut").innerHTML=`<p style="margin:0"><b>${m}</b></p><table><tr><th>Rascunho</th><th>Em uso</th><th>Startup</th></tr><tr><td>${L(Z.cand)}</td><td>${L(Z.run)}</td><td>${L(Z.start)}</td></tr></table><p style="margin:6px 0 0">${Z.back!==null?`<span class="med">Prazo correndo.</span> Para confirmar, clique em Commit.`:Z.run&&Z.run<3?`<span class="ruim">Lista incompleta em uso.</span>`:Z.run===3?`<span class="ok">Lista inteira em uso.</span>`:"A lista ainda não existe na rede."}</p>`};
+ document.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{const a=BP[+b.dataset.z][0];if(a==="zer"){Z=Z0();mz("Comece pondo linhas no rascunho.");return}const r=passo(Z,a);Z=r[0];mz(r[1])});mz("Comece pondo linhas no rascunho.");
+ const R4=()=>{const x=$("eX").value,m=int($("eT").value),E=[];if(!x)E.push("Escreva uma mensagem.");if(x.length>2000)E.push("Use até 2.000 caracteres.");if(!(m>=4&&m<=100000))E.push("Pedaço: de 4 a 100000 bytes.");if(E.length){$("eOut").innerHTML=er(E);return}const P=envelope(x,m),b=tam(x);$("eOut").innerHTML=`<pre class="mono">${esc(monta(P))}</pre><p style="margin:6px 0 0"><b>${P.length} pedaço(s), ${b} bytes.</b> ${b!==[...x].length?`São ${[...x].length} caracteres, mas letras com acento ocupam mais de um byte. O que vale é o total de bytes.`:"Cada número diz quantos bytes vêm a seguir."} O <code>##</code> avisa que acabou.</p>`};["eX","eT"].forEach(i=>$(i).oninput=R4);const PE=[['<rpc message-id="101"><get/></rpc>',1000],['<rpc message-id="101"><get/></rpc>',16],["<description>Ligação</description>",1000]];document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{["eX","eT"].forEach((i,k)=>$(i).value=PE[+b.dataset.e][k]);R4()});document.querySelector("[data-e]").click();
+ const R5=()=>{const r=rota($("qT").value,$("qY").value==="1",$("qH").value==="1");$("qOut").innerHTML=`<b>${r[0]}.</b> ${r[1]}`};["qT","qY","qH"].forEach(i=>$(i).onchange=R5);R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const se=(id,t,L)=>`<label for="${id}">${t}</label><select id="${id}">${L.map(([v,x])=>`<option value="${v}">${x}</option>`).join("")}</select>`;
+const rc=id=>`<div class="reco" id="${id}" aria-live="polite"></div>`;
+const PY=`import copy
+
+MODELO = {"description": str, "enabled": bool}
+
+def nova():
+    return {"G1": {"description": "", "enabled": False},
+            "G2": {"description": "", "enabled": False}}
+
+def muda(config, porta, campo, valor):
+    if porta not in config:
+        raise ValueError(f"{porta}: porta desconhecida")
+    if campo not in MODELO:
+        raise ValueError(f"{porta}: campo desconhecido: {campo}")
+    if type(valor) is not MODELO[campo]:
+        raise ValueError(f"{porta}: {valor!r} não serve para {campo}")
+    config[porta][campo] = valor
+
+def quantas(config):
+    return sum(config[p][c] == v for p, c, v in mudancas)
+
+mudancas = [("G1", "description", "WAN"), ("G1", "enabled", True),
+            ("G2", "enabled", "sim"), ("G2", "description", "LAN")]
+
+print("1) direto na configuração em uso")
+running = nova()
+try:
+    for m in mudancas:
+        muda(running, *m)
+except ValueError as e:
+    print("  parou:", e)
+print("  entraram", quantas(running), "de", len(mudancas))
+
+print("2) no rascunho, com commit")
+running = nova()
+rascunho = copy.deepcopy(running)
+try:
+    for m in mudancas:
+        muda(rascunho, *m)
+    running = rascunho
+    print("  commit feito")
+except ValueError as e:
+    print("  sem commit:", e)
+print("  entraram", quantas(running), "de", len(mudancas))`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.4 — YANG, NETCONF e RESTCONF",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 5.3 · protocolos em detalhe: além do CCNA",
+deck:window.DECK,
+mapa:{centro:["Modelos","de dados"],ramos:[["YANG",["contêiner","lista e chave","folha","rw e ro"]],["Origem",["IETF","OpenConfig","nativo"]],["NETCONF",["SSH 830","XML","hello","edit-config"]],["RESTCONF",["HTTPS 443","JSON ou XML","/restconf/data"]],["Configurações",["candidate","running","startup"]],["Segurança",["commit","prazo","validação"]]]},
+anim:{html:`<div class="card"><h2>O roteador aceita?</h2><p>A porta é a GigabitEthernet2.</p>
+<div class="form">${se("yM","Método",[["PATCH","PATCH (junta)"],["PUT","PUT (substitui)"]])}</div><label class="mar" for="yB">Corpo</label><textarea id="yB" class="mono larg" rows="3" spellcheck="false"></textarea>
+<div class="ops"><button class="btn" id="yGo">Enviar</button></div>${bt("y",["Nova descrição","enabled: sim","Desligar","Forçar up","PUT enxuto","PUT sem tipo","Voltar ao início"])}${rc("yOut")}</div>
+<div class="card"><h2>Monte o endereço</h2>
+<div class="form">${ci("uH","Roteador")}${ci("uN","Interface")}${se("uF","Campo",[["","todos"],["description","description"],["enabled","enabled"],["oper-status","oper-status"]])}${se("uC","Trazer",[["","tudo"],["config","só configuração"],["nonconfig","só estado"]])}</div>${bt("u",["Nome simples","Nome com barra","Só o estado do enlace","Todas"])}${rc("uOut")}</div>
+<div class="card"><h2>Rascunho e commit</h2><p>A lista de acesso só protege quando tem as três linhas.</p>${bt("z",BP.map(x=>x[1]))}${rc("zOut")}</div>
+<div class="card"><h2>O envelope do NETCONF</h2>
+<label class="mar" for="eX">Mensagem</label><textarea id="eX" class="mono larg" rows="2" spellcheck="false"></textarea><div class="form">${ci("eT","Maior pedaço, em bytes")}</div>${bt("e",["Um pedaço","Vários pedaços","Com acento"])}${rc("eOut")}</div>
+<div class="card"><h2>Qual caminho?</h2>
+<div class="form">${se("qT","Tarefa",[["olhar","investigar um problema"],["graf","gráficos de uso"],["uma","mudar uma coisa"],["tudo","mudança grande, tudo ou nada"]])}${se("qY","Equipamento",[["1","oferece modelos YANG"],["0","antigo, sem modelos"]])}${se("qH","Seu programa",[["1","só fala HTTP"],["0","fala qualquer um"]])}</div>${rc("qOut")}</div>`,init:initAnim},
+info:`<div class="card"><h2>Leia a árvore</h2><pre class="mono">+--rw interfaces
+   +--rw interface* [name]
+      +--rw name           string
+      +--rw description?   string
+      +--rw type           identityref
+      +--rw enabled?       boolean
+      +--ro oper-status    enumeration</pre><table><tr><td><code>*</code></td><td>lista: pode repetir</td></tr><tr><td><code>[name]</code></td><td>a chave</td></tr><tr><td><code>?</code></td><td>opcional</td></tr><tr><td><code>identityref</code></td><td>um nome de uma família definida</td></tr><tr><td><code>enumeration</code></td><td>um valor de uma lista fechada</td></tr></table></div>
+<div class="card"><h2>Operações do NETCONF</h2><table><tr><td><code>get-config</code></td><td>lê só a configuração</td></tr><tr><td><code>get</code></td><td>lê a configuração em uso e o estado</td></tr><tr><td><code>edit-config</code></td><td>muda; por padrão, junta ao que existe</td></tr><tr><td><code>lock</code></td><td>trava, para ninguém mexer junto</td></tr><tr><td><code>commit</code></td><td>põe o rascunho em uso</td></tr><tr><td><code>discard-changes</code></td><td>joga o rascunho fora</td></tr></table></div>
+<div class="card"><h2>Medido num roteador IOS XE 17.3</h2><table><tr><td>Modelos anunciados</td><td>507</td></tr><tr><td>Mudança aceita</td><td>204</td></tr><tr><td>Valor errado</td><td>400</td></tr><tr><td>Interface que não existe</td><td>404</td></tr><tr><td>Serviço ainda subindo</td><td>502, por alguns minutos</td></tr><tr><td>PUT só com nome e tipo</td><td>apagou a descrição, manteve o IP</td></tr><tr><td>Prazo de 15 s sem confirmar</td><td>desfez em 16 s</td></tr><tr><td>Sessão caiu antes de confirmar</td><td>desfez na hora</td></tr></table></div>
+<div class="card"><h2>Cuidado com o rascunho dos outros</h2><p>Em geral, o rascunho é um só para todos. Com ele ligado, um pedido RESTCONF aceito põe em uso também o que outra pessoa deixou pendente. Vimos isso no teste. Por isso, trave com <code>lock</code> antes de começar.</p></div>`,
+sim:{titulo:"Simulação: a semana dos modelos",intro:"O que você faz?",fim:"Você usou o modelo a seu favor.",casos:[
+{p:"🕐 Você acabou de ligar o RESTCONF, e o roteador responde 502.",o:["Esperar alguns minutos e repetir","Formatar o roteador"],c:0,e:"Os serviços demoram a subir."},
+{p:"🔎 O pedido para GigabitEthernet1/0/1 volta 404. A porta existe.",o:["Trocar as barras por %2F","Trocar a senha"],c:0,e:"Cada barra parte o endereço."},
+{p:"🧹 Um PUT só com nome e tipo funcionou. A descrição sumiu.",o:["Usar PATCH para mudar um campo","Culpar o cabo"],c:0,e:"O PUT troca a ficha inteira."},
+{p:"🚪 Você vai mudar à distância a lista que protege o próprio acesso.",o:["Usar commit com prazo, se houver","Mudar linha por linha"],c:0,e:"Se você ficar de fora, ele desfaz."},
+{p:"📝 Seu programa pede o rascunho, e o roteador diz que não tem.",o:["Ler as capacidades no hello e adaptar","Insistir no mesmo pedido"],c:0,e:"A função é opcional."},
+{p:"🧩 O modelo padrão não tem o recurso que você quer configurar.",o:["Procurar no modelo nativo do fabricante","Concluir que o equipamento não faz"],c:0,e:"O padrão cobre o que é comum."},
+{p:"🔌 A porta está com enabled true, mas oper-status down.",o:["Conferir o cabo e o outro lado","Gravar up no oper-status"],c:0,e:"Um é o desejo; o outro é o fato."},
+{p:"👥 Outro programa está no meio de uma mudança e travou a configuração.",o:["Esperar a trava sair e tentar de novo","Reiniciar o roteador"],c:0,e:"A trava existe para ninguém atropelar ninguém."}]},
+quiz:[
+{p:"YANG é:",o:["Uma linguagem para descrever dados","Um protocolo de transporte","Um tipo de cabo"],c:0,e:"Quem transporta os dados são o NETCONF e o RESTCONF."},
+{p:"O NETCONF usa, por padrão:",o:["SSH, porta 830","HTTP, porta 80","UDP, porta 161"],c:0,e:"O RESTCONF é que usa HTTPS."},
+{p:"O RESTCONF transporta dados em:",o:["JSON ou XML","Somente texto livre","Somente binário"],c:0,e:"O NETCONF usa só XML."},
+{p:"Numa lista YANG, o que identifica cada item?",o:["A chave","A cor","A ordem de chegada"],c:0,e:"Na lista de interfaces, é o nome."},
+{p:"Um nó marcado como ro:",o:["Só pode ser lido","Pode ser apagado","É obrigatório"],c:0,e:"É estado, como a situação da porta."},
+{p:"Qual configuração serve de rascunho?",o:["candidate","running","startup"],c:0,e:"running está em uso; startup vale ao ligar."},
+{p:"Sem confirmação, o commit com prazo:",o:["Desfaz a mudança","Grava na startup","Reinicia o roteador"],c:0,e:"É a proteção contra ficar trancado para fora."},
+{p:"Como fica a barra dentro do nome, no endereço?",o:["%2F","//","\\"],c:0,e:"Sem o código, a barra separaria pedaços do endereço."},
+{p:"Modelos nativos são:",o:["Do próprio fabricante","Iguais em todas as marcas","Proibidos no RESTCONF"],c:0,e:"Eles cobrem recursos que os modelos comuns não têm."},
+{p:"No NETCONF, onde estão as funções que o equipamento oferece?",o:["No hello","No syslog","No certificado"],c:0,e:"É a primeira mensagem da sessão, dos dois lados."}],
+flash:[["YANG","Desenha o formulário dos dados."],["Contêiner","Agrupa, como uma pasta."],["Lista","Itens repetidos, cada um com a sua chave."],["Folha","Um valor só."],["rw e ro","Muda e lê; só lê."],["NETCONF","XML por SSH, porta 830."],["RESTCONF","Modelos YANG por HTTPS."],["hello","Cada lado diz o que sabe fazer."],["running","O que está valendo agora."],["candidate","O rascunho."],["startup","O que vale depois de ligar."],["commit","Põe o rascunho em uso, inteiro."],["Commit com prazo","Desfaz sozinho se ninguém confirmar."],["%2F","A barra escrita dentro de um endereço."],["OpenConfig","Modelos comuns a vários fabricantes."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. Com e sem rascunho</h2>
+<ol class="passos"><li>Salve como <code>modelo.py</code>:</li></ol><pre class="mono">${esc(PY)}</pre>
+<ol class="passos" start="2"><li>Rode <code>python modelo.py</code>.</li><li>Leia as duas partes. Qual deixou a rede pela metade?</li><li>Troque <code>"sim"</code> por <code>True</code>, salve e rode de novo.</li></ol>
+<p><b>Resultado esperado:</b> primeiro, <code>entraram 2 de 4</code> sem rascunho e <code>entraram 0 de 4</code> com ele. Depois da correção, 4 de 4 nos dois.</p></div>
+<div class="card"><h2>2. A barra no endereço</h2><ol class="passos"><li>Rode: <code>python -c "from urllib.parse import quote; print(quote('GigabitEthernet1/0/1', safe=''))"</code></li><li>Compare com a ferramenta "Monte o endereço".</li></ol><p><b>Resultado esperado:</b> <code>GigabitEthernet1%2F0%2F1</code></p></div>
+<div class="card"><h2>3. No papel</h2><p>a) No modelo de interfaces, por que você não consegue gravar <code>oper-status</code>? b) Um commit com prazo foi feito às 10h00, sem outro valor. Ninguém confirmou. Quando ele é desfeito? c) Em que o RESTCONF difere do NETCONF numa mudança de 50 itens que precisam entrar juntos?</p>
+<details><summary>Gabarito</summary><p>a) É estado, marcado como <code>ro</code>. b) Às 10h10, ou antes, se a sessão cair. c) No RESTCONF, cada pedido entra em uso ao ser aceito. Cinquenta pedidos podem parar no meio. No NETCONF com rascunho, um commit leva os cinquenta.</p></details>
+<h3>Critério de aprovação</h3><p>As duas execuções com os números esperados e as três respostas justificadas.</p></div>
+<div class="card"><h2>4. No roteador</h2><p>Com um CSR 1000V ou Catalyst 8000V no EVE-NG, faça o Lab 13.2 do módulo: ler, alterar, provocar o erro e abrir uma sessão NETCONF.</p><p>Para ver o rascunho de verdade, ligue-o com <code>netconf-yang feature candidate-datastore</code> e confira com <code>show netconf-yang status</code>. Espere cerca de meio minuto: o serviço reinicia.</p><p><b>Resultado esperado:</b> <code>netconf-yang candidate-datastore: enabled</code>.</p></div>`}
+});
+</script>
+</body>
+</html>

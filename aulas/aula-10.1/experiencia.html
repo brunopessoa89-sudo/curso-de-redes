@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:260px}
+textarea.msg{width:100%;box-sizing:border-box;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;min-height:130px;margin-top:8px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.saida{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const int=(v,a,b)=>{v=String(v).trim();return/^\d+$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+/* ---------- Códigos (RFC 9110, seção 15; 103: RFC 8297; 429: RFC 6585) ---------- */
+const COD={
+103:["Early Hints","Resposta provisória com dicas (por exemplo, recursos para pré-carregar); a resposta final vem depois.","Nada a corrigir. Fonte: RFC 8297."],
+200:["OK","A requisição deu certo.","Nada a corrigir."],
+301:["Moved Permanently","O recurso ganhou um endereço novo e permanente; o novo endereço vem no cabeçalho Location.","Configuração do site; atualize links e favoritos."],
+302:["Found","O recurso está temporariamente em outro endereço (Location).","Configuração do site."],
+304:["Not Modified","Pedido condicional: o recurso não mudou, e a cópia que o cliente guardou continua valendo. Vem sem conteúdo.","Nada a corrigir: é a cache funcionando."],
+400:["Bad Request","O servidor não pode ou não vai processar o pedido, por algo que vê como erro do cliente.","No cliente: sintaxe da requisição; no HTTP/1.1, a falta do Host."],
+401:["Unauthorized","O pedido não foi atendido por falta de credenciais de autenticação válidas.","Credenciais: usuário, senha, token expirado."],
+403:["Forbidden","O servidor entendeu o pedido, mas se recusa a atendê-lo.","Permissões do usuário ou do recurso."],
+404:["Not Found","O servidor não encontrou o recurso pedido.","Caminho digitado, publicação do arquivo."],
+405:["Method Not Allowed","O método é conhecido, mas não é permitido para este recurso.","O método usado pelo cliente ou pela integração."],
+429:["Too Many Requests","O usuário enviou requisições demais num intervalo de tempo.","Limite de taxa: a automação ou o cliente que repete pedidos. Fonte: RFC 6585."],
+500:["Internal Server Error","O servidor encontrou uma condição inesperada.","Na aplicação: os registros (logs) do servidor."],
+501:["Not Implemented","O servidor não tem a funcionalidade necessária, por exemplo o método pedido.","No servidor ou na aplicação."],
+502:["Bad Gateway","Quem respondeu foi um gateway ou proxy, que recebeu uma resposta inválida do servidor de trás.","Entre o proxy ou balanceador e o servidor de aplicação: no datacenter."],
+503:["Service Unavailable","O servidor não consegue atender agora: sobrecarga ou manutenção.","Capacidade e janelas de manutenção do serviço."],
+504:["Gateway Timeout","Quem respondeu foi um gateway ou proxy, que não recebeu a tempo a resposta do servidor de trás.","Entre o proxy e o servidor de aplicação: lentidão ou queda no datacenter."]};
+const CLS={1:["Informativo","Resposta provisória; a final vem depois."],2:["Sucesso","O pedido foi recebido, entendido e aceito."],3:["Redirecionamento","O cliente precisa de outra ação para concluir."],4:["Erro do cliente","Algo no pedido impede o atendimento."],5:["Erro do servidor","O servidor falhou ao atender um pedido aparentemente válido."]};
+function codigo(c){const k=Math.floor(c/100),d=COD[c];
+ return{k,cls:CLS[k],nome:d?d[0]:null,sig:d?d[1]:null,onde:d?d[2]:{1:"Nada a corrigir.",2:"Nada a corrigir.",3:"Configuração do site.",4:"No pedido: caminho, credenciais, permissões, formato.",5:"No servidor ou na aplicação; com proxy, entre ele e o servidor de trás."}[k]}}
+
+/* ---------- 1. Ler uma mensagem HTTP ---------- */
+const CAB={host:"nome (e porta) do site pedido; obrigatório no HTTP/1.1. Permite vários sites no mesmo endereço IP","user-agent":"programa que fez o pedido",accept:"tipos de conteúdo que o cliente aceita (*/* = qualquer um)","if-modified-since":"torna o pedido condicional: só mande o conteúdo se ele mudou depois desta data; senão, 304","content-length":"tamanho do corpo, em bytes","content-type":"tipo do conteúdo do corpo (por exemplo, text/html)","last-modified":"data da última modificação do recurso; o cliente a devolve depois no If-Modified-Since",server:"programa servidor que respondeu",date:"data e hora da resposta, em GMT",connection:"opções da conexão: close (fechar depois desta resposta) ou keep-alive (manter aberta)","set-cookie":"o servidor pede ao cliente que guarde um cookie (aula 10.2)",cookie:"cookies que o cliente devolve ao servidor (aula 10.2)","cache-control":"regras de cache (aula 10.2)",location:"endereço para onde o cliente deve ir (redirecionamentos 3xx)","www-authenticate":"como o cliente deve se autenticar","alt-svc":"anuncia outro protocolo disponível, como o HTTP/3 (h3)",link:"relações com outros recursos; rel=preload pede pré-carregamento","accept-encoding":"compressões que o cliente aceita","content-encoding":"compressão aplicada ao corpo"};
+const MET=["GET","HEAD","POST","PUT","DELETE","OPTIONS","CONNECT","TRACE","PATCH"];
+function lerHTTP(txt){
+ let L=txt.replace(/\r/g,"").split("\n").filter(l=>!/^(\* |[{}] \[)/.test(l)).map(l=>l.replace(/^[<>]( |$)/,""));
+ while(L.length&&!L[0].trim())L.shift();
+ if(!L.length)return{erro:"Cole uma requisição ou uma resposta HTTP."};
+ const vazia=L.findIndex(l=>!l.trim()),cab=vazia<0?L:L.slice(0,vazia),corpo=vazia<0?"":L.slice(vazia+1).join("\n").replace(/\n+$/,"");
+ const p=cab[0].trim(),R={linhas:[],N:[]};let m;
+ if(m=/^([A-Za-z]+) (\S+) HTTP\/(\d(?:\.\d)?)$/.exec(p)){R.tipo="req";R.met=m[1];R.cam=m[2];R.ver=m[3];
+  R.linhas.push(["Linha de requisição",`método <b>${esc(m[1])}</b>, caminho <span class="mono">${esc(m[2])}</span>, versão HTTP/${m[3]}`])}
+ else if(m=/^HTTP\/(\d(?:\.\d)?) (\d{3})(?: (.*))?$/.exec(p)){R.tipo="resp";R.ver=m[1];R.cod=+m[2];R.frase=(m[3]||"").trim();
+  if(R.cod<100||R.cod>599)return{erro:`Código ${R.cod} fora das classes 1xx a 5xx.`};
+  R.linhas.push(["Linha de estado",`versão HTTP/${m[1]}, código <b>${R.cod}</b>${R.frase?`, frase "${esc(R.frase)}"`:""}`])}
+ else return{erro:"A primeira linha não é de requisição (MÉTODO caminho HTTP/x.y) nem de resposta (HTTP/x.y código frase)."};
+ if(!["1.0","1.1"].includes(R.ver))R.N.push(["med",`HTTP/${R.ver} não é texto: o HTTP/2 e o HTTP/3 usam quadros binários. Ferramentas como o curl -v mostram uma tradução em texto.`]);
+ R.H={};
+ for(const l of cab.slice(1)){const h=/^([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*(.*?)[ \t]*$/.exec(l);
+  if(!h){R.N.push(["ruim",`Linha de cabeçalho inválida: "${esc(l.slice(0,60))}". O formato é nome: valor.`]);continue}
+  const n=h[1].toLowerCase();R.H[n]=h[2];R.linhas.push([esc(h[1]),`<span class="mono">${esc(h[2])}</span> — ${CAB[n]||"cabeçalho não detalhado nesta aula"}`])}
+ if(R.tipo==="req"){
+  if(!MET.includes(R.met))R.N.push(["med",`Método "${esc(R.met)}" não reconhecido: um servidor que não o conheça deve responder 501 (RFC 9110, 9.1).`]);
+  else if(R.met!==R.met.toUpperCase())R.N.push(["med","Os métodos diferenciam maiúsculas: escreva-os em maiúsculas."]);
+  if(R.ver==="1.1"&&!("host" in R.H))R.N.push(["ruim","Requisição HTTP/1.1 sem Host: o servidor deve responder 400 (RFC 9112, 3.2)."]);
+  if("if-modified-since" in R.H)R.N.push(["ok","GET condicional: se o recurso não mudou, a resposta será 304, sem conteúdo."]);
+  if(R.met==="HEAD")R.N.push(["ok","HEAD: a resposta terá só os cabeçalhos, sem conteúdo."])}
+ else{const c=codigo(R.cod);R.c=c;
+  if(c.nome&&R.frase&&R.frase.toLowerCase()!==c.nome.toLowerCase())R.N.push(["med",`A frase "${esc(R.frase)}" difere da usual ("${c.nome}"). Não é erro: o que vale é o número, e o cliente deve ignorar a frase (RFC 9112, 4).`]);
+  const cn=(R.H.connection||"").toLowerCase();
+  if(R.ver==="1.0"&&!cn.includes("keep-alive"))R.N.push(["med","Resposta HTTP/1.0 sem keep-alive: a conexão fecha depois desta resposta, e o próximo pedido abre outra (RFC 9112, 9.3)."]);
+  else if(cn.includes("close"))R.N.push(["med","Connection: close: a conexão fecha depois desta resposta."]);
+  else if(R.ver==="1.1")R.N.push(["ok","HTTP/1.1: a conexão é persistente por padrão (RFC 9112, 9.3)."]);
+  if(R.cod===304&&corpo)R.N.push(["ruim","Um 304 não tem conteúdo: o texto depois da linha em branco não deveria existir."]);
+  if(R.cod>=100&&R.cod<200&&R.ver==="1.0")R.N.push(["ruim","Um servidor não deve mandar resposta 1xx a um cliente HTTP/1.0 (RFC 9110, 15.2)."])}
+ if(/^HTTP\/\d/m.test(corpo)){R.N.push(["med","Depois da linha em branco há outra mensagem HTTP: cole uma mensagem por vez (a requisição ou a resposta)."]);return R}
+ if(corpo&&"content-length" in R.H){const cl=+R.H["content-length"],b=new TextEncoder().encode(corpo).length;
+  if(/^\d+$/.test(R.H["content-length"])&&(cl<b||cl>b+2))R.N.push(["med",`O corpo colado tem ${fmt(b,0)} bytes e o Content-Length diz ${fmt(cl,0)}: o corpo pode estar cortado, ou as quebras de linha mudaram ao colar.`])}
+ if(corpo)R.linhas.push(["Corpo",`${fmt(new TextEncoder().encode(corpo).length,0)} bytes colados depois da linha em branco; a quebra de linha final (até 2 bytes, CR e LF) não aparece ao colar`]);
+ return R}
+const MSG=[
+"GET / HTTP/1.1\nHost: 127.0.0.1:8000\nUser-Agent: curl/8.23.0\nAccept: */*\n",
+"HTTP/1.0 200 OK\nServer: SimpleHTTP/0.6 Python/3.14.7\nDate: Fri, 18 Dec 2026 00:30:47 GMT\nContent-type: text/html\nContent-Length: 49\nLast-Modified: Fri, 18 Dec 2026 00:30:43 GMT\n\n<!doctype html><title>Lab 10.1</title><p>ok</p>",
+"GET / HTTP/1.1\nHost: 127.0.0.1:8000\nUser-Agent: curl/8.23.0\nAccept: */*\nIf-Modified-Since: Fri, 18 Dec 2026 00:30:43 GMT\n",
+"HTTP/1.0 304 Not Modified\nServer: SimpleHTTP/0.6 Python/3.14.7\nDate: Fri, 18 Dec 2026 00:30:47 GMT\n",
+"HTTP/1.0 404 File not found\nServer: SimpleHTTP/0.6 Python/3.14.7\nDate: Fri, 18 Dec 2026 00:30:47 GMT\nConnection: close\nContent-Type: text/html;charset=utf-8\nContent-Length: 460\n",
+"HTTP/1.0 501 Unsupported method ('POST')\nServer: SimpleHTTP/0.6 Python/3.14.7\nDate: Fri, 18 Dec 2026 00:30:47 GMT\nConnection: close\nContent-Type: text/html;charset=utf-8\nContent-Length: 482\n",
+"GET /relatorio.html HTTP/1.1\nUser-Agent: curl/8.23.0\nAccept: */*\n"];
+
+/* ---------- 2. Tempo de carga em RTTs (modelo simplificado do curso) ---------- */
+const HS={tcp:[1,0,"TCP sem TLS"],tcp13:[1,1,"TCP + TLS 1.3"],tcp12:[1,2,"TCP + TLS 1.2"],quic:[1,0,"QUIC (com TLS 1.3)"],quic0:[0,0,"QUIC retomado (0-RTT)"]};
+const MODO={serie:"Não persistente, em série",paralelo:"Não persistente, em paralelo",persist:"Persistente, uma requisição por vez",mux:"Persistente e multiplexado (HTTP/2 ou HTTP/3)"};
+function carga(N,modo,P,tr,dns){const[t,s]=HS[tr],h=t+s,E=[];
+ if(dns)E.push(["Consulta DNS",1]);
+ if(modo==="serie"){E.push(["Página base: handshake + pedido",h+1]);if(N)E.push([`${N} objetos, cada um com conexão nova: ${N} × ${h+1}`,N*(h+1)])}
+ else if(modo==="paralelo"){E.push(["Página base: handshake + pedido",h+1]);const r=Math.ceil(N/P);if(N)E.push([`${N} objetos em ${r} rodada(s) de até ${P} conexões: ${r} × ${h+1}`,r*(h+1)])}
+ else if(modo==="persist"){E.push(["Página base: handshake + pedido",h+1]);if(N)E.push([`${N} objetos, 1 RTT cada, na mesma conexão`,N])}
+ else{E.push([`Handshake (${HS[tr][2]})`,h]);E.push(["Página base",1]);if(N)E.push([`${N} objetos multiplexados`,1])}
+ return{E,T:E.reduce((a,e)=>a+e[1],0)}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const H=()=>{const o=$("hOut"),t=$("hT").value;
+  if(t.length>6000){o.innerHTML=erro(["Texto longo demais: cole só os cabeçalhos e, se quiser, um corpo curto (até 6.000 caracteres)."]);return}
+  const r=lerHTTP(t);if(r.erro){o.innerHTML=erro([r.erro]);return}
+  o.innerHTML=`<div class="tw"><table>${r.linhas.map(x=>`<tr><td><b>${x[0]}</b></td><td>${x[1]}</td></tr>`).join("")}</table></div>
+${r.tipo==="resp"?`<p style="margin:6px 0 0"><b>${r.cod} · ${r.c.cls[0]}:</b> ${r.c.sig||r.c.cls[1]} <i>Onde olhar:</i> ${r.c.onde}</p>`:""}
+${r.N.map(n=>`<p class="${n[0]}" style="margin:6px 0 0;font-weight:400">${n[0]==="ok"?"✓":n[0]==="ruim"?"✗":"!"} ${n[1]}</p>`).join("")}`};
+ $("hT").oninput=H;
+ document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{$("hT").value=MSG[+b.dataset.h];H()});
+ document.querySelector("[data-h]").click();
+ /* 2 */
+ const R=()=>{const o=$("rOut"),E=[],N=int($("rN").value,0,1000),rtt=num($("rR").value,0.1,10000),m=$("rM").value,tr=$("rT").value,dns=$("rD").value==="1";
+  const P=m==="paralelo"?int($("rP").value,1,100):1,ks=$("rK").value.trim(),bs=$("rB").value.trim(),K=ks===""?null:num(ks,0.001,1e7),B=bs===""?null:num(bs,0.001,1e6);
+  $("rPl").style.opacity=m==="paralelo"?1:.45;
+  if(N===null)E.push("Objetos além da página base: inteiro de 0 a 1.000.");if(rtt===null)E.push("RTT: de 0,1 a 10.000 ms.");if(P===null)E.push("Conexões em paralelo: inteiro de 1 a 100.");
+  if(ks!==""&&K===null)E.push("Tamanho da página: de 0,001 a 10.000.000 kB, ou vazio.");if(bs!==""&&B===null)E.push("Banda: de 0,001 a 1.000.000 Mb/s, ou vazio.");
+  if((K===null)!==(B===null)&&!E.length)E.push("Para somar o tempo de transmissão, preencha o tamanho e a banda (ou deixe os dois vazios).");
+  if(tr.startsWith("quic")&&m!=="mux")E.push("O QUIC só é usado pelo HTTP/3, que é multiplexado: escolha o modo multiplexado.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=carga(N,m,P,tr,dns),tx=K===null?0:K*8/B,tot=r.T*rtt+tx;
+  let cmp="";if(!tr.startsWith("quic")){cmp=`<div class="tw" style="margin-top:6px"><table><tr><th>Mesmo cenário, outro modo</th><th>RTTs</th><th>Tempo</th></tr>${Object.keys(MODO).map(k=>{const x=carga(N,k,k==="paralelo"?(m==="paralelo"?P:6):1,tr,dns);return`<tr${k===m?' style="font-weight:700"':""}><td>${MODO[k]}${k==="paralelo"&&m!=="paralelo"?" (6 conexões)":""}</td><td>${x.T}</td><td>${fmt(x.T*rtt+tx,1)} ms</td></tr>`}).join("")}</table></div>`}
+  o.innerHTML=`<div class="tw"><table><tr><th>Etapa</th><th>RTTs</th></tr>${r.E.map(e=>`<tr><td>${e[0]}</td><td>${e[1]}</td></tr>`).join("")}${K!==null?`<tr><td>Transmissão: ${fmt(K)} kB × 8 ÷ ${fmt(B)} Mb/s</td><td>${fmt(tx,1)} ms</td></tr>`:""}<tr><td><b>Total</b></td><td><b>${r.T} RTTs × ${fmt(rtt)} ms${K!==null?" + transmissão":""} = ${fmt(tot,1)} ms</b></td></tr></table></div>${cmp}
+<p style="margin:6px 0 0">Cada RTT a menos economiza <b>${fmt(rtt,1)} ms</b>.${K!==null?` Dobrar a banda economizaria <b>${fmt(tx/2,1)} ms</b>${tx/2<rtt?": menos que um único RTT.":"."}`:""}${r.T*rtt>tx*3&&K!==null?' <span class="ok">Aqui o tempo é dominado pelas idas e voltas.</span>':""}</p>`};
+ ["rN","rR","rP","rK","rB"].forEach(i=>$(i).oninput=R);["rM","rT","rD"].forEach(i=>$(i).onchange=R);
+ document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const u=b.dataset.r.split("|");["rN","rR","rM","rP","rT","rD","rK","rB"].forEach((i,k)=>$(i).value=u[k]);R()});
+ document.querySelector("[data-r]").click();
+ /* 3 */
+ const C=()=>{const o=$("cOut"),c=int($("cC").value,0,999);
+  if(c===null||c<100||c>599){o.innerHTML=erro(["Digite um código de três dígitos, de 100 a 599."]);return}
+  const r=codigo(c);
+  o.innerHTML=`<p style="margin:0"><b>${c}${r.nome?" "+r.nome:""}</b> · classe ${r.k}xx, ${r.cls[0].toLowerCase()}</p><p style="margin:6px 0 0">${r.sig||r.cls[1]+" Este código não é detalhado nesta aula; trate-o pela classe."}</p><p style="margin:6px 0 0"><b>Onde olhar:</b> ${r.onde}</p><p class="ok" style="margin:6px 0 0;font-weight:400">✓ Houve resposta HTTP: a rede funcionou até ${c===502||c===504?"o proxy que respondeu":"quem respondeu"}.</p>`};
+ $("cC").oninput=C;
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cC").value=b.dataset.c;C()});
+ document.querySelector("[data-c]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.1 — Aplicações de rede e HTTP",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCST 1.5 · Conteúdo da aula e a Parte A do Lab 10.1 executada num PC com Windows",
+deck:window.DECK,
+mapa:{centro:["Aplicações e HTTP"],ramos:[["Arquiteturas",["cliente-servidor","P2P"]],["Requisitos",["perda","vazão","tempo"]],["Mensagem",["linha inicial","cabeçalhos","corpo"]],["Códigos",["2xx sucesso","3xx redireciona","4xx cliente","5xx servidor"]],["Versões",["1.0: conexão por objeto","1.1: persistente","h2: multiplexa","h3: QUIC"]],["Custo",["handshake","pedido","DNS","TLS"]]]},
+anim:{html:`<div class="card"><h2>Ler uma mensagem HTTP</h2>
+<label for="hT" class="muted" style="font-size:13px">Cole uma requisição ou uma resposta (as marcas &gt; e &lt; do curl -v são aceitas):</label>
+<textarea id="hT" class="msg" spellcheck="false"></textarea>
+<div class="ops"><button class="btn sec" data-h="0">GET do curl</button><button class="btn sec" data-h="1">Resposta 200</button><button class="btn sec" data-h="2">GET condicional</button><button class="btn sec" data-h="3">Resposta 304</button><button class="btn sec" data-h="4">Resposta 404</button><button class="btn sec" data-h="5">POST recusado (501)</button><button class="btn sec" data-h="6">HTTP/1.1 sem Host</button></div>
+<div class="reco" id="hOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os seis primeiros atalhos são as mensagens reais do Lab 10.1 (Python 3.14.7 e curl 8.23.0, em 17/12/2026). O último foi montado para mostrar a regra do Host.</p></div>
+<div class="card"><h2>Tempo de carga em RTTs</h2>
+<div class="form"><label for="rN">Objetos além da página base</label><input id="rN" inputmode="numeric">
+<label for="rR">RTT (ms)</label><input id="rR" inputmode="decimal">
+<label for="rM">Modo</label><select id="rM"><option value="serie">Não persistente, em série</option><option value="paralelo">Não persistente, em paralelo</option><option value="persist">Persistente, um pedido por vez</option><option value="mux">Persistente e multiplexado</option></select>
+<label for="rP" id="rPl">Conexões em paralelo</label><input id="rP" inputmode="numeric">
+<label for="rT">Transporte e TLS</label><select id="rT"><option value="tcp">TCP sem TLS</option><option value="tcp13">TCP + TLS 1.3</option><option value="tcp12">TCP + TLS 1.2</option><option value="quic">QUIC (HTTP/3)</option><option value="quic0">QUIC retomado, 0-RTT</option></select>
+<label for="rD">Consulta DNS</label><select id="rD"><option value="0">não contar</option><option value="1">1 RTT (resposta na cache do servidor local)</option></select>
+<label for="rK">Tamanho da página (kB)</label><input id="rK" inputmode="decimal" placeholder="vazio = desprezível">
+<label for="rB">Banda (Mb/s)</label><input id="rB" inputmode="decimal" placeholder="vazio = desprezível"></div>
+<div class="ops"><button class="btn sec" data-r="10|50|serie|5|tcp|0||">10.1.1, em série</button><button class="btn sec" data-r="10|50|paralelo|5|tcp|0||">10.1.1, 5 em paralelo</button><button class="btn sec" data-r="10|50|persist|5|tcp|0||">10.1.1, persistente</button><button class="btn sec" data-r="10|50|mux|5|tcp|0||">10.1.1, HTTP/2</button><button class="btn sec" data-r="10|50|mux|5|tcp13|1||">10.1.2, HTTP/2</button><button class="btn sec" data-r="10|50|mux|5|quic|1||">10.1.2, HTTP/3</button><button class="btn sec" data-r="10|150|mux|5|tcp13|1||">Intercontinental (150 ms)</button></div>
+<div class="reco" id="rOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo simplificado do curso: cada conexão nova paga o handshake, cada pedido custa 1 RTT, e a partida lenta do TCP é ignorada. kB = 1.000 bytes.</p></div>
+<div class="card"><h2>O que o código diz</h2>
+<div class="form"><label for="cC">Código de estado</label><input id="cC" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-c="200">200</button><button class="btn sec" data-c="304">304</button><button class="btn sec" data-c="404">404</button><button class="btn sec" data-c="501">501</button><button class="btn sec" data-c="502">502</button><button class="btn sec" data-c="503">503</button><button class="btn sec" data-c="429">429</button><button class="btn sec" data-c="103">103</button></div>
+<div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Significados conforme a RFC 9110 (seção 15), a RFC 8297 (103) e a RFC 6585 (429).</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Métodos</h2><table><tr><td class="mono">GET</td><td>obter</td></tr><tr><td class="mono">HEAD</td><td>só cabeçalhos</td></tr><tr><td class="mono">POST</td><td>enviar dados</td></tr><tr><td class="mono">PUT · DELETE</td><td>gravar · apagar</td></tr><tr><td>Não implementado</td><td>501; não permitido: 405</td></tr></table></div>
+<div class="card"><h2>Códigos</h2><table><tr><td>304</td><td>cópia em cache vale</td></tr><tr><td>401 · 403</td><td>sem credencial · recusado</td></tr><tr><td>404</td><td>não encontrado</td></tr><tr><td>502 · 504</td><td>proxy sem resposta válida · a tempo</td></tr><tr><td>503</td><td>sobrecarga, manutenção</td></tr></table></div>
+<div class="card"><h2>Cabeçalhos</h2><table><tr><td class="mono">Host</td><td>obrigatório no 1.1</td></tr><tr><td class="mono">Last-Modified</td><td>data do recurso</td></tr><tr><td class="mono">If-Modified-Since</td><td>pedido condicional</td></tr><tr><td class="mono">Alt-Svc</td><td>anuncia o h3</td></tr></table></div>
+<div class="card"><h2>Custo</h2><table><tr><td>TCP</td><td>1 RTT</td></tr><tr><td>TLS 1.3 · 1.2</td><td>+1 · +2 RTTs</td></tr><tr><td>QUIC</td><td>1 RTT ao todo (0 ao retomar)</td></tr><tr><td>Pedido</td><td>1 RTT</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de aplicação web",intro:"Escolha a melhor resposta.",fim:"Com código HTTP, a rede chegou lá.",casos:[
+{p:"🌐 O site responde 404 para um usuário.",o:["Conferir o caminho e a publicação","Trocar o cabo do usuário"],c:0,e:"A rede funcionou."},
+{p:"⚖️ O portal dá 502 para todos.",o:["Ver o servidor atrás do balanceador","Reiniciar o roteador do usuário"],c:0,e:"Quem respondeu foi o proxy."},
+{p:"🐢 Filial a 150 ms: página com 80 objetos lenta.",o:["HTTP/2 e menos objetos","Dobrar a banda"],c:0,e:"Idas e voltas dominam."},
+{p:"🔒 \"Com HTTPS não dá para ver nada.\"",o:["RTT, perdas e SNI continuam visíveis","Nada é visível"],c:0,e:"Só o conteúdo some."},
+{p:"🔁 Recarga traz 304 sem corpo.",o:["A cache funcionou","Erro no servidor"],c:0,e:"Não modificado."},
+{p:"🧾 Resposta \"404 File not found\".",o:["Normal: vale o número","Servidor fora do padrão"],c:0,e:"A frase é livre."},
+{p:"🛠️ Integração recebe 405 no PUT.",o:["Método não permitido no recurso","Falta autenticação"],c:0,e:"Seria 401."},
+{p:"🤖 Script recebe 429 após muitas chamadas.",o:["Reduzir a taxa de pedidos","Trocar o DNS"],c:0,e:"Limite de taxa."}]},
+quiz:[
+{p:"Cabeçalho obrigatório em toda requisição HTTP/1.1:",o:["Host","User-Agent","Accept"],c:0,e:"Sem Host, o servidor deve responder 400 (RFC 9112)."},
+{p:"Método que traz só os cabeçalhos:",o:["HEAD","GET","OPTIONS"],c:0,e:"HEAD é um GET sem o conteúdo."},
+{p:"Recarga com If-Modified-Since e recurso inalterado:",o:["304","200","302"],c:0,e:"304: a cópia guardada continua valendo."},
+{p:"502 indica problema:",o:["Entre o proxy e o servidor de trás","Na rede do usuário","No DNS do usuário"],c:0,e:"Quem respondeu foi um proxy ou balanceador."},
+{p:"Método não implementado pelo servidor:",o:["501","405","404"],c:0,e:"405 seria um método conhecido, mas não permitido ali."},
+{p:"A frase depois do código:",o:["É livre; o cliente deve ignorá-la","Define o resultado","É obrigatória"],c:0,e:"O Python respondeu \"File not found\"; vale o número."},
+{p:"Conexão persistente por padrão:",o:["HTTP/1.1","HTTP/1.0","Nenhuma versão"],c:0,e:"No HTTP/1.0, a conexão fecha depois de cada resposta, salvo acordo."},
+{p:"HTTP/3 roda sobre:",o:["QUIC, em UDP","TCP com TLS","SCTP"],c:0,e:"O QUIC já traz o TLS 1.3 embutido."},
+{p:"10 objetos, RTT 50 ms, HTTP/2, sem DNS e TLS:",o:["150 ms","600 ms","1.100 ms"],c:0,e:"1 RTT do TCP + 1 da página + 1 dos objetos = 3 × 50 ms."},
+{p:"Visível numa captura HTTPS sem a chave:",o:["SNI, portas e tempos","Caminho e cookies","O código HTTP"],c:0,e:"O caminho, os cookies e o código vão cifrados."}],
+flash:[["Cliente-servidor","Servidor fixo; clientes não falam entre si."],["P2P","Pares trocam dados diretamente."],["Requisição","Método, caminho, versão; cabeçalhos; corpo."],["Resposta","Versão, código, frase; cabeçalhos; corpo."],["Host","Obrigatório no HTTP/1.1; sem ele, 400."],["HEAD","Como GET, sem conteúdo."],["304","Não modificado: a cópia vale."],["401 × 403","Sem credencial × recusado."],["405 × 501","Não permitido × não implementado."],["502 × 504","Proxy: resposta inválida × sem resposta a tempo."],["Frase do código","Livre; vale o número."],["HTTP/1.0","Fecha a conexão após a resposta."],["HTTP/2","Multiplexa numa conexão TCP."],["HTTP/3","QUIC: 1 RTT com TLS."],["HTTPS sem chave","Endereços, portas, tempos, SNI."]],
+pratica:{aba:"Lab 10.1, Parte A",html:`<div class="card"><h2>HTTP por dentro com o servidor do Python</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7 e curl 8.23.0 do próprio Windows, servidor em 127.0.0.1:8000, em 17/12/2026.</p>
+<ol class="passos"><li>Numa pasta com um <span class="mono">index.html</span>: <span class="mono">python -m http.server 8000 --bind 127.0.0.1</span>.</li>
+<li><span class="mono">curl.exe -v http://127.0.0.1:8000/</span> (no Windows PowerShell, <span class="mono">curl</span> sozinho é apelido do <span class="mono">Invoke-WebRequest</span>) e anote a linha de estado, o <span class="mono">Last-Modified</span> e o aviso do curl sobre a conexão.</li>
+<li><span class="mono">curl.exe -I http://127.0.0.1:8000/</span> (método HEAD).</li>
+<li>Repita o GET com o pedido condicional: <span class="mono">curl.exe -v -H "If-Modified-Since: &lt;data do Last-Modified&gt;" http://127.0.0.1:8000/</span>.</li>
+<li>Peça um arquivo que não existe e faça um POST: <span class="mono">curl.exe -v -d a=1 http://127.0.0.1:8000/</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Pedido</th><th>Resposta</th><th>O que mostra</th></tr>
+<tr><td><span class="mono">GET / HTTP/1.1</span></td><td><span class="mono">HTTP/1.0 200 OK</span>, 49 bytes, <span class="mono">Last-Modified</span></td><td>o servidor responde em HTTP/1.0; o curl avisa "HTTP 1.0, assume close after body"</td></tr>
+<tr><td><span class="mono">HEAD /</span> (curl -I)</td><td><span class="mono">200 OK</span> com <span class="mono">Content-Length: 49</span>, sem corpo</td><td>os cabeçalhos do GET, sem o conteúdo</td></tr>
+<tr><td>GET com <span class="mono">If-Modified-Since</span></td><td><span class="mono">304 Not Modified</span>, sem corpo</td><td>a cópia do cliente vale</td></tr>
+<tr><td><span class="mono">GET /nao-existe.html</span></td><td><span class="mono">404 File not found</span></td><td>a frase difere de "Not Found": vale o número</td></tr>
+<tr><td><span class="mono">POST /</span></td><td><span class="mono">501 Unsupported method ('POST')</span></td><td>método não implementado → 501</td></tr></table></div>
+<p style="margin:6px 0 0">Os 49 bytes são os 47 caracteres do arquivo mais a quebra de linha do Windows (CR e LF): o <span class="mono">Content-Length</span> conta bytes, não caracteres visíveis.</p>
+<p style="margin:6px 0 0">Cada pedido usou uma conexão nova: as portas de origem foram 50062, 50064, 50065, 50066 e 50067. É o HTTP não persistente na prática. Confira as mensagens na ferramenta "Ler uma mensagem HTTP".</p></details>
+<details><summary>Desafio</summary><p>Faça os passos 6 e 7 do Lab 10.1 (o SNI no <i>Client Hello</i> e a coluna "Protocolo" do navegador) e responda: dos três sites, qual veio em <span class="mono">h3</span> só na segunda visita, e por quê?</p></details>
+<details><summary>Passos 6 e 7, medidos antes</summary><p><b>SNI:</b> conferido no Lab 1.1: o nome <span class="mono">example.org</span> aparece legível no <i>Client Hello</i>.</p>
+<p><b>Coluna "Protocolo"</b> (10/12/2026, navegador embutido, pela Performance API, que dá a mesma informação): <span class="mono">www.wikipedia.org</span> em <span class="mono">h2</span>. Em <span class="mono">www.cloudflare.com</span>, na primeira visita, a página principal veio em <span class="mono">h2</span> e o resto em <span class="mono">h3</span>; ao recarregar, a página principal já veio em <span class="mono">h3</span>. A resposta traz <span class="mono">alt-svc: h3=":443"; ma=86400</span>: o servidor anuncia o HTTP/3 na primeira conexão (RFC 9114, seção 3.1.1).</p></details>
+<h3>Critério de aprovação</h3><p>A tabela "mensagem → campo → valor → significado" com o 200, o 304, o HEAD e o 501, e a explicação de por que cada pedido abriu uma conexão nova.</p></div>`}
+});
+</script>
+</body>
+</html>

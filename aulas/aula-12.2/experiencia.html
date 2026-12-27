@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 12.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.figs{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}
+.figs figure{margin:0;text-align:center;font-size:13px}
+.figs canvas{width:144px;height:144px;image-rendering:pixelated;border-radius:6px;display:block;margin-bottom:4px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const CR=globalThis.crypto&&crypto.subtle,SEM=`<span class="med">Este navegador não libera a criptografia nesta página.</span> Abra pelo endereço local do curso (localhost) ou por HTTPS.`;
+const int=s=>/^\d{1,6}$/.test(String(s).trim())?+s:NaN;
+const pot=(b,e,m)=>{let r=1n,x=BigInt(b)%BigInt(m),k=BigInt(e);const M=BigInt(m);while(k){if(k&1n)r=r*x%M;x=x*x%M;k>>=1n}return Number(r%M)};
+const primo=n=>{if(!(n>=2))return false;for(let i=2;i*i<=n;i++)if(n%i===0)return false;return true};
+const mdc=(a,b)=>b?mdc(b,a%b):a;
+const inv=(e,z)=>{for(let d=1;d<z;d++)if(e*d%z===1)return d;return null};
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
+const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)));
+const difBits=(a,b)=>a.reduce((s,x,i)=>{let v=x^b[i];while(v){s+=v&1;v>>=1}return s},0);
+
+/* ---------- desenho: 16 x 16 células, um bloco AES por célula ---------- */
+const FIG=["0000000000000000","0011111111111000","0011111111111100","0011000000001110","0011000000000110","0011000000000110","0011000000001110","0011111111111100","0011111111111000","0011000110000000","0011000011000000","0011000001100000","0011000000110000","0011000000011000","0011000000001100","2222222222222222"].join("");
+async function cifra(){const k=await crypto.subtle.generateKey({name:"AES-CBC",length:128},false,["encrypt"]),P=new Uint8Array(4096);for(let i=0;i<256;i++)P.fill(+FIG[i]+65,i*16,i*16+16);
+ const um=(d,iv)=>crypto.subtle.encrypt({name:"AES-CBC",iv},k,d).then(x=>new Uint8Array(x)),Z=new Uint8Array(16);
+ /* um bloco com IV zero equivale ao ECB desse bloco */
+ const E=await Promise.all([...Array(256).keys()].map(i=>um(P.slice(i*16,i*16+16),Z).then(x=>x.slice(0,16)))),c=await um(P,crypto.getRandomValues(new Uint8Array(16)));
+ return{E,C:[...Array(256).keys()].map(i=>c.slice(i*16,i*16+16))}}
+const cor=b=>`hsl(${Math.round(b[0]*360/256)} 60% ${35+Math.round(b[1]*35/256)}%)`;
+function pinta(id,f){const x=document.getElementById(id).getContext("2d");for(let i=0;i<256;i++){x.fillStyle=f(i);x.fillRect(i%16,i>>4,1,1)}}
+
+/* ---------- proteção x problema ---------- */
+const PT={c:"Só cifra (CBC, sem MAC)",h:"Só hash, enviado junto",m:"HMAC com segredo comum",g:"AES-GCM com chave comum",a:"Assinatura digital"},PB={e:"Erro acidental na transmissão",x:"Atacante altera a mensagem",l:"Alguém lê a mensagem no caminho",r:"Atacante repete uma mensagem antiga",n:"O autor nega que enviou"};
+function cruza(p,b){const S=(t,x="")=>["ok",t,x],N=(t,x="")=>["ruim",t,x];
+ if(b==="r")return N("Não percebe.","A mensagem repetida é legítima. É preciso um nonce ou um número de sequência protegido.");
+ if(b==="l")return p==="c"||p==="g"?S("Protege.","O conteúdo fica ilegível sem a chave. Tamanho e horário continuam visíveis."):N("Não protege.","Esta ferramenta confere, mas não esconde.");
+ if(b==="e")return p==="c"?["med","Não garante.","O texto pode sair estragado, mas nada avisa que houve erro."]:S("Percebe.","A conferência falha.");
+ if(b==="x")return p==="c"?N("Não percebe.","Cifra não confere integridade: há alterações que passam sem aviso."):p==="h"?N("Não percebe.","O atacante recalcula o hash da mensagem nova."):S("Percebe.",p==="a"?"Ele não tem a chave privada.":"Ele não tem o segredo.");
+ return p==="a"?S("Prova a autoria.","Só o autor tem a chave privada, se ela estiver bem guardada."):p==="m"||p==="g"?N("Não prova.","Os dois lados têm a mesma chave: qualquer um pode ter feito."):N("Não prova.","Não há nada que ligue a mensagem a uma pessoa.")}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");
+ let vez=0;const R1=async()=>{const o=$("hOut");if(!CR){o.innerHTML=SEM;return}const n=++vez,a=await sha($("hA").value),b=await sha($("hB").value);if(n!==vez)return;const d=difBits(a,b);o.innerHTML=`<p class="mono" style="margin:0">1: ${hex(a)}</p><p class="mono" style="margin:6px 0 0">2: ${hex(b)}</p><p style="margin:8px 0 0">${d?`Mudaram <b>${d} dos 256 bits</b> (${Math.round(d/2.56)}%). Em média, muda a metade.`:`<span class="ok">Idênticos:</span> os textos são iguais.`}</p>`};
+ ["hA","hB"].forEach(i=>$(i).oninput=R1);const PA=[["Pagar 100 reais a Ana","Pagar 900 reais a Ana"],["Ana","ana"],["sim","sim "],["rede","rede"]];document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const p=PA[+b.dataset.a];$("hA").value=p[0];$("hB").value=p[1];R1()});document.querySelector("[data-a]").click();
+ pinta("g0",i=>["#e5e7eb","#1d4ed8","#16a34a"][+FIG[i]]);
+ const R2=async()=>{const o=$("gOut");if(!CR){o.innerHTML=SEM;return}const r=await cifra(),u=L=>new Set(L.map(hex)).size;pinta("g1",i=>cor(r.E[i]));pinta("g2",i=>cor(r.C[i]));o.innerHTML=`<p style="margin:0">Blocos diferentes, de 256: ECB, <b>${u(r.E)}</b>; CBC, <b>${u(r.C)}</b>.</p><p style="margin:6px 0 0">No ECB, cada cor da figura virou sempre o mesmo bloco. Ninguém quebrou a AES, e o desenho apareceu.</p>`};$("gBt").onclick=R2;R2();
+ const R3=()=>{const[p,g,a,b,m]=["dP","dG","dA","dB","dM"].map(i=>int($(i).value)),o=$("dOut"),E=[],mt=$("dM").value.trim()!=="";if(!primo(p)||p<5||p>9973)E.push("p: um número primo de 5 a 9973.");else{if(!(g>=2&&g<p))E.push("g: de 2 a p − 1.");if(!(a>=1&&a<p-1)||!(b>=1&&b<p-1))E.push("Segredos: de 1 a p − 2.");if(mt&&!(m>=1&&m<p-1))E.push("Atacante: de 1 a p − 2, ou vazio.")}if(E.length){o.innerHTML=er(E);return}
+  const A=pot(g,a,p),B=pot(g,b,p);let x=1;while(pot(g,x,p)!==A)x++;
+  if(!mt){o.innerHTML=`<div class="tw"><table><tr><th></th><th>Alice</th><th>Bob</th></tr><tr><td>Envia em público</td><td>${A}</td><td>${B}</td></tr><tr><td>Calcula em segredo</td><td><b>${pot(B,a,p)}</b></td><td><b>${pot(A,b,p)}</b></td></tr></table></div><p style="margin:6px 0 0">O observador vê ${p}, ${g}, ${A} e ${B}. Com números tão pequenos, acha um segredo que serve em ${x} ${x===1?"tentativa":"tentativas"}. Com 2048 bits, não há tempo.</p>`;return}
+  const M=pot(g,m,p);o.innerHTML=`<div class="tw"><table><tr><th></th><th>Alice</th><th>Atacante</th><th>Bob</th></tr><tr><td>Recebe</td><td>${M}</td><td>${A} e ${B}</td><td>${M}</td></tr><tr><td>Segredo</td><td><b>${pot(M,a,p)}</b></td><td><b>${pot(A,m,p)}</b> e <b>${pot(B,m,p)}</b></td><td><b>${pot(M,b,p)}</b></td></tr></table></div><p style="margin:6px 0 0"><span class="ruim">O atacante tem um segredo com cada lado.</span> Alice e Bob não percebem: falta uma assinatura que prove quem enviou cada número.</p>`};
+ ["dP","dG","dA","dB","dM"].forEach(i=>$(i).oninput=R3);const PD=[["23","5","6","15",""],["23","5","6","15","3"],["7919","7","1234","4321",""]];document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const p=PD[+b.dataset.d];["dP","dG","dA","dB","dM"].forEach((i,k)=>$(i).value=p[k]);R3()});document.querySelector("[data-d]").click();
+ const R4=()=>{const[p,q,e,m]=["rP","rQ","rE","rM"].map(i=>int($(i).value)),o=$("rOut"),E=[];if(!primo(p)||!primo(q)||p>97||q>97)E.push("p e q: números primos de 2 a 97.");else if(p===q)E.push("p e q devem ser diferentes.");else{const n=p*q,z=(p-1)*(q-1);if(!(e>1&&e<z)||mdc(e,z)!==1)E.push(`e: entre 2 e ${z-1}, sem divisor comum com z = ${z}.`);if(!(m>=0&&m<n))E.push(`m: de 0 a ${n-1}, pois n = ${n}.`)}if(E.length){o.innerHTML=er(E);return}
+  const n=p*q,z=(p-1)*(q-1),d=inv(e,z),c=pot(m,e,n),s=pot(m,d,n);o.innerHTML=`<p style="margin:0">Pública: n = <b>${n}</b>, e = <b>${e}</b>. Privada: d = <b>${d}</b> (z = ${z}).</p><div class="tw"><table><tr><td>Cifrar com a pública</td><td>${m}<sup>${e}</sup> mod ${n} = <b>${c}</b></td></tr><tr><td>Decifrar com a privada</td><td>${c}<sup>${d}</sup> mod ${n} = <b>${pot(c,d,n)}</b></td></tr><tr><td>Assinar com a privada</td><td>${m}<sup>${d}</sup> mod ${n} = <b>${s}</b></td></tr><tr><td>Verificar com a pública</td><td>${s}<sup>${e}</sup> mod ${n} = <b>${pot(s,e,n)}</b></td></tr></table></div>${c===m?`<p style="margin:6px 0 0"><span class="med">A cifra saiu igual à mensagem.</span> Com números pequenos, isso acontece. É um dos motivos para o preenchimento do RSA real.</p>`:""}`};
+ ["rP","rQ","rE","rM"].forEach(i=>$(i).oninput=R4);const PR=[["3","11","3","4"],["61","53","17","65"],["3","11","3","1"]];document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const p=PR[+b.dataset.r];["rP","rQ","rE","rM"].forEach((i,k)=>$(i).value=p[k]);R4()});document.querySelector("[data-r]").click();
+ const R5=()=>{const r=cruza($("cP").value,$("cB").value);$("cOut").innerHTML=`<p style="margin:0"><span class="${r[0]}">${r[1]}</span> ${r[2]}</p>`};["cP","cB"].forEach(i=>$(i).onchange=R5);$("cP").value="h";$("cB").value="x";R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+const ci=(id,t,m="numeric")=>`<label for="${id}">${t}</label><input id="${id}" inputmode="${m}" autocomplete="off" spellcheck="false">`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 12.2 — Criptografia, integridade e autenticação",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 12 · CCST 6.2 · A matemática é além do CCNA",
+deck:window.DECK,
+mapa:{centro:["Proteger a","mensagem"],ramos:[["Sigilo",["AES","GCM e CBC","nunca ECB"]],["Integridade",["hash SHA-256","HMAC","GCM"]],["Autoria",["assinatura","chave privada","certificado"]],["Frescor",["nonce","desafio","sequência"]],["Trocar a chave",["Diffie-Hellman","RSA","sigilo futuro"]],["Futuro",["ML-KEM","ML-DSA","inventário"]]]},
+anim:{html:`<div class="card"><h2>O efeito avalanche</h2>
+<div class="form">${ci("hA","Texto 1","text")}${ci("hB","Texto 2","text")}</div>
+${bt("a",["100 ou 900","Maiúscula","Um espaço","Iguais"])}<div class="reco" id="hOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">SHA-256 de verdade, calculado no seu navegador. Não digite senhas reais.</p></div>
+<div class="card"><h2>O desenho que vaza</h2>
+<div class="figs"><figure><canvas id="g0" width="16" height="16" role="img" aria-label="Figura original: a letra R"></canvas>Original</figure><figure><canvas id="g1" width="16" height="16" role="img" aria-label="Figura cifrada em ECB: a letra R continua visível"></canvas>AES em ECB</figure><figure><canvas id="g2" width="16" height="16" role="img" aria-label="Figura cifrada em CBC: só ruído"></canvas>AES em CBC</figure></div>
+<div class="ops"><button class="btn sec" id="gBt">Cifrar com outra chave</button></div><div class="reco" id="gOut" aria-live="polite"></div></div>
+<div class="card"><h2>Segredo em público</h2>
+<div class="form">${ci("dP","Primo p (público)")}${ci("dG","Base g (pública)")}${ci("dA","Segredo de Alice")}${ci("dB","Segredo de Bob")}${ci("dM","Atacante no meio (opcional)")}</div>
+${bt("d",["Exemplo 12.2.3","Com alguém no meio","Primo maior"])}<div class="reco" id="dOut" aria-live="polite"></div></div>
+<div class="card"><h2>RSA de brinquedo</h2>
+<div class="form">${ci("rP","Primo p")}${ci("rQ","Primo q")}${ci("rE","Expoente e")}${ci("rM","Mensagem m")}</div>
+${bt("r",["Exemplo 12.2.2","Números maiores","Caso estranho"])}<div class="reco" id="rOut" aria-live="polite"></div></div>
+<div class="card"><h2>O que percebe o quê?</h2>
+<div class="form"><label for="cP">Proteção</label>${op("cP",Object.entries(PT))}<label for="cB">Problema</label>${op("cB",Object.entries(PB))}</div><div class="reco" id="cOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Use e aposente</h2><table><tr><th>Função</th><th>Use</th><th>Aposente</th></tr><tr><td>Cifra</td><td>AES-GCM</td><td>DES, 3DES</td></tr><tr><td>Hash</td><td>SHA-256 ou maior</td><td>MD5, SHA-1</td></tr><tr><td>Troca</td><td>2048 bits ou curvas</td><td>grupos menores</td></tr></table></div>
+<div class="card"><h2>Pós-quântico (NIST, 2024)</h2><table><tr><td>FIPS 203</td><td>ML-KEM: combinar chaves</td></tr><tr><td>FIPS 204</td><td>ML-DSA: assinar</td></tr><tr><td>FIPS 205</td><td>SLH-DSA: assinar, reserva</td></tr></table></div>
+<div class="card"><h2>Que chave eu uso?</h2><table><tr><td>Cifrar para Ana (RSA)</td><td>pública de Ana</td></tr><tr><td>Ana abre</td><td>privada de Ana</td></tr><tr><td>Eu assino</td><td>minha privada</td></tr><tr><td>Conferem</td><td>minha pública</td></tr></table></div>`,
+sim:{titulo:"Simulação: escolha a ferramenta",intro:"Escolha a melhor decisão.",fim:"Primeiro a pergunta; depois, o algoritmo.",casos:[
+{p:"💿 A imagem do roteador e o hash vieram do mesmo e-mail, de um desconhecido.",o:["Buscar o hash no site do fabricante","Confiar, se os dois baterem"],c:0,e:"Quem troca o arquivo troca o hash."},
+{p:"🔧 A VPN oferece 3DES com SHA-1 ou AES-GCM com SHA-256.",o:["AES-GCM com SHA-256","3DES com SHA-1, por compatibilidade"],c:0,e:"A primeira opção é obsoleta."},
+{p:"🤝 Um sistema usa Diffie-Hellman sem nenhuma autenticação.",o:["Exigir assinatura, certificado ou PSK","Aumentar só o tamanho do primo"],c:0,e:"Um primo maior não revela quem está no meio."},
+{p:"📜 O contrato precisa provar quem aprovou.",o:["Assinatura digital","HMAC com segredo do setor"],c:0,e:"Todos do setor poderiam fazer o selo."},
+{p:"🎞️ Um controle de portão envia sempre o mesmo código cifrado.",o:["Trocar por desafio e resposta","Usar uma cifra mais forte"],c:0,e:"A gravação continua funcionando com qualquer cifra."},
+{p:"🗝️ A chave da AES está escrita num script compartilhado.",o:["Trocar a chave e guardá-la num cofre de segredos","Passar de 128 para 256 bits"],c:0,e:"A chave já foi exposta."},
+{p:"👩‍💻 Um colega criou a própria cifra \"porque ninguém a conhece\".",o:["Usar uma biblioteca consolidada","Manter em segredo como funciona"],c:0,e:"O segredo deve estar na chave, e não no método."},
+{p:"⚛️ O diretor pergunta o que fazer sobre computadores quânticos.",o:["Inventariar onde há RSA e Diffie-Hellman","Trocar toda a AES hoje"],c:0,e:"A AES não é o ponto fraco."}]},
+quiz:[
+{p:"Na cifra simétrica, as duas pontas usam:",o:["A mesma chave","Chaves públicas","Nenhuma chave"],c:0,e:"Por isso, o difícil é entregar a chave ao outro lado."},
+{p:"O modo ECB é ruim porque:",o:["Blocos iguais geram cifras iguais","É lento","Não tem chave"],c:0,e:"O conteúdo some, mas o desenho da mensagem continua visível."},
+{p:"Qual cifra e confere ao mesmo tempo?",o:["AES-GCM","AES-ECB","SHA-256"],c:0,e:"O SHA-256 só resume; o ECB só cifra, e mal."},
+{p:"O Diffie-Hellman, sozinho, não garante:",o:["A identidade do outro lado","Um segredo comum","A troca por canal público"],c:0,e:"Um atacante no meio pode fazer uma troca com cada lado."},
+{p:"Para cifrar com RSA para Ana, uso:",o:["A chave pública de Ana","A minha privada","A privada de Ana"],c:0,e:"Só a chave privada de Ana abre."},
+{p:"Para assinar, uso:",o:["A minha chave privada","A chave pública de quem recebe","O hash, sem chave"],c:0,e:"Só você a tem, e todos conferem com a sua pública."},
+{p:"HMAC é:",o:["Hash com segredo","Endereço da placa","Assinatura pública"],c:0,e:"Sem o segredo, o atacante não consegue refazer o resumo."},
+{p:"Hash sem segredo, contra um atacante:",o:["Não basta: ele recalcula","Basta sempre","Cifra a mensagem"],c:0,e:"Ele altera a mensagem e calcula um hash novo."},
+{p:"O nonce serve para:",o:["Impedir repetição","Encurtar a chave","Comprimir dados"],c:0,e:"A resposta gravada vale só para o desafio antigo."},
+{p:"O sigilo futuro vem de:",o:["Segredos novos em cada sessão","Uma chave RSA maior","Senhas longas"],c:0,e:"As chaves são apagadas no fim; roubar a do servidor depois não ajuda."}],
+flash:[["AES","Cifra simétrica atual; blocos de 128 bits."],["ECB","Blocos iguais, cifras iguais."],["CBC","Encadeia blocos; precisa de MAC."],["AEAD","Cifra e confere juntas."],["GCM","Modo AEAD; nunca repetir o nonce."],["Diffie-Hellman","Combina um segredo em público."],["Homem no meio","Um segredo com cada lado."],["RSA","Cifra ou assina; n, e e d."],["Hash","Resumo de tamanho fixo."],["HMAC","Hash com segredo."],["Assinatura","Privada assina; pública confere."],["Nonce","Número usado uma vez."],["Sigilo futuro","Roubo de amanhã não abre o ontem."],["Grupo 14","Diffie-Hellman de 2048 bits."],["ML-KEM","Combinação de chaves pós-quântica."]],
+pratica:{aba:"Conferir e assinar",html:`<div class="card"><h2>1. Conferir um arquivo</h2>
+<ol class="passos"><li>Crie uma pasta de teste. Nela, um arquivo <code>pedido.txt</code> com "Pagar 100 reais a Ana".</li><li>No PowerShell, dentro da pasta: <code>Get-FileHash pedido.txt</code>.</li><li>Mude 100 para 900, salve e repita. Compare os resumos.</li><li>Volte para 100. O resumo original voltou?</li></ol>
+<p>Cuidado: salvar com outra codificação ou com uma linha a mais também muda o hash.</p></div>
+<div class="card"><h2>2. Assinar e verificar</h2>
+<p>O Windows 10 e o 11 costumam trazer o <code>ssh-keygen</code>. Confira com <code>Get-Command ssh-keygen</code>.</p>
+<ol class="passos"><li>Crie uma chave descartável: <code>ssh-keygen -t ed25519 -f chave-teste -C aluno</code>.</li><li>Assine: <code>ssh-keygen -Y sign -f chave-teste -n file pedido.txt</code>. Surge <code>pedido.txt.sig</code>.</li><li>Crie <code>autores.txt</code> com uma linha: a palavra <code>aluno</code>, um espaço e o conteúdo de <code>chave-teste.pub</code>.</li><li>Verifique: <span class="mono">cmd /c "ssh-keygen -Y verify -f autores.txt -I aluno -n file -s pedido.txt.sig &lt; pedido.txt"</span></li><li>Altere o arquivo e verifique de novo.</li></ol>
+<p class="aviso">A <code>chave-teste</code>, sem extensão, é a privada: não a envie a ninguém nem use em servidores. Apague a pasta no fim.</p>
+<details><summary>O que este PC mostrou (18/12/2026)</summary><p>Arquivo original: <span class="mono">Good "file" signature for aluno</span>. Depois de trocar 100 por 900: <span class="mono">Could not verify signature</span>.</p></details></div>
+<div class="card"><h2>3. No papel</h2>
+<p>a) RSA com p = 5, q = 11 e e = 3: ache n, z e d. b) Cifre m = 2. c) DH com p = 11, g = 2, a = 3 e b = 4: qual é o segredo? d) A VPN tem AES-GCM e chave comum. Ela prova qual dos dois lados enviou um pacote?</p>
+<details><summary>Gabarito</summary><p>a) n = 55, z = 40, d = 27, pois 3 × 27 = 81 e 81 mod 40 = 1. b) 2³ = 8. c) A = 8, B = 5; o segredo é 4. d) Não para um terceiro: os dois têm a chave.</p></details>
+<h3>Critério de aprovação</h3><p>Dois hashes comparados, uma assinatura válida e uma recusada, as contas certas e a explicação de por que o hash sozinho não detém um atacante.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 11.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+textarea.cola{width:100%;box-sizing:border-box;min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.rot{font-size:13px;font-weight:600;margin-top:8px;display:block}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const num=s=>{s=String(s).trim().replace(",",".");return /^-?\d+(\.\d+)?$/.test(s)?+s:NaN};
+
+/* ---------- 1. alcance ---------- */
+const QUEM={u:"Uma pessoa",l:"Todos no mesmo local",t:"Todos, em todos os locais"},ONDE={w:"Só no Wi-Fi",c:"Só no cabo",a:"No Wi-Fi e no cabo"};
+const ALC={uw:["O aparelho e o rádio dele.","Outro aparelho, no mesmo ponto e no mesmo SSID."],uc:["O cabo, a tomada e a porta do switch.","Outro cabo e outra porta que já funcionem."],ua:["A configuração do aparelho: IP, DNS, proxy, VPN, firewall.","Outro aparelho, com o mesmo usuário e o mesmo sistema."],lw:["O AP do local: energia, canal, VLAN e número de clientes.","O mesmo aparelho, junto de outro AP."],lc:["O switch do local e o seu uplink.","Um cabo ligado direto a outro switch."],la:["O switch de acesso ou o uplink, comum aos dois.","Um ponto ligado antes desse switch."],tw:["A controladora, o RADIUS ou o DHCP da VLAN sem fio.","Um SSID que use outra VLAN ou outra autenticação."],tc:["As VLANs cabeadas: gateway, DHCP e núcleo.","Uma VLAN cabeada diferente."],ta:["O que todos usam: núcleo, DHCP, DNS, firewall ou link.","O gateway, um IP externo e um nome, nessa ordem."]};
+
+/* ---------- 2. ipconfig ---------- */
+const IP=/(?:^|[^\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])/;
+const n32=s=>{const o=s.split(".").map(Number);return o.some(x=>x>255)?null:o.reduce((a,b)=>a*256+b,0)};
+function leIp(t){const B=[];let b=null,cur="";
+ for(const l of t.split(/\r?\n/)){if(!l.trim())continue;
+  if(/^\S/.test(l)&&/:\s*$/.test(l)){b={nome:l.trim().replace(/:$/,""),ip:[],mask:"",gw:[],dns:[],dhcp:null,off:false};B.push(b);cur="";continue}
+  if(!b){if(/ : |\. :/.test(l)){b={nome:"Adaptador",ip:[],mask:"",gw:[],dns:[],dhcp:null,off:false};B.push(b)}else continue}
+  const m=/^(.*?[\s.]):\s?(.*)$/.exec(l);let v=l;if(m&&/[A-Za-z]/.test(m[1])){const r=m[1];v=m[2];cur=/IPv4/i.test(r)?"ip":/scara|Subnet Mask/i.test(r)?"mask":/Gateway/i.test(r)?"gw":/Servidores DNS|DNS Servers/i.test(r)?"dns":/DHCP (Habilitado|Enabled)/i.test(r)?"dhcp":/(dia|Media State)[\s.]*$/i.test(r)?"off":""}
+  if(cur==="dhcp"){b.dhcp=/sim|yes/i.test(v);cur="";continue}if(cur==="off"){b.off=/descon/i.test(v);cur="";continue}
+  const x=IP.exec(v);if(!cur)continue;
+  if(cur==="mask"){if(x)b.mask=x[1]}else if(cur==="dns"){const s=v.trim();if(s)b.dns.push(s)}else if(x)b[cur].push(x[1])}
+ return B.filter(b=>b.off||b.ip.length||b.dhcp!==null||b.gw.length)}
+function veIp(b){if(b.off)return["muted","Desconectado. Se aparecer 169.254 aqui, ignore."];
+ if(!b.ip.length)return["ruim","Sem IPv4. Veja se a placa está ativa e se espera DHCP."];
+ const ip=b.ip.find(i=>!i.startsWith("169.254."))||b.ip[0],a=n32(ip);if(a===null)return["ruim","Endereço IPv4 inválido: confira a cópia."];
+ if(ip.startsWith("169.254."))return b.dhcp===false?["med","169.254 com o DHCP desativado: o endereço não veio de um pedido sem resposta. Confira a configuração."]:["ruim","169.254: o DHCP não respondeu. Siga VLAN, trunk e servidor DHCP."];
+ const k=b.mask&&n32(b.mask);if(!b.gw.length)return["med","Sem gateway IPv4: só fala com a rede local. É normal em placa virtual; na placa principal, é defeito."];
+ const g=n32(b.gw[0]);if(g===null)return["ruim","Gateway inválido: confira a cópia."];
+ if(g===a)return["ruim","O gateway é o próprio endereço do computador. Um dos dois está errado."];
+ if(k&&((a&k)>>>0)!==((g&k)>>>0))return["ruim","O gateway está fora da sub-rede. Confira o endereço, a máscara e o gateway."];
+ if(!b.dns.length)return["ruim","Sem servidor DNS: IP funciona, nome não."];
+ return["ok",b.dhcp===false?"Coerente, mas configurado à mão. Confirme se é isso mesmo que a rede espera.":"Coerente. Siga para o ping ao gateway."]}
+const XI=[`Adaptador Ethernet Ethernet:
+
+   DHCP Habilitado . . . . . . . . . . . : Sim
+   Endereço IPv4 de Configuração Automática. . : 169.254.23.8(Preferencial)
+   Máscara de Sub-rede . . . . . . . . . : 255.255.0.0
+   Gateway Padrão. . . . . . . . . . . . :`,
+`Wireless LAN adapter Wi-Fi:
+
+   DHCP Enabled. . . . . . . . . . . : No
+   IPv4 Address. . . . . . . . . . . : 10.10.10.52(Preferred)
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+   Default Gateway . . . . . . . . . : 10.10.20.1
+   DNS Servers . . . . . . . . . . . : 10.10.10.5`,
+`Adaptador Ethernet Ethernet:
+
+   Estado da mídia. . . . . . . . . . . . : mídia desconectada
+   DHCP Habilitado . . . . . . . . . . . : Sim
+
+Adaptador Ethernet VMware Network Adapter VMnet1:
+
+   DHCP Habilitado . . . . . . . . . . . : Não
+   Endereço IPv4. . . . . . . .  . . . . . . . : 192.168.56.1(Preferencial)
+   Máscara de Sub-rede . . . . . . . . . . : 255.255.255.0
+   Gateway Padrão. . . . . . . . . . . . :
+
+Adaptador de Rede sem Fio Wi-Fi:
+
+   DHCP Habilitado . . . . . . . . . . . : Sim
+   Endereço IPv4. . . . . . . .  . . . . . . . : 192.168.1.40(Preferencial)
+   Máscara de Sub-rede . . . . . . . . . . : 255.255.255.0
+   Gateway Padrão. . . . . . . . . . . . : fe80::1%12
+                                       192.168.1.1
+   Servidores DNS. . . . . . . . . . . . : 192.168.1.1`];
+
+/* ---------- 3. escada ---------- */
+const DG=["Ligação","Endereço","Gateway","IP externo","Nome","Serviço"];
+/* 1 passa, 0 falha, 2 pode falhar sem ser a causa */
+const FL=[["DNS inexistente (A1)",[1,1,1,1,0,0],"Só o nome falha, e o site cai junto. O ping por IP continua respondendo."],["IP manual sem gateway (A2)",[1,0,0,0,0,0],"Não há gateway para testar. Os vizinhos respondem; o resto, não. Se o DNS for local, o nome ainda pode funcionar."],["DHCP sem resposta (A3)",[1,0,0,0,0,0],"O endereço é 169.254. Daí para cima, nada funciona."],["Senha errada no Wi-Fi (A4)",[0,0,0,0,0,0],"Em WPA2, a associação acontece, mas a troca de chaves falha. Em WPA3 com senha, falha antes de associar. Sem ligação, não há endereço."],["Gateway ignora ping",[1,1,2,1,1,1],"O degrau 3 falha, e os de cima passam. O gateway está bom: ele só não responde ao ping."],["Porta do sistema fechada",[1,1,1,1,1,0],"A rede está boa até o servidor. Procure o serviço ou o firewall (Aula 10.8)."]];
+
+/* ---------- 4. sinal e taxa ---------- */
+function rad(s,t,b){const f=s>=70,x=s<40,al=b==="2"?t>=100:t>=200;
+ if(x)return["ruim","Sinal fraco.",al?"A taxa ainda está boa, mas pode oscilar. Aproxime-se e compare.":"A taxa baixa é consequência. Veja o BSSID: o aparelho pode estar preso a um AP distante."];
+ if(!al)return["med",f?"Sinal forte, taxa baixa.":"Sinal médio, taxa baixa.",b==="2"?"Suspeite de interferência ou disputa em 2,4 GHz. Veja se a mesma rede existe em 5 GHz neste ponto.":"Veja a largura do canal, o padrão do aparelho e a interferência. Repita durante uma transferência."];
+ return["ok",f?"Rádio bom neste momento.":"Rádio aceitável.","Se ainda está lento, suba a escada: gateway, link, DNS e serviço. Compare com o cabo."]}
+
+/* ---------- 5. comandos ---------- */
+const CM={ip:["Qual é o meu IP, o gateway e o DNS?",["ipconfig /all","networksetup -getinfo Wi-Fi  e  scutil --dns","ip addr, ip route  e  resolvectl status"],0],wifi:["Qual é o meu sinal, canal e taxa?",["netsh wlan show interfaces","sudo wdutil info, ou Option + clique no ícone do Wi-Fi","nmcli device wifi list, ou iw dev <interface> link"],0],viz:["Que redes existem por perto?",["netsh wlan show networks mode=bssid","Diagnóstico Sem Fio","nmcli device wifi list"],0],cabo:["O cabo está em que velocidade?",["Get-NetAdapter","networksetup -getmedia en0","ethtool <interface>"],0],porta:["A porta do servidor abre?",["Test-NetConnection <ip> -Port <porta>","nc -vz <ip> <porta>","nc -vz <ip> <porta>"],0],dhcp:["Como peço outro endereço?",["ipconfig /release  e  ipconfig /renew","sudo ipconfig set en0 DHCP","nmcli connection up <nome da conexão>"],1],dns:["Como limpo o cache de DNS?",["ipconfig /flushdns","sudo dscacheutil -flushcache  e  sudo killall -HUP mDNSResponder","resolvectl flush-caches"],2]};
+const SO=["Windows","macOS","Linux"];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const R1=()=>{const r=ALC[$("qQ").value+$("qO").value];$("qOut").innerHTML=`<p style="margin:0">Comece por: <b>${r[0]}</b></p><p style="margin:6px 0 0">Compare com: ${r[1]}</p>`};["qQ","qO"].forEach(i=>$(i).onchange=R1);R1();
+ const R2=()=>{const t=$("iT").value,B=t.trim()?leIp(t):[],o=$("iOut");if(!B.length){o.innerHTML=`<span class="ruim">${t.trim()?"Não reconheci nenhum adaptador. Cole a saída de ipconfig /all.":"Cole a saída de ipconfig /all."}</span>`;return}
+  o.innerHTML=B.map(b=>{const v=veIp(b);return`<p style="margin:0 0 8px"><b>${esc(b.nome)}</b>${b.ip.length&&!b.off?` <span class="mono">${esc(b.ip[0])}</span>`:""}<br><span class="${v[0]}">${v[1]}</span></p>`}).join("")};
+ $("iT").oninput=R2;document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{$("iT").value=XI[+b.dataset.a];R2()});document.querySelector("[data-a]").click();
+ document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const f=FL[+b.dataset.e],p=f[1].indexOf(0);document.querySelectorAll("[data-e]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("eOut").innerHTML=`<div class="tw"><table>${DG.map((d,i)=>`<tr><td>${i+1}. ${d}</td><td class="${["ruim","ok","med"][f[1][i]]}">${f[1][i]===1?"passa":f[1][i]===2?"não responde":i===p?"falha: comece aqui":"cai junto"}</td></tr>`).join("")}</table></div><p style="margin:6px 0 0">${f[2]}</p>`});document.querySelector("[data-e]").click();
+ const R4=()=>{const s=num($("wS").value),t=num($("wT").value),E=[],o=$("wOut");if(isNaN(s)||s<0||s>100)E.push("Sinal: de 0 a 100%.");if(isNaN(t)||t<=0||t>50000)E.push("Taxa: maior que 0, em Mb/s.");if(E.length){o.innerHTML=E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");return}const r=rad(s,t,$("wB").value);o.innerHTML=`<p style="margin:0"><span class="${r[0]}">${r[1]}</span> ${r[2]}</p>`};
+ ["wS","wT"].forEach(i=>$(i).oninput=R4);$("wB").onchange=R4;const PW=[["86","702","5"],["92","26","2"],["25","13","5"],["55","40","5"]];document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{const p=PW[+b.dataset.w];["wS","wT","wB"].forEach((i,k)=>$(i).value=p[k]);R4()});document.querySelector("[data-w]").click();
+ const R5=()=>{const c=CM[$("cQ").value],s=+$("cS").value;$("cOut").innerHTML=`<p style="margin:0" class="mono"><b>${esc(c[1][s])}</b></p><p style="margin:6px 0 0">${c[2]===1?`<span class="ruim">Muda a rede.</span> Pode derrubar a conexão. Não use num acesso remoto.`:c[2]===2?`<span class="med">Apaga o cache.</span> Colete as evidências antes.`:`<span class="ok">Só lê.</span>`}</p>`};["cQ","cS"].forEach(i=>$(i).onchange=R5);R5()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const op=(id,L)=>`<select id="${id}">${L.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select>`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 11.8 — Troubleshooting de clientes com e sem fio",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 11 · CCNA v2.0 1.6 · CCST 3.4 e 5.3 · Com os Labs 11.1 e 11.3",
+deck:window.DECK,
+mapa:{centro:["Chamado","do cliente"],ramos:[["Perguntar",["quem foi afetado","o que mudou","desde quando"]],["Ligação",["cabo e velocidade","sinal e taxa","BSSID"]],["Endereço",["IP e máscara","gateway","169.254"]],["Caminho",["ping ao gateway","IP externo","tracert"]],["Nome e serviço",["DNS","porta","aplicação"]],["Registrar",["evidência","causa","teste final"]]]},
+anim:{html:`<div class="card"><h2>Quem foi afetado?</h2>
+<div class="form"><label for="qQ">Alcance</label>${op("qQ",Object.entries(QUEM))}<label for="qO">Onde falha</label>${op("qO",Object.entries(ONDE))}</div><div class="reco" id="qOut" aria-live="polite"></div></div>
+<div class="card"><h2>Leitor do ipconfig</h2>
+<label class="rot" for="iT">Saída de ipconfig /all, em português ou inglês</label><textarea id="iT" class="cola" spellcheck="false"></textarea>
+${bt("a",["DHCP mudo","Gateway estranho","Três adaptadores"])}<div class="reco" id="iOut" aria-live="polite"></div></div>
+<div class="card"><h2>A escada</h2>
+${bt("e",FL.map(f=>f[0]))}<div class="reco" id="eOut" aria-live="polite"></div></div>
+<div class="card"><h2>Sinal e taxa</h2>
+<div class="form"><label for="wS">Sinal (%)</label><input id="wS" inputmode="decimal" autocomplete="off"><label for="wT">Taxa (Mb/s)</label><input id="wT" inputmode="decimal" autocomplete="off"><label for="wB">Banda</label>${op("wB",[["2","2,4 GHz"],["5","5 ou 6 GHz"]])}</div>
+${bt("w",["Este notebook","Exemplo 11.8.1","Longe do AP","Caso médio"])}<div class="reco" id="wOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os limites (40% e 70% de sinal; 100 e 200 Mb/s) são didáticos, não vêm de norma. A resposta é uma hipótese para testar.</p></div>
+<div class="card"><h2>O comando certo</h2>
+<div class="form"><label for="cQ">Pergunta</label>${op("cQ",Object.entries(CM).map(x=>[x[0],x[1][0]]))}<label for="cS">Sistema</label>${op("cS",SO.map((s,i)=>[i,s]))}</div><div class="reco" id="cOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Troque o que está entre &lt; &gt; pelo seu valor. No Mac, o Wi-Fi costuma ser en0; confirme antes.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>O que o endereço diz</h2><table><tr><td>169.254, placa conectada</td><td class="ruim">DHCP sem resposta</td></tr><tr><td>169.254, placa sem cabo</td><td class="ok">ignore</td></tr><tr><td>sem gateway</td><td>só rede local</td></tr><tr><td>DNS desconhecido</td><td>configuração manual ou VPN</td></tr></table></div>
+<div class="card"><h2>Eventos do Wi-Fi no Windows</h2><table><tr><td>11000</td><td>associação iniciada</td></tr><tr><td>11001</td><td>associação concluída</td></tr><tr><td>11010</td><td>segurança iniciada</td></tr><tr><td>11006</td><td class="ruim">falha na segurança</td></tr></table></div>
+<div class="card"><h2>Armadilhas</h2><table><tr><td>netsh: acesso negado</td><td>permissão de localização</td></tr><tr><td>lista curta de redes</td><td>varredura antiga</td></tr><tr><td>ping ao PC falha</td><td>firewall do próprio PC</td></tr><tr><td>reserva ignorada</td><td>MAC privado</td></tr></table></div>`,
+sim:{titulo:"Simulação: no balcão do suporte",intro:"Escolha o melhor próximo passo.",fim:"Alcance, degrau, evidência. Nessa ordem.",casos:[
+{p:"📞 \"A internet caiu.\" É uma pessoa, e os colegas ao lado trabalham normalmente.",o:["Olhar o aparelho dela","Reiniciar o roteador"],c:0,e:"Reiniciar afetaria quem está funcionando."},
+{p:"🔌 PC ligado por cabo, com 169.254. O vizinho, em outra porta, está bem.",o:["Comparar a VLAN das duas portas","Trocar o servidor DHCP"],c:0,e:"O servidor atende o vizinho."},
+{p:"🌐 O ping 8.8.8.8 responde, mas nenhum site abre pelo nome.",o:["Verificar o DNS configurado","Trocar o cabo"],c:0,e:"A ligação e o caminho estão bons."},
+{p:"🚫 O netsh responde que precisa de permissão de localização.",o:["Pedir ao usuário ou à TI que a habilite","Reinstalar o driver"],c:0,e:"É uma proteção de privacidade do Windows."},
+{p:"📱 Um celular com IP reservado recebeu outro endereço.",o:["Verificar o MAC privado no aparelho","Aumentar a faixa do DHCP"],c:0,e:"O servidor viu um MAC que não conhece."},
+{p:"🧲 Sinal de 28% logo abaixo de um AP.",o:["Conferir o BSSID","Instalar outro AP"],c:0,e:"O aparelho pode estar preso a outro AP."},
+{p:"🖥️ Você está em acesso remoto e quer renovar o IP do usuário.",o:["Combinar antes um plano: a sessão pode cair","Rodar ipconfig /release agora"],c:0,e:"Depois do release, você não volta sozinho."},
+{p:"🔁 O usuário reiniciou, e tudo voltou.",o:["Registrar e combinar a coleta, se repetir","Encerrar como resolvido"],c:0,e:"A causa ainda é desconhecida."}]},
+quiz:[
+{p:"A primeira pergunta do chamado é:",o:["Quem foi afetado?","Qual é a marca do AP?","Qual é a senha?"],c:0,e:"A resposta separa problema do aparelho, da sala ou do serviço central."},
+{p:"169.254 numa placa conectada indica:",o:["DHCP sem resposta","DNS errado","Cabo curto"],c:0,e:"O computador pediu, ninguém respondeu, e ele escolheu um endereço sozinho."},
+{p:"Sem gateway, o computador fala com:",o:["A rede local","Qualquer site","Ninguém, nunca"],c:0,e:"Para sair da rede, ele precisa de um roteador."},
+{p:"IP responde e nome não. O suspeito é:",o:["O DNS","O cabo","O gateway"],c:0,e:"O caminho existe; falta traduzir o nome."},
+{p:"Que comando mostra o sinal do Wi-Fi no Windows?",o:["netsh wlan show interfaces","ipconfig /renew","nslookup"],c:0,e:"Ele mostra também o BSSID, o canal e a taxa."},
+{p:"Que comando testa uma porta no PowerShell?",o:["Test-NetConnection","Get-NetAdapter","ipconfig"],c:0,e:"O ping não testa portas."},
+{p:"O BSSID identifica:",o:["O rádio do AP para aquela rede","O servidor DHCP","O usuário"],c:0,e:"O SSID é o nome, que vários APs repetem."},
+{p:"Sinal forte e taxa baixa em 2,4 GHz sugerem:",o:["Interferência ou disputa","Falta de DNS","AP desligado"],c:0,e:"Sinal não falta. Interferência ou disputa é a suspeita principal; confirme com as redes no canal."},
+{p:"Em WPA2 com a senha errada, a falha aparece:",o:["Na troca de chaves, depois da associação","Antes da varredura","No DNS"],c:0,e:"Em WPA3 com senha é diferente: a falha vem antes da associação."},
+{p:"O gateway não responde ao ping, mas sites abrem. O gateway:",o:["Está bom e ignora o ping","Está desligado","Perdeu o IP"],c:0,e:"Os pacotes passaram por ele: está encaminhando."}],
+flash:[["Primeira pergunta","Só você, ou todo mundo?"],["Segunda pergunta","O que mudou?"],["Primeiro degrau que falha","É onde está o defeito."],["APIPA","Endereço 169.254 criado pelo próprio aparelho."],["ipconfig /all","IP, máscara, gateway, DNS e DHCP."],["netsh wlan show interfaces","Sinal, canal, banda, taxa e BSSID."],["Test-NetConnection -Port","Testa uma porta TCP."],["nmcli","Controla o NetworkManager no Linux."],["dhclient","Sem manutenção desde 2022."],["Cliente grudento","Não larga o AP distante."],["MAC privado","Um endereço diferente em cada rede."],["11001 e depois 11006","Associou, mas a segurança falhou."],["Acesso negado no netsh","Permissão de localização."],["Sem gateway","Só a rede local."],["Antes de reiniciar","Colete as evidências."]],
+pratica:{aba:"Labs 11.1 e 11.3",html:`<div class="card"><h2>1. Ficha do cliente (só leitura)</h2>
+<ol class="passos"><li>No PowerShell, rode <code>ipconfig /all</code>. Cole em "Leitor do ipconfig".</li><li>Rode <code>netsh wlan show interfaces</code>. Anote banda, canal, sinal e taxa.</li><li><code>ping</code> ao gateway; depois, <code>ping 8.8.8.8</code>.</li><li><code>nslookup example.com</code>.</li><li><code>Test-NetConnection example.com -Port 443</code>.</li></ol>
+<p>Guarde a ficha num dia bom. Ela é a sua linha de base para o dia ruim. Não publique nomes de rede nem endereços MAC.</p>
+<details><summary>O que este PC mostrou (18/12/2026)</summary><p>Wi-Fi em 5 GHz, canal 36, sinal de 86%, 702 Mb/s de recepção. Gateway: média de 1 ms. 8.8.8.8: 21 ms. Nome e porta 443: bons. A placa de cabo, desconectada, tinha 169.254.</p></details>
+<p class="muted">As medições em três pontos do Lab 11.1 estão na prática da Aula 11.1; o mapa de canais, na da 11.2.</p></div>
+<div class="card"><h2>2. Quatro falhas (Lab 11.3, parte A)</h2>
+<p><b>A1, sem risco:</b> <code>nslookup example.com 10.255.255.254</code>. Esse servidor não existe: aqui, o comando desistiu em 10 segundos. Seu DNS não muda.</p>
+<p class="aviso">A2, A3 e A4 derrubam a rede. Faça só no seu computador, em pessoa, e nunca em acesso remoto. Antes, fotografe a configuração atual e tenha a senha do Wi-Fi.</p>
+<ol class="passos"><li><b>A2:</b> IP manual sem gateway. Teste um vizinho e o 8.8.8.8.</li><li><b>A3:</b> placa em DHCP numa rede de laboratório sem servidor. Procure o 169.254.</li><li><b>A4:</b> esqueça a rede e digite a senha errada. Numa rede WPA2, veja os eventos 11001 e 11006.</li><li>Restaure: endereço e DNS automáticos. Repita a ficha da parte 1.</li></ol>
+<details><summary>O que o projeto já testou</summary><p>A1: no Windows. A2: numa máquina virtual Linux, o destino externo deu "Network is unreachable". A3: no Linux, dois clientes sem DHCP criaram endereços 169.254 e conversaram entre si. A4: com rádios simulados no Linux e WPA2, houve associação e depois falha na troca de chaves. A2, A3 e A4 não foram feitos no Windows.</p></details></div>
+<div class="card"><h2>3. Três chamados (Lab 11.3)</h2>
+<p><b>B.</b> Três APs na mesma sala, todos no canal 6, com 40 MHz e potência máxima. Sinal excelente, 30% de repetições.</p>
+<p><b>C.</b> Coletores perdem a sessão ao trocar de prédio. Cada prédio tem o seu SSID e a sua sub-rede.</p>
+<p><b>D.</b> No exterior, com dados móveis, é lento o acesso a um sistema hospedado no país visitado.</p>
+<p>Para cada um, escreva: causa provável, evidência que falta, proposta e como comprovar.</p>
+<details><summary>Gabarito</summary><p><b>B:</b> os três disputam o mesmo ar. Use 20 MHz nos canais 1, 6 e 11, reduza a potência e leve clientes para 5 GHz. Compare as repetições antes e depois.</p><p><b>C:</b> o IP muda, e o TCP cai. Compare o IP nos dois prédios. Use o mesmo SSID e a mesma VLAN, ou controladora com ancoragem, e um programa que se reconecte.</p><p><b>D:</b> o tráfego pode estar passando pela operadora de origem. Compare a latência com a de um chip ou Wi-Fi local.</p></details>
+<h3>Critério de aprovação</h3><p>Ficha completa, A1 com a evidência, a configuração restaurada se você fez A2 a A4, e os três chamados com uma forma de comprovar cada proposta.</p></div>`}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 13.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}.reco:empty{display:none}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{width:100%;box-sizing:border-box;max-width:270px}
+.larg{width:100%;box-sizing:border-box;margin-top:4px}
+.mar{display:block;margin-top:6px;font-size:14px}
+pre.mono{white-space:pre-wrap;margin:6px 0 0}
+ol.passos,ul.lis{margin:6px 0 0;padding-left:20px}ol.passos li,ul.lis li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const int=s=>/^\d{1,9}$/.test(String(s).trim())?+s:NaN;
+
+/* ---------- 1. idempotência (como o ios_config com match: line) ---------- */
+const EXT={"logg host":"logging host","ntp serv":"ntp server"};
+const guarda=l=>{for(const[c,x]of Object.entries(EXT))if(l.startsWith(c+" "))return x+l.slice(c.length);return l};
+function roda(run,ped){const faltam=ped.filter(l=>!run.includes(l));const r=[...run];faltam.forEach(l=>{const g=guarda(l);if(!r.includes(g))r.push(g)});return[r,faltam]}
+const PED={ext:["ntp server 10.3.3.20","logging host 10.3.3.20"],abr:["ntp server 10.3.3.20","logg host 10.3.3.20"]};
+
+/* ---------- 2. PLAY RECAP ---------- */
+const CAMPOS=["ok","changed","unreachable","failed"];
+function recap(txt){const H=[],E=[];txt.split("\n").map(x=>x.trim()).filter(x=>x&&!/^PLAY RECAP/i.test(x)).forEach((l,i)=>{const m=/^(\S+)\s*:\s*(.*)$/.exec(l);if(!m){E.push(`Linha ${i+1}: falta "nome : campos".`);return}const v={};for(const p of m[2].split(/\s+/)){const k=/^([a-z]+)=(\d{1,6})$/.exec(p);if(!k){E.push(`Linha ${i+1}: não entendi "${p}".`);return}v[k[1]]=+k[2]}if(CAMPOS.some(c=>!(c in v))){E.push(`Linha ${i+1}: faltam campos (${CAMPOS.filter(c=>!(c in v)).join(", ")}).`);return}H.push([m[1],v])});return[H,E]}
+function diag(v){if(v.unreachable)return["ruim","Não conectou. Confira a rota, a access-class das vty e a credencial."];if(v.failed)return["ruim","Uma tarefa falhou. Leia a mensagem dela, por exemplo a de um assert."];if(v.changed)return["med","Mudou algo. Rode de novo: deve dar changed=0."];return["ok","Conforme. Nada mudou."]}
+
+/* ---------- 3. modelo e dados ---------- */
+function vlans(txt){const V=[],E=[],ids=new Set();txt.split("\n").map(x=>x.trim()).filter(Boolean).forEach((l,i)=>{const m=/^(\d{1,4})\s+(\S+)$/.exec(l);if(!m){E.push(`Linha ${i+1}: use "número nome", sem espaço no nome.`);return}const id=+m[1];if(id<1||id>4094)E.push(`Linha ${i+1}: VLAN de 1 a 4094.`);else if(m[2].length>32)E.push(`Linha ${i+1}: nome com até 32 caracteres.`);else if(ids.has(id))E.push(`Linha ${i+1}: a VLAN ${id} repetiu.`);else{ids.add(id);V.push([id,m[2]])}});return[V,E]}
+const render=V=>V.map(([id,n])=>`vlan ${id}\n name ${n}`).join("\n");
+
+/* ---------- 4. lotes ---------- */
+function lotes(n,s){const L=[];for(let i=0;i<n;i+=s)L.push([i+1,Math.min(n,i+s)]);return L}
+
+/* ---------- 5. onde está a senha ---------- */
+function senhas(txt){const R=[];txt.split("\n").forEach((l,i)=>{const m=/^\s*(ansible_password|ansible_become_password|password|senha)\s*:\s*(.*)$/i.exec(l);if(!m)return;const v=m[2].trim().replace(/^["']|["']$/g,"");if(!v)R.push([i+1,"med","sem valor"]);else if(/^\{\{\s*[A-Za-z_]\w*\s*\}\}$/.test(v))R.push([i+1,"ok","aponta para uma variável"]);else if(/^!vault\b/.test(v))R.push([i+1,"ok","valor cifrado pelo cofre"]);else R.push([i+1,"ruim","senha em texto claro"])});return R}
+
+function initAnim(){const $=id=>document.getElementById(id),er=E=>E.map(x=>`<span class="ruim">${esc(x)}</span>`).join("<br>");
+ let run=["hostname R1"],n=0,hist=[];const mi=m=>{$("iOut").innerHTML=`<p style="margin:0">${m}</p><b>Configuração em uso</b><pre class="mono">${esc(run.join("\n"))}</pre>${hist.length?`<p style="margin:6px 0 0">changed por execução: <b>${hist.join(", ")}</b></p>`:""}`};
+ const ex=()=>{const r=roda(run,PED[$("iF").value]);run=r[0];n++;hist.push(r[1].length?1:0);mi(r[1].length?`Execução ${n}: <span class="med">changed=1</span>. Enviou: <code>${esc(r[1].join(" / "))}</code>`:`Execução ${n}: <span class="ok">changed=0</span>. Nada faltava.`)};
+ $("iGo").onclick=ex;$("iDr").onclick=()=>{run=run.filter(l=>!l.startsWith("ntp server"));mi("Alguém apagou o NTP à mão. Rode de novo.")};$("iZ").onclick=()=>{run=["hostname R1"];n=0;hist=[];mi("Roteador zerado. Escolha a forma e execute.")};$("iF").onchange=()=>$("iZ").click();$("iZ").click();
+ const R2=()=>{const t=$("rB").value;if(t.length>3000){$("rOut").innerHTML=er(["Use até 3.000 caracteres."]);return}const[H,E]=recap(t);if(!H.length&&!E.length){$("rOut").innerHTML=er(["Cole pelo menos uma linha do resumo."]);return}$("rOut").innerHTML=(H.length?`<table><tr><th>Equipamento</th><th>Leitura</th></tr>${H.map(([h,v])=>{const d=diag(v);return`<tr><td>${esc(h)}</td><td class="${d[0]}">${d[1]}</td></tr>`}).join("")}</table>`:"")+(E.length?`<p style="margin:6px 0 0">${er(E)}</p>`:"")};$("rB").oninput=R2;
+ const PR=["R1 : ok=3 changed=1 unreachable=0 failed=0 skipped=0\nR2 : ok=0 changed=0 unreachable=1 failed=0 skipped=0\nR3 : ok=2 changed=0 unreachable=0 failed=1 skipped=0","R1 : ok=3 changed=0 unreachable=0 failed=0\nR2 : ok=3 changed=0 unreachable=0 failed=0","R1 ok=3 changed=0"];document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{$("rB").value=PR[+b.dataset.r];R2()});document.querySelector("[data-r]").click();
+ const R3=()=>{const t=$("vB").value;if(t.length>2000){$("vOut").innerHTML=er(["Use até 2.000 caracteres."]);return}const[V,E]=vlans(t);$("vOut").innerHTML=E.length?er(E):!V.length?er(["Escreva pelo menos uma VLAN."]):`<b>Modelo</b><pre class="mono">{% for vlan in vlans %}\nvlan {{ vlan.id }}\n name {{ vlan.nome }}\n{% endfor %}</pre><b>Configuração gerada</b><pre class="mono">${esc(render(V))}</pre>`};$("vB").oninput=R3;
+ const PV=["10 USUARIOS\n20 VOZ","10 USUARIOS\n20 VOZ\n30 CAMERAS\n99 GERENCIA","10 USUARIOS\n10 VOZ\n5000 TESTE"];document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{$("vB").value=PV[+b.dataset.v];R3()});document.querySelector("[data-v]").click();
+ const R4=()=>{const md=$("sM").value,n=int($("sN").value),s=int($("sS").value),f=int($("sF").value),E=[];if(!(n>=1&&n<=500))E.push("Equipamentos: de 1 a 500.");if(!(s>=1&&s<=500))E.push("Tamanho do lote: de 1 a 500.");if($("sF").value.trim()&&!(f>=1&&f<=500))E.push("Equipamento que falha: de 1 a 500, ou vazio.");if(E.length){$("sOut").innerHTML=er(E);return}const L=lotes(n,s);let parou=false,todo=false;$("sOut").innerHTML=`<table><tr><th>Lote</th><th>Equipamentos</th><th>Resultado</th></tr>${L.map(([a,b],i)=>{if(parou)return`<tr><td>${i+1}</td><td>${a} a ${b}</td><td class="med">nem começou</td></tr>`;const cai=f>=a&&f<=b;const so=cai&&a===b;if(so)todo=true;if(cai&&(so||md!=="pad"))parou=true;return`<tr><td>${i+1}</td><td>${a} a ${b}</td><td class="${cai?"ruim":"ok"}">${cai?(so?`o ${f} falhou: o lote inteiro falhou; a execução para`:md==="pad"?`o ${f} falhou; os outros seguem`:`o ${f} falhou; a execução para`):"tudo certo"}</td></tr>`}).join("")}</table><p style="margin:6px 0 0">${L.length} lote(s). ${!(f>=1&&f<=n)?"Sem falhas.":todo?"O lote tinha um só equipamento, e ele falhou. Quando o lote inteiro falha, o Ansible para, mesmo sem regra de parada.":md==="pad"?"Sem regra de parada, só o equipamento com falha sai da execução. Os lotes seguintes recebem a mudança.":"A falha interrompeu os lotes seguintes. No lote dela, os outros terminam a tarefa em andamento."} Dentro de cada lote, até 5 trabalham ao mesmo tempo.</p>`};["sN","sS","sF"].forEach(i=>$(i).oninput=R4);$("sM").onchange=R4;
+ const PS=[["20","1","","fat"],["20","5","7","pad"],["20","5","7","fat"]];document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{["sN","sS","sF","sM"].forEach((i,k)=>$(i).value=PS[+b.dataset.s][k]);R4()});document.querySelector("[data-s]").click();
+ const R5=()=>{const t=$("pB").value;if(t.length>3000){$("pOut").innerHTML=er(["Use até 3.000 caracteres."]);return}const R=senhas(t);$("pOut").innerHTML=R.length?`<table><tr><th>Linha</th><th>Situação</th></tr>${R.map(([l,c,x])=>`<tr><td>${l}</td><td class="${c}">${x}</td></tr>`).join("")}</table>${R.some(r=>r[1]==="ruim")?`<p style="margin:6px 0 0"><span class="ruim">Não mande isto para o Git.</span> Leve a senha para o cofre.</p>`:""}`:`<span class="med">Nenhuma linha de senha encontrada.</span>`};$("pB").oninput=R5;
+ const PP=["    vars:\n      ansible_user: admin\n      ansible_password: Cisco123","    vars:\n      ansible_user: admin\n      ansible_password: \"{{ vault_senha_admin }}\"","    vars:\n      ansible_user: admin"];document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{$("pB").value=PP[+b.dataset.p];R5()});document.querySelector("[data-p]").click()}
+
+const bt=(a,L)=>`<div class="ops">${L.map((t,i)=>`<button class="btn sec" data-${a}="${i}">${t}</button>`).join("")}</div>`;
+const ci=(id,t)=>`<label for="${id}">${t}</label><input id="${id}" autocomplete="off" spellcheck="false">`;
+const se=(id,t,L)=>`<label for="${id}">${t}</label><select id="${id}">${L.map(([v,x])=>`<option value="${v}">${x}</option>`).join("")}</select>`;
+const rc=id=>`<div class="reco" id="${id}" aria-live="polite"></div>`;
+const PY=`# O roteador guarda as linhas por extenso, como no CSR testado.
+EXTENSO = {"logg host": "logging host", "ntp serv": "ntp server"}
+
+def guarda(linha):
+    for curta, longa in EXTENSO.items():
+        if linha.startswith(curta + " "):
+            return longa + linha[len(curta):]
+    return linha
+
+def executa(running, pedidas):
+    # Como o ios_config com match: line, envia só o que não aparece
+    faltam = [l for l in pedidas if l not in running]
+    for l in faltam:
+        if guarda(l) not in running:  # o roteador não repete linha
+            running.append(guarda(l))
+    return len(faltam)
+
+for nome, pedidas in [("por extenso", ["ntp server 10.3.3.20", "logging host 10.3.3.20"]),
+                      ("abreviada", ["ntp server 10.3.3.20", "logg host 10.3.3.20"])]:
+    running = ["hostname R1"]
+    enviadas = [executa(running, pedidas) for _ in range(3)]
+    print(f"{nome}: linhas enviadas em 3 execuções = {enviadas}")
+    print("   running:", running[1:])`;
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 13.6 — Ansible e infraestrutura como código",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 13 · CCNA v2.0 5.3 e 5.5",
+deck:window.DECK,
+mapa:{centro:["Ansible",""],ramos:[["Peças",["nó de controle","inventário","playbook","módulos"]],["Conexão",["network_cli","netconf","httpapi"]],["Segurança",["--check","--diff","--limit","Vault"]],["Idempotência",["changed=0","linha por extenso","módulos de recursos"]],["Escala",["forks","serial","any_errors_fatal","Jinja2"]],["Com o Git",["revisão","histórico","diff"]]]},
+anim:{html:`<div class="card"><h2>Rode de novo</h2><p>O playbook pede NTP e syslog no R1.</p><div class="form">${se("iF","Linha do syslog",[["ext","logging host 10.3.3.20"],["abr","logg host 10.3.3.20"]])}</div><div class="ops"><button class="btn" id="iGo">Executar o playbook</button><button class="btn sec" id="iDr">Alguém mexe à mão</button><button class="btn sec" id="iZ">Recomeçar</button></div>${rc("iOut")}</div>
+<div class="card"><h2>Leia o PLAY RECAP</h2><label class="mar" for="rB">Resumo</label><textarea id="rB" class="mono larg" rows="3" spellcheck="false"></textarea>${bt("r",["Três situações","Tudo conforme","Linha quebrada"])}${rc("rOut")}</div>
+<div class="card"><h2>Modelo e dados</h2><label class="mar" for="vB">VLANs deste prédio (número e nome)</label><textarea id="vB" class="mono larg" rows="3" spellcheck="false"></textarea>${bt("v",["Prédio pequeno","Prédio grande","Dados errados"])}${rc("vOut")}</div>
+<div class="card"><h2>Lotes</h2><div class="form">${ci("sN","Equipamentos")}${ci("sS","serial (por lote)")}${ci("sF","Qual equipamento falha")}${se("sM","Se um falhar",[["pad","padrão do Ansible"],["fat","any_errors_fatal: true"]])}</div>${bt("s",["Um por vez","Falha no 7, padrão","Falha no 7, para tudo"])}${rc("sOut")}</div>
+<div class="card"><h2>Onde está a senha?</h2><label class="mar" for="pB">Trecho do inventário</label><textarea id="pB" class="mono larg" rows="3" spellcheck="false"></textarea>${bt("p",["Senha escrita","Senha no cofre","Sem senha"])}${rc("pOut")}</div>`,init:initAnim},
+info:`<div class="card"><h2>Os comandos do dia a dia</h2><table><tr><td><code>--check</code></td><td>conta o que mudaria, sem mudar</td></tr><tr><td><code>--diff</code></td><td>mostra as linhas</td></tr><tr><td><code>--limit R1</code></td><td>só no R1, o piloto</td></tr><tr><td><code>-f 10</code></td><td>10 ao mesmo tempo, em vez de 5</td></tr><tr><td><code>--ask-vault-pass</code></td><td>pede a senha do cofre</td></tr></table></div>
+<div class="card"><h2>O PLAY RECAP</h2><table><tr><td><code>ok</code></td><td>tarefas que rodaram</td></tr><tr><td><code>changed</code></td><td>quantas mudaram algo</td></tr><tr><td><code>unreachable</code></td><td>não conectou</td></tr><tr><td><code>failed</code></td><td>uma tarefa falhou</td></tr></table></div>
+<div class="card"><h2>Medido num roteador IOS XE 17.3</h2><table><tr><th>Digitado</th><th>Guardado</th></tr><tr><td><code>logg host 10.3.3.20</code></td><td><code>logging host 10.3.3.20</code></td></tr><tr><td><code>ntp serv 10.3.3.20</code></td><td><code>ntp server 10.3.3.20</code></td></tr><tr><td><code>int g2</code></td><td><code>interface GigabitEthernet2</code></td></tr><tr><td><code>desc Enlace R2-R3</code></td><td><code>description Enlace R2-R3</code></td></tr><tr><td><code>permit host 10.3.3.40 (lista padrão)</code></td><td><code>10 permit 10.3.3.40</code></td></tr></table><p>O playbook deve usar a coluna da direita.</p></div>
+<div class="card"><h2>Ordem segura de uma mudança</h2><ol class="passos"><li>Ramo novo no Git</li><li><code>--check --diff</code> no laboratório</li><li>Revisão de um colega</li><li><code>--limit</code> no piloto e conferência</li><li>O resto, com <code>serial</code></li><li>Rodar de novo: <code>changed=0</code></li></ol></div>`,
+sim:{titulo:"Simulação: a semana do Ansible",intro:"O que você faz?",fim:"Você automatizou sem atropelar a rede.",casos:[
+{p:"🆕 Seu primeiro playbook de configuração está pronto.",o:["Rodar com --check --diff","Rodar direto em todos"],c:0,e:"Primeiro o ensaio."},
+{p:"🔁 Toda execução termina com changed=1 no mesmo roteador.",o:["Comparar as linhas com o show running-config","Ignorar, está funcionando"],c:0,e:"Linha abreviada nunca bate."},
+{p:"🚫 O R2 aparece como unreachable.",o:["Conferir rota, access-class e credencial","Reescrever o playbook"],c:0,e:"Nem chegou a conectar."},
+{p:"🔑 Um colega pôs a senha no inventário e mandou para o Git.",o:["Trocar a senha e usar o Vault","Apagar a linha e seguir"],c:0,e:"O histórico do Git guarda a senha antiga."},
+{p:"🏢 A mudança vai para 200 switches.",o:["Piloto com --limit, depois serial com regra de parada","Todos de uma vez"],c:0,e:"Lotes com parada contêm o estrago."},
+{p:"❌ O assert falhou no R3: aceita telnet nas vty.",o:["Corrigir a vty e rodar de novo","Tirar o assert"],c:0,e:"O assert achou um desvio do padrão."},
+{p:"🪟 Você quer rodar o Ansible no notebook com Windows.",o:["Usar WSL ou uma máquina Linux","Instalar direto no Windows"],c:0,e:"O Windows não é nó de controle sem WSL."},
+{p:"🏗️ Dez prédios têm VLANs diferentes.",o:["Um modelo Jinja2 e os dados de cada prédio","Dez playbooks copiados"],c:0,e:"O modelo é o mesmo; os dados mudam."}]},
+quiz:[
+{p:"Os roteadores precisam de agente do Ansible?",o:["Não","Sim","Só os novos"],c:0,e:"Ele entra por SSH, como uma pessoa entraria."},
+{p:"O que diz quem será gerenciado?",o:["O inventário","O módulo","O cofre"],c:0,e:"O playbook diz o que fazer."},
+{p:"O --check:",o:["Conta o que mudaria, sem mudar","Aplica e grava","Apaga o backup"],c:0,e:"É o ensaio. Com --diff, mostra também as linhas."},
+{p:"Na segunda execução de um playbook idempotente, o esperado é:",o:["changed=0","changed=1","failed=1"],c:0,e:"Não falta nenhuma linha, então nada é enviado."},
+{p:"Por que logg host quebra a idempotência?",o:["O roteador guarda logging host","O syslog não aceita abreviação","O Ansible não manda abreviação"],c:0,e:"O módulo compara textos, e a forma curta parece sempre faltar."},
+{p:"Quantos equipamentos o Ansible trabalha ao mesmo tempo, por padrão?",o:["5","1","Todos"],c:0,e:"É o valor de forks. Pode ser aumentado."},
+{p:"O serial serve para:",o:["Dividir a frota em lotes","Cifrar senhas","Gerar VLANs"],c:0,e:"Assim, um erro atinge poucos de cada vez."},
+{p:"Onde guardar a senha dos roteadores?",o:["No Ansible Vault","No inventário","No nome do arquivo"],c:0,e:"No inventário, fica só o nome da variável."},
+{p:"unreachable no PLAY RECAP significa:",o:["Não conectou","A tarefa mudou algo","Tudo conforme"],c:0,e:"Confira rota, access-class e credencial."},
+{p:"O Jinja2 é usado para:",o:["Gerar configuração a partir de dados","Abrir a sessão SSH","Cifrar o inventário"],c:0,e:"O modelo é um só; mudam os dados."}],
+flash:[["Ansible","Aplica a mesma receita em muitos equipamentos."],["Sem agente","Entra por SSH; nada é instalado no roteador."],["Nó de controle","Onde o Ansible roda: Linux, macOS ou WSL."],["Inventário","A lista de quem será gerenciado, em grupos."],["Playbook","Arquivo YAML com plays e tarefas."],["Módulo","A ferramenta de cada tarefa."],["Coleção","Pacote de módulos, como cisco.ios."],["--check","O ensaio: conta sem mudar."],["--diff","Mostra as linhas que mudam."],["Idempotência","Repetir dá o mesmo resultado."],["changed=0","Nada precisou mudar."],["Jinja2","O modelo com lacunas."],["Ansible Vault","O cofre cifrado das senhas."],["forks","Quantos ao mesmo tempo; 5 por padrão."],["serial","Divide a frota em lotes."]],
+pratica:{aba:"Laboratório",html:`<div class="card"><h2>1. A armadilha da abreviação</h2>
+<ol class="passos"><li>Salve como <code>idempotencia.py</code>:</li></ol><pre class="mono">${esc(PY)}</pre>
+<ol class="passos" start="2"><li>Rode <code>python idempotencia.py</code>.</li><li>Compare as duas listas de linhas enviadas.</li></ol>
+<p><b>Resultado esperado:</b></p><pre class="mono">por extenso: linhas enviadas em 3 execuções = [2, 0, 0]
+   running: ['ntp server 10.3.3.20', 'logging host 10.3.3.20']
+abreviada: linhas enviadas em 3 execuções = [2, 1, 1]
+   running: ['ntp server 10.3.3.20', 'logging host 10.3.3.20']</pre><p>A configuração ficou igual nos dois casos. Mas, com a linha abreviada, o programa reenvia uma linha toda vez, e o Ansible registraria <code>changed</code> sem ter mudado nada.</p></div>
+<div class="card"><h2>2. Confira no roteador</h2><p>Num roteador do EVE-NG ou do Packet Tracer:</p><ol class="passos"><li>Entre em <code>configure terminal</code> e digite <code>logg host 10.3.3.20</code>.</li><li>Saia com <code>end</code> e rode <code>show running-config | include logging host</code>.</li></ol><p><b>Resultado esperado:</b> <code>logging host 10.3.3.20</code>, por extenso.</p></div>
+<div class="card"><h2>3. No papel</h2><p>a) Um playbook mostra <code>R3 : ok=2 changed=0 unreachable=0 failed=1</code>. O que aconteceu e qual o próximo passo? b) São 40 roteadores, com <code>serial: 10</code> e <code>any_errors_fatal: true</code>. O 15º falha. Quantos lotes rodaram? E sem o <code>any_errors_fatal</code>? c) Por que a senha no cofre não resolve se ela já foi para o Git antes?</p>
+<details><summary>Gabarito</summary><p>a) O R3 conectou, mas uma tarefa falhou. Leia a mensagem dela, por exemplo a de um <code>assert</code>. b) Com ele, dois: o primeiro e o do 11º ao 20º, onde a falha apareceu; o terceiro e o quarto nem começam. Sem ele, os quatro lotes rodam, e só o 15º fica de fora. c) O histórico guarda a versão antiga. É preciso trocar a senha.</p></details>
+<h3>Critério de aprovação</h3><p>A saída igual à esperada, a forma por extenso no roteador e as três respostas justificadas.</p></div>
+<div class="card"><h2>4. Com o Ansible de verdade</h2><p>O Lab 13.3 do módulo pede um Linux com o Ansible e as coleções <code>cisco.ios</code> e <code>ansible.netcommon</code>. No Windows, use o WSL. Os passos e o resultado esperado estão no lab.</p></div>`}
+});
+</script>
+</body>
+</html>

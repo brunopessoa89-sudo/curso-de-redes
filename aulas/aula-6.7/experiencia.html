@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}.cin{color:#64748b;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select,.form textarea{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select,.form textarea{width:100%}
+.form textarea{min-height:110px;resize:vertical}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const fmt=(x,d=1)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+const num=(v,a,b)=>{const s=String(v).trim().replace(",",".");if(s==="")return "";if(!/^\d+(\.\d+)?$/.test(s))return null;const n=+s;return n>=a&&n<=b?n:null};
+const ST={c:'<span class="ruim">Confirmada</span>',p:'<span class="med">Compatível</span>',d:'<span class="ok">Descartada</span>',f:'<span class="cin">Falta testar</span>',b:'<span class="ok">Não é problema</span>',n:'<span class="cin">Não se aplica</span>'};
+const ORD={c:0,p:1,f:2,b:3,d:4,n:5};
+
+/* Lê o resumo de um ping do Windows (pt ou en) ou do Linux/macOS. */
+function lePing(t){const r={};let m;
+ if(m=t.match(/(?:Enviados|Sent)\s*=\s*(\d+),\s*(?:Recebidos|Received)\s*=\s*(\d+)/i)){r.env=+m[1];r.rec=+m[2];r.so="Windows"}
+ else if(m=t.match(/(\d+)\s+packets transmitted,\s*(\d+)\s+(?:packets\s+)?received/i)){r.env=+m[1];r.rec=+m[2];r.so="Linux/macOS"}
+ if(r.so==="Windows"){const g=re=>{const x=t.match(re);return x?+x[1]:undefined};r.min=g(/(?:M\S{1,2}nimo|Minimum)\s*=\s*(\d+)\s*ms/i);r.max=g(/(?:M\S{1,2}ximo|Maximum)\s*=\s*(\d+)\s*ms/i);r.avg=g(/(?:M\S{1,2}dia|Average)\s*=\s*(\d+)\s*ms/i)}
+ else if(r.so&&(m=t.match(/(?:rtt|round-trip)\s+min\/avg\/max\/(?:mdev|stddev)\s*=\s*([\d.]+)\/([\d.]+)\/([\d.]+)\/([\d.]+)/i))){r.min=+m[1];r.avg=+m[2];r.max=+m[3];r.mdev=+m[4]}
+ return r}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1. Triagem */
+ const T=()=>{const o=$("qOut"),q=$("qP").value,dr=$("qO").value,cr=$("qC").value,df=$("qD").value,up=$("qU").value,rt=$("qR").checked,vz=$("qV").checked,po=$("qQ").value;
+  const L=num($("qL").value,0,100),mn=num($("qMn").value,0,100000),mx=num($("qMx").value,0,100000);
+  if(L===null){o.innerHTML='<span class="ruim">A perda é um número de 0 a 100 (%), ou fica em branco.</span>';return}
+  if(mn===null||mx===null){o.innerHTML='<span class="ruim">Os RTTs são números de 0 a 100000 ms, ou ficam em branco.</span>';return}
+  if(mn!==""&&mx!==""&&mn>mx){o.innerHTML='<span class="ruim">O RTT mínimo não pode passar do máximo.</span>';return}
+  const temL=L!=="",perde=temL&&L>0,amp=mn!==""&&mx!==""?mx-mn:null;
+  const C=[];
+  C.push(["Congestionamento",dr==="sim"&&(q==="pico"||perde)?"c":dr==="sim"?"p":dr==="nao"?"d":q==="pico"?"p":"f",
+   dr==="sim"?"Output drops crescendo"+(q==="pico"?", só no pico":""):dr==="nao"?"Os descartes de saída não crescem durante o problema":q==="pico"?"Piora no pico, mas os descartes não foram vistos":"Sem dados de descarte",
+   dr==="?"?"<span class=\"mono\">clear counters</span> e <span class=\"mono\">show interfaces</span> durante o problema":"QoS; mais banda; mudar o horário do tráfego pesado"]);
+  C.push(["Bufferbloat",up==="sim"?(perde?"p":"c"):up==="nao"?"d":"f",
+   up==="sim"?"A latência sobe durante uploads"+(perde?", mas também há perda: veja o congestionamento":", sem perda"):up==="nao"?"A latência não muda com upload":"Não testado",
+   up==="?"?"Ping contínuo ao gateway com e sem um upload grande":"Gerência ativa de fila; moldar abaixo da banda do modem"]);
+  C.push(["Erro físico",cr==="sim"?"c":cr==="nao"?"d":q==="sempre"&&perde?"p":"f",
+   cr==="sim"?"CRC e erros de entrada crescendo":cr==="nao"?"Sem CRC nem erros de entrada":q==="sempre"&&perde?"Perda também fora do pico":"Contadores de erro não vistos",
+   cr==="?"?"<span class=\"mono\">show interfaces</span>: CRC, input errors, duplex":"Cabo, transceptor, duplex (Módulo 2)"]);
+  C.push(["Buraco negro de MTU",df==="some"?"c":df==="M"?"b":df==="passa"?"d":"f",
+   df==="some"?"O ping DF grande some sem aviso":df==="M"?"Há um MTU menor no caminho, mas o aviso chega: a PMTUD funciona":df==="passa"?"O ping DF no tamanho máximo passa":"Não testado",
+   df==="?"?"Ping com DF no tamanho máximo (aula 6.5)":df==="some"?"Liberar o ICMP 3/4; <span class=\"mono\">ip tcp adjust-mss</span>":"—"]);
+  C.push(["Ping lento ao roteador",rt?"b":"n",rt?"O ICMP para a CPU tem prioridade baixa; o tráfego que atravessa está normal":"Não observado",rt?"Nenhuma: meça até um host depois do roteador":"—"]);
+  C.push(["Voz sem QoS no gargalo",!vz?"n":po==="sem"?"c":po==="voz"?"p":"f",
+   !vz?"Nenhuma queixa de voz":po==="sem"?"Voz picota com downloads e não há política":po==="voz"?"Há política com voz: confira se está na interface do gargalo e se há descarte na classe":"Política não verificada",
+   !vz?"—":po==="?"?"<span class=\"mono\">show policy-map interface</span> na saída congestionada":"LLQ para a voz, com moldagem se a banda contratada for menor que a porta"]);
+  C.sort((a,b)=>ORD[a[1]]-ORD[b[1]]);
+  const conf=C.filter(c=>c[1]==="c").length,falta=C.filter(c=>c[1]==="f").length;
+  o.innerHTML=`<p style="margin:0 0 6px">${temL?`Perda: <b>${fmt(L)}%</b>. `:""}${amp!==null?`RTT de ${fmt(mn)} a ${fmt(mx)} ms (amplitude ${fmt(amp)} ms). `:""}${!temL&&amp===null?"Sem medida do caminho ainda: comece pelo <span class=\"mono\">ping -n 100</span>.":""}</p>
+  <table><tr><th>Causa</th><th>Situação</th><th>Por quê</th><th>Próximo passo ou correção</th></tr>${C.map(c=>`<tr><td>${c[0]}</td><td>${ST[c[1]]}</td><td>${c[2]}</td><td>${c[3]}</td></tr>`).join("")}</table>
+  <p style="margin:6px 0 0">${conf?`<b>${conf} causa${conf>1?"s":""} confirmada${conf>1?"s":""}.</b> Corrija e repita os mesmos testes para verificar.`:falta?`<b>Nada confirmado:</b> ${falta} causa${falta>1?"s":""} ainda sem teste. Siga os próximos passos da tabela.`:"<b>Nenhuma causa do roteiro confirmada:</b> olhe a aplicação e os servidores."}${temL&&$("qN").value==="poucos"?' <span class="med">Com menos de 100 pings, uma perda pequena pode não aparecer, ou aparecer por acaso:</span> repita com 100.':""}</p>`};
+ ["qL","qMn","qMx"].forEach(i=>$(i).oninput=T);["qP","qO","qC","qD","qU","qR","qV","qQ","qN"].forEach(i=>$(i).onchange=T);
+ document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const v=b.dataset.q.split(",");["qP","qL","qMn","qMx","qO","qC","qD","qU"].forEach((i,k)=>$(i).value=v[k]);$("qR").checked=v[8]==="1";$("qV").checked=v[9]==="1";$("qQ").value=v[10];$("qN").value=v[11];T()});T();
+
+ /* 2. Ping longo */
+ const P=()=>{const o=$("pOut"),t=$("pT").value;
+  if(!t.trim()){o.innerHTML='<span class="ruim">Cole o resumo do ping (as últimas linhas).</span>';return}
+  const r=lePing(t);
+  if(!r.so){o.innerHTML='<span class="ruim">Não achei a contagem de pacotes.</span> Cole as linhas com "Enviados = …, Recebidos = …" (Windows) ou "… packets transmitted, … received" (Linux e macOS).';return}
+  if(r.env<1||r.rec>r.env){o.innerHTML='<span class="ruim">Os números não fecham: recebidos maiores que enviados, ou nenhum enviado.</span>';return}
+  const L=(r.env-r.rec)*100/r.env,amp=r.min!==undefined&&r.max!==undefined?r.max-r.min:null;
+  const lin=[["Sistema",r.so],["Enviados / recebidos",`${r.env} / ${r.rec}`],["Perda",`${fmt(L)}%`],["RTT mínimo / médio / máximo",`${r.min===undefined?"—":fmt(r.min)} / ${r.avg===undefined?"—":fmt(r.avg)} / ${r.max===undefined?"—":fmt(r.max)} ms`],["Amplitude (máx − mín)",amp===null?"—":`${fmt(amp)} ms`]];if(r.mdev!==undefined)lin.push(["Desvio (mdev)",`${fmt(r.mdev)} ms`]);
+  const ms=[];
+  if(r.env<50)ms.push(`<span class="med">Só ${r.env} pacotes:</span> uma perda de 1 ou 2% pode não aparecer. Use 100.`);
+  if(L===0)ms.push('<span class="ok">Sem perda.</span>');else if(L<=1)ms.push('<span class="med">Perda pequena</span>, no limite do que a voz tolera (cerca de 1%, aula 6.4).');else ms.push('<span class="ruim">Perda acima de 1%:</span> procure fila cheia (output drops) ou erro físico (CRC) no caminho.');
+  if(amp!==null)ms.push(amp>=100?`<span class="ruim">Variação grande (${fmt(amp)} ms):</span> fila crescendo e esvaziando; compare com a utilização no mesmo horário.`:amp>=20?`<span class="med">Variação de ${fmt(amp)} ms:</span> há fila em algum ponto, ou o acesso é Wi-Fi, um meio compartilhado. Repita num computador no cabo antes de culpar a rede.`:`Variação pequena (${fmt(amp)} ms).`);
+  else ms.push("Sem os tempos: a variação não pode ser avaliada.");
+  ms.push("A amplitude não é o jitter; para medi-lo, use o iperf3 em UDP ou o IP SLA.");
+  o.innerHTML=`<table>${lin.map(([a,b])=>`<tr><th>${a}</th><td class="mono">${b}</td></tr>`).join("")}</table><p style="margin:6px 0 0">${ms.join(" ")}</p>`};
+ $("pT").oninput=P;
+ const PP={wifi:"Estatísticas do Ping para 192.168.1.1:\n    Pacotes: Enviados = 30, Recebidos = 30, Perdidos = 0 (0% de\n             perda),\nAproximar um número redondo de vezes em milissegundos:\n    Mínimo = 1ms, Máximo = 23ms, Média = 5ms",
+  ex671:"    Pacotes: Enviados = 100, Recebidos = 94, Perdidos = 6 (6% de perda),\n    Mínimo = 25ms, Máximo = 380ms",
+  cinco:"    Pacotes: Enviados = 5, Recebidos = 5, Perdidos = 0 (0% de perda),\n    Mínimo = 1ms, Máximo = 2ms, Média = 1ms"};
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{$("pT").value=PP[b.dataset.p];P()});$("pT").value=PP.wifi;P();
+
+ /* 3. iperf3 */
+ const I=()=>{const o=$("iOut"),u=$("iM").value==="udp";["iTcp"].forEach(()=>{$("iTcp").style.display=u?"none":"contents";$("iUdp").style.display=u?"contents":"none"});
+  if(!u){const v=num($("iV").value,0.001,1e6),r=num($("iR").value,0,1e9),d=num($("iD").value,1,86400),e=num($("iE").value,0.001,1e6);
+   if(!v||r===null||r===""||!d||e===null){o.innerHTML='<span class="ruim">Vazão e duração são números positivos; retransmissões, um número de 0 em diante; a taxa esperada é opcional.</span>';return}
+   const ms=[`Vazão no receptor: <b>${fmt(v)} Mb/s</b>${e?` (${fmt(v*100/e,0)}% da taxa esperada de ${fmt(e)} Mb/s)`:""}. Retransmissões: <b>${fmt(r,0)}</b> em ${fmt(d,0)} s (${fmt(r/d)} por segundo).`];
+   ms.push(r===0?'<span class="ok">Sem retransmissão:</span> nenhum segmento perdido no teste.':'<span class="med">Houve retransmissão:</span> segmentos se perderam. A causa mais comum é fila cheia no gargalo; confira os contadores de erro antes de culpar o enlace (Módulo 9).');
+   if(e&&v<e*0.7)ms.push('<span class="ruim">Bem abaixo do esperado:</span> repita no outro sentido (<span class="mono">-R</span>), com fluxos em paralelo (<span class="mono">-P 4</span>) e por mais tempo, e compare com um teste no cabo.');
+   o.innerHTML=`<p style="margin:0">${ms.join(" ")}</p>`;return}
+  const b=num($("uB").value,0.001,1e6),rc=num($("uR").value,0,1e6),pe=num($("uP").value,0,1e12),tt=num($("uT").value,1,1e12),j=num($("uJ").value,0,1e6);
+  if(!b||rc===null||rc===""||pe===null||pe===""||!tt||j===null||j===""){o.innerHTML='<span class="ruim">Preencha a taxa pedida (-b), a recebida, os datagramas perdidos e o total, e o jitter, todos com números.</span>';return}
+  if(pe>tt){o.innerHTML='<span class="ruim">Os perdidos não podem passar do total.</span>';return}
+  const L=pe*100/tt,okL=L<=1,okJ=j<=30;
+  o.innerHTML=`<table><tr><th>Perda</th><td class="mono">${fmt(pe,0)}/${fmt(tt,0)} = ${fmt(L,2)}%</td></tr><tr><th>Recebido / pedido</th><td class="mono">${fmt(rc)} / ${fmt(b)} Mb/s</td></tr><tr><th>Jitter</th><td class="mono">${fmt(j,3)} ms</td></tr><tr><th>Serve para voz?</th><td>${okL&&okJ?'<span class="ok">Sim</span>':'<span class="ruim">Não</span>'}: perda ${okL?"até":"acima de"} 1% e jitter ${okJ?"até":"acima de"} 30 ms (limites da aula 6.4)</td></tr></table>
+  <p style="margin:6px 0 0">${L>1?"A perda passa do que a voz tolera. Se ela se concentrar em alguns segundos (no teste -R medido, chegou a 47% num único segundo), é uma rajada: fila ou interferência naquele momento. ":"Perda baixa. "}O UDP não retransmite: o que se perde, se perde. Repita no outro sentido com <span class="mono">-R</span>.</p>`};
+ ["iV","iR","iD","iE","uB","uR","uP","uT","uJ"].forEach(i=>$(i).oninput=I);$("iM").onchange=I;
+ document.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const v=b.dataset.i.split(";");$("iM").value=v[0];if(v[0]==="tcp"){$("iV").value=v[1];$("iR").value=v[2];$("iD").value=v[3];$("iE").value=""}else{$("uB").value=v[1];$("uR").value=v[2];$("uP").value=v[3];$("uT").value=v[4];$("uJ").value=v[5]}I()});I()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.7 — Troubleshooting de desempenho e de MTU",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · CCST 5.3 · CCNA v2.0 2.4 · Conteúdo da aula; medições dos Labs 6.1 a 6.3, do Wi-Fi e do iperf3",
+deck:window.DECK,
+mapa:{centro:["Lentidão:","roteiro"],ramos:[["Delimitar",["quem","o quê","quando"]],["Medir o caminho",["ping -n 100","traceroute","ping DF"]],["Contadores",["output drops","CRC e erros","policy-map e CPU"]],["Causas",["congestionamento","bufferbloat","físico · MTU"]],["Vazão",["iperf3 TCP","iperf3 UDP","dois sentidos"]],["Fechar",["corrigir a causa","repetir os testes","alarmes no NOC"]]]},
+anim:{html:`<div class="card"><h2>Triagem de lentidão</h2>
+<div class="form"><label for="qP">Quando</label><select id="qP"><option value="?">Não sei</option><option value="sempre">O tempo todo</option><option value="pico">Só no pico</option></select>
+<label for="qN">Pings</label><select id="qN"><option value="100">100 ou mais</option><option value="poucos">Menos de 100</option></select>
+<label for="qL">Perda (%)</label><input type="text" id="qL" inputmode="decimal" placeholder="em branco se não mediu">
+<label for="qMn">RTT mínimo (ms)</label><input type="text" id="qMn" inputmode="decimal">
+<label for="qMx">RTT máximo (ms)</label><input type="text" id="qMx" inputmode="decimal">
+<label for="qO">Output drops</label><select id="qO"><option value="?">Não olhei</option><option value="sim">Crescendo</option><option value="nao">Parados</option></select>
+<label for="qC">CRC e erros</label><select id="qC"><option value="?">Não olhei</option><option value="sim">Crescendo</option><option value="nao">Parados</option></select>
+<label for="qD">Ping DF grande</label><select id="qD"><option value="?">Não testei</option><option value="passa">Passa</option><option value="M">Volta o aviso (M)</option><option value="some">Some sem aviso</option></select>
+<label for="qU">Latência no upload</label><select id="qU"><option value="?">Não testei</option><option value="sim">Sobe muito</option><option value="nao">Não muda</option></select>
+<label for="qQ">QoS na WAN</label><select id="qQ"><option value="?">Não olhei</option><option value="sem">Nenhuma política</option><option value="voz">Política com voz</option></select>
+<label for="qR">Roteador</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="qR"> ping a ele lento, tráfego através normal</label>
+<label for="qV">Voz</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="qV"> picota só com downloads</label></div>
+<div class="ops"><button class="btn sec" data-q="pico,6,25,380,sim,?,?,?,0,1,sem,100">Exemplo 6.7.1</button><button class="btn sec" data-q="sempre,2,1,3,nao,sim,passa,nao,0,0,?,100">Cabo ruim</button><button class="btn sec" data-q="sempre,0,,,nao,nao,some,nao,0,0,?,100">Trava no meio</button><button class="btn sec" data-q="?,0,,,?,?,?,sim,0,0,?,100">Upload trava tudo</button><button class="btn sec" data-q="?,0,1,23,?,?,?,?,0,0,?,poucos">Wi-Fi medido</button><button class="btn sec" data-q="?,,,,?,?,?,?,1,0,?,100">Ping ao roteador</button></div>
+<div class="reco" id="qOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">"Wi-Fi medido" usa os 30 pings ao gateway de 16/12 (0% de perda, 1 a 23 ms).</p></div>
+<div class="card"><h2>Leitor do ping longo</h2>
+<div class="form"><label for="pT">Resumo</label><textarea id="pT" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-p="wifi">Wi-Fi medido (30)</button><button class="btn sec" data-p="ex671">Exemplo 6.7.1</button><button class="btn sec" data-p="cinco">Só 5 pings</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">O Exemplo 6.7.1 não informa a média; o leitor trabalha sem ela. "Só 5 pings" é um exemplo, não uma medição. As faixas de variação do leitor (20 e 100 ms) são só referência, não norma.</p></div>
+<div class="card"><h2>Leitor do iperf3</h2>
+<div class="form"><label for="iM">Teste</label><select id="iM"><option value="tcp">TCP (padrão)</option><option value="udp">UDP (-u -b)</option></select>
+<div id="iTcp" style="display:contents"><label for="iV">Vazão (Mb/s)</label><input type="text" id="iV" inputmode="decimal" value="39.5">
+<label for="iR">Retransmissões</label><input type="text" id="iR" inputmode="numeric" value="266">
+<label for="iD">Duração (s)</label><input type="text" id="iD" inputmode="numeric" value="10">
+<label for="iE">Esperado (Mb/s)</label><input type="text" id="iE" inputmode="decimal" placeholder="opcional"></div>
+<div id="uUdpW" style="display:contents"><div id="iUdp" style="display:none"><label for="uB">Pedido -b (Mb/s)</label><input type="text" id="uB" inputmode="decimal" value="20">
+<label for="uR">Recebido (Mb/s)</label><input type="text" id="uR" inputmode="decimal" value="19.3">
+<label for="uP">Perdidos</label><input type="text" id="uP" inputmode="numeric" value="529">
+<label for="uT">Total</label><input type="text" id="uT" inputmode="numeric" value="17268">
+<label for="uJ">Jitter (ms)</label><input type="text" id="uJ" inputmode="decimal" value="0.919"></div></div></div>
+<div class="ops"><button class="btn sec" data-i="tcp;39.5;266;10">TCP PC → celular</button><button class="btn sec" data-i="tcp;47.2;0;10">TCP -R</button><button class="btn sec" data-i="udp;20;19.3;529;17268;0.919">UDP 20M</button><button class="btn sec" data-i="udp;20;16.5;2666;16933;0.943">UDP 20M -R</button><button class="btn sec" data-i="tcp;44.2;727;10">-P 4</button></div>
+<div class="reco" id="iOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Presets: iperf3 de 10/12 entre um PC e um celular, ambos no Wi-Fi; valem só para aquele momento. No TCP -R, o iperf3 só mostra as retransmissões de quem envia (o celular); o 0 é o que o relatório trouxe.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Roteiro</h2><table><tr><th>#</th><th>Passo</th></tr><tr><td>1</td><td>Delimitar: quem, o quê, quando</td></tr><tr><td>2</td><td>Medir o caminho: ping -n 100, traceroute</td></tr><tr><td>3</td><td>Testar o tamanho: ping DF</td></tr><tr><td>4</td><td>Ler os contadores</td></tr><tr><td>5</td><td>Relacionar com a utilização</td></tr><tr><td>6</td><td>Corrigir e repetir os testes</td></tr></table></div>
+<div class="card"><h2>Contadores</h2><table><tr><th>Contador</th><th>Aponta</th></tr><tr><td>Total output drops</td><td>Congestionamento</td></tr><tr><td>CRC, input errors</td><td>Erro físico</td></tr><tr><td>Descartes por classe</td><td>Política de QoS</td></tr><tr><td>CPU alta</td><td>Plano de controle ou de gerência</td></tr></table></div>
+<div class="card"><h2>iperf3</h2><table><tr><th>Opção</th><th>Faz</th></tr><tr><td>-s / -c</td><td>Servidor / cliente</td></tr><tr><td>-u -b 20M</td><td>UDP a 20 Mb/s: perda e jitter</td></tr><tr><td>-R</td><td>Inverte o sentido</td></tr><tr><td>-P 4</td><td>Quatro fluxos</td></tr><tr><td>-t 30</td><td>Duração</td></tr><tr><td>-S / --tos</td><td>Marca o byte TOS inteiro (EF = 184)</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de lentidão",intro:"Escolha a melhor resposta.",fim:"Delimitar, medir, contar, relacionar, corrigir, verificar.",casos:[
+{p:"🐢 \"Está tudo lento.\" Primeiro passo:",o:["Perguntar quem, o quê e quando","Pedir mais banda"],c:0,e:"Delimitar antes de medir."},
+{p:"📉 ping -n 100: 6% de perda só à tarde.",o:["Ver output drops na WAN nesse horário","Trocar o cabo do usuário"],c:0,e:"Horário aponta volume."},
+{p:"🔌 Perda de 2% o dia todo; CRC crescendo.",o:["Cabo, transceptor ou duplex","QoS"],c:0,e:"Erro físico não é fila."},
+{p:"📦 Conexões abrem e travam em arquivos grandes.",o:["Ping DF no tamanho máximo","Mais banda"],c:0,e:"Cheiro de MTU."},
+{p:"⏫ Durante um upload, o ping vai a 400 ms sem perda.",o:["Bufferbloat: moldar abaixo da banda do modem","Erro físico"],c:0,e:"Fila grande demais."},
+{p:"🛰️ Traceroute: 200 ms só no salto 3; os seguintes, 20 ms.",o:["O salto 3 responde devagar ao ICMP; não é ali","O problema é no salto 3"],c:0,e:"Só conta se os seguintes subirem."},
+{p:"🧪 iperf3 em pleno expediente, saturando a WAN.",o:["Fazer fora do pico ou com limite de taxa","Tudo bem, é rápido"],c:0,e:"O teste cria a fila que mede."},
+{p:"📶 Wi-Fi: 0% de perda, RTT de 1 a 23 ms.",o:["Comparar com um computador no cabo","Trocar o roteador da filial"],c:0,e:"Meio compartilhado varia."}]},
+quiz:[
+{p:"Primeiro passo do roteiro:",o:["Delimitar","Contratar banda","Reiniciar"],c:0,e:"Quem, o quê e quando: sem isso, você mede no lugar errado."},
+{p:"Ping para ver perda pequena:",o:["ping -n 100","ping padrão","ping -l 1472"],c:0,e:"Com 2% de perda, 5 pings a revelam só em 10% das vezes; 100, em 87%."},
+{p:"Output drops crescendo indicam:",o:["Congestionamento","Erro de cabo","MTU"],c:0,e:"Erro de cabo aparece no CRC."},
+{p:"CRC crescendo indica:",o:["Erro físico","Congestionamento","CPU"],c:0,e:"Congestionamento não estraga quadros: ele os descarta na fila."},
+{p:"Latência alta sem perda durante uploads:",o:["Bufferbloat","Buraco negro","Duplex"],c:0,e:"A fila longa guarda tudo e só aumenta a espera."},
+{p:"Correção para buraco negro de MTU:",o:["Liberar 3/4 ou adjust-mss","Mais banda","LLQ"],c:0,e:"Mais banda não muda o tamanho que cabe no caminho."},
+{p:"iperf3 em UDP mostra:",o:["Perda e jitter","Retransmissões","Só o RTT"],c:0,e:"Em TCP, a perda aparece como retransmissões."},
+{p:"Opção do iperf3 que inverte o sentido:",o:["-R","-P","-u"],c:0,e:"Meça os dois sentidos: eles podem ser diferentes."},
+{p:"Um contador vale por:",o:["Sua variação no tempo","Seu total acumulado","Ser zero"],c:0,e:"O total acumulado em meses não fala de agora."},
+{p:"Voz picota só com downloads e não há política:",o:["LLQ para a voz","Trocar o telefone","Desligar o ICMP"],c:0,e:"A LLQ põe a voz na frente, com limite."}],
+flash:[["Delimitar","Quem, o quê, quando."],["ping -n 100","Mostra perda pequena e variação."],["Output drops","Fila de saída cheia."],["CRC","Erro físico."],["clear counters","Zera para medir a variação."],["show policy-map interface","Descartes por classe."],["show processes cpu","Carga da CPU."],["Bufferbloat","Latência alta sem perda."],["Buraco negro","Grande some sem aviso."],["iperf3 -u -b","UDP: perda e jitter."],["iperf3 -R","Outro sentido."],["Retransmissão","Perda no TCP; quase sempre fila."],["Gargalo","Costuma estar no acesso."],["Teste de velocidade","Mede até o servidor do teste."],["Verificar","Repetir os mesmos testes."]],
+pratica:{aba:"Roteiro",html:`<div class="card"><h2>O roteiro aplicado ao que já foi medido</h2>
+<p class="aviso"><b>Situação:</b> a aula não tem laboratório próprio. Cada passo usa uma medição real do curso: Labs 6.1 a 6.3 (Packet Tracer 9.0.1 e EVE-NG, 04 e 09/12), o Wi-Fi (16/12) e o iperf3 entre um PC e um celular (10/12). Nada novo para a Biblioteca.</p>
+<table><tr><th>Passo</th><th>Medição</th><th>O que ensinou</th></tr>
+<tr><td>Medir o caminho</td><td class="mono">30 pings ao gateway: 0%, 1 a 23 ms</td><td>Variação sem perda no Wi-Fi</td></tr>
+<tr><td>Testar o tamanho</td><td class="mono">Lab 6.3: M.M.M e, com o aviso bloqueado, .....</td><td>MTU com e sem aviso</td></tr>
+<tr><td>Contadores</td><td class="mono">Lab 6.1: Total output drops: 0</td><td>Sem congestionamento, sem descarte</td></tr>
+<tr><td>QoS</td><td class="mono">Lab 6.2: voz de 64% para 1,7% de perda</td><td>LLQ no gargalo moldado</td></tr>
+<tr><td>Vazão</td><td class="mono">iperf3: 39,5 e 47,2 Mb/s; UDP 3,1% e 16%</td><td>Meça os dois sentidos</td></tr></table>
+<h3>Projeto integrador — parte 6</h3>
+<ol><li>Com autorização e dados anonimizados, meça o MTU do caminho até um destino interno remoto e até um externo, com ping DF.</li><li>Registre os enlaces com encapsulamento extra (VPN, PPPoE, túneis), com o MTU e o MSS de cada um.</li><li>Levante se há QoS, quais classes, e onde está o ponto de congestionamento mais provável.</li><li>Proponha uma política de QoS para a WAN principal, com a conta de banda da voz (Exemplo 6.3.2).</li></ol>
+<h3>Critério de aprovação</h3><p>Para um chamado de lentidão real ou simulado: as perguntas de delimitação, as três medidas do caminho, os contadores lidos duas vezes e a causa escolhida com a correção e a verificação.</p></div>`}
+});
+</script>
+</body>
+</html>

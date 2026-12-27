@@ -1,0 +1,22 @@
+/* Roteiro da videoaula 10.4: uma lista de frases por slide. É a legenda e, por ferramentas/falado.cjs, o texto da narração.
+   Mudou uma frase? O áudio daquele slide precisa ser gerado de novo. */
+(function(r){const R=[
+["Olá! O e-mail nasceu sem conferir o remetente, e os golpes aproveitam isso.","Nesta aula, você vai seguir uma mensagem do envio à leitura e conhecer as portas.","Vai separar o envelope do remetente exibido e ler SPF, DKIM e DMARC."],
+["Pense numa carta: o carteiro lê só o envelope.","Você lê a folha, com o timbre no alto.","Três conferências fazem falta: quem pode postar, se o lacre está inteiro e se o timbre combina.","O limite: no e-mail, o envelope se perde, e só restam sinais dele."],
+["Veja o caminho de uma mensagem.","Ana envia ao servidor dela.","Esse servidor pergunta ao DNS quem recebe o correio do outro domínio.","E entrega ao servidor de lá, pela porta vinte e cinco.","Carla busca a mensagem por IMAP."],
+["Cada uso tem a sua porta.","Entre servidores, a vinte e cinco.","Do cliente ao servidor, quinhentos e oitenta e sete ou quatrocentos e sessenta e cinco.","Na leitura, novecentos e noventa e três, já cifrada.","E uma estação comum saindo pela vinte e cinco merece investigação."],
+["Uma conversa SMTP é quase texto comum.","O cliente se apresenta, diz o remetente e o destinatário do envelope e manda o conteúdo.","Duzentos e cinquenta quer dizer aceito; trezentos e cinquenta e quatro, pode mandar.","Agora repare: há um remetente no envelope e outro no conteúdo."],
+["Lado a lado, fica claro.","O envelope diz Ana, de um domínio.","A carta diz Diretoria, de outro.","E o protocolo não confere se os dois combinam."],
+["Testamos isso num servidor que não entrega nada.","O envelope da Ana foi aceito, e o servidor pediu o conteúdo.","A mensagem em nome da diretoria também foi aceita.","Só um comando fora de ordem foi recusado.","O protocolo confere a ordem, e não a identidade."],
+["O SPF responde à primeira pergunta: quem pode postar?","Alguém entrega uma mensagem, e o servidor vê o endereço de quem entrega.","Ele busca no DNS a lista do domínio do envelope.","O endereço está na lista: passa.","Se não estivesse, falharia. Mas o SPF não olha o remetente exibido."],
+["Vamos ler um registro SPF.","Primeiro, os endereços autorizados e a lista de um provedor.","No fim, o que fazer com o resto: falhar, falhar de leve ou ficar neutro.","A leitura vai da esquerda para a direita, e o primeiro que casa decide."],
+["O SPF tem dois limites que pegam muita gente.","Só pode haver um registro por nome: com dois, o resultado é erro.","E a avaliação faz no máximo dez consultas ao DNS.","Alguns domínios usam o SPF só para dizer: ninguém envia em meu nome."],
+["O DKIM é o lacre.","O servidor de saída assina a mensagem com uma chave que só ele tem.","A assinatura viaja junto e diz qual é o domínio e qual é a chave.","O receptor busca a chave pública no DNS e confere.","Se uma parte assinada mudou, a conferência falha."],
+["O DMARC junta tudo.","Ele parte do remetente que o usuário vê.","E pergunta: o SPF ou o DKIM passou, com um domínio que combina?","Se um deles passou e combina, está certo.","Se nenhum, a mensagem falha.","Aí vale a política publicada pelo dono do domínio."],
+["O registro do DMARC também é curto.","A marca p diz o que o dono pede para as falhas.","Outra marca vale para os subdomínios.","Há ainda o rigor do alinhamento e o endereço dos relatórios.","É um pedido: a decisão final é de quem recebe."],
+["Como implantar sem derrubar os próprios sistemas?","Primeiro, SPF e DKIM em todos os que enviam.","Depois, o DMARC só para relatar.","Com os relatórios lidos, passe para suspeita e, por fim, para recusa.","Pular os relatórios é um erro comum."],
+["Do sintoma à causa.","Cai no spam: confira SPF, DKIM e a consulta reversa do endereço.","Um sistema passou a ser recusado: ele ficou fora do SPF e não assina com o nosso domínio.","E-mail falso da diretoria: falta DMARC, ou ele só relata.","E ter só SPF não protege o remetente exibido."],
+["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
+["Vamos recapitular.","O cliente envia e lê em portas cifradas; os servidores conversam na vinte e cinco.","O envelope entrega, e o outro remetente aparece.","O SPF confere quem entrega, e o DKIM, a assinatura.","O DMARC liga os dois ao remetente exibido.","Na próxima aula, NAT e PAT. Até lá!"]
+];
+if(typeof module!=="undefined")module.exports={R};else r.ROTEIRO={R}})(this);

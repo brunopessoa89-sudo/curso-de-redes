@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 8.5 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form input[type=checkbox]{width:auto}
+.form select{width:100%;max-width:320px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+.lk{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:14px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const msk=l=>l===0?0:(0xFFFFFFFF<<(32-l))>>>0;
+function ipn(s){const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);if(!m||m.slice(1).some(x=>+x>255))return null;return m.slice(1).reduce((a,x)=>a*256+ +x,0)}
+function pfx(s){const[a,l]=String(s).split("/");const n=ipn(a);if(n===null)return null;const L=l===undefined?32:int(l,0,32);if(L===null)return null;if(((n&msk(L))>>>0)!==n)return null;return{n,l:L,t:l===undefined?a+"/32":s}}
+const casaP=(p,ip)=>((ip&msk(p.l))>>>0)===p.n;
+
+/* ---------- 1. Tabela de fluxos ---------- */
+function leRegras(t){const E=[],R=[];t.split(/\n/).map(x=>x.trim()).filter(Boolean).forEach((x,i)=>{const r={i,txt:x,m:{},a:[],c:0},n=`Regra ${i+1}`;
+ for(const tok of x.split(/\s+/)){const k=tok.indexOf("=");if(k<1){E.push(`${n}: "${esc(tok)}" não está no formato campo=valor.`);continue}const c=tok.slice(0,k).toLowerCase(),v=tok.slice(k+1);
+  if(c==="prio"){r.p=int(v,0,65535);if(r.p===null)E.push(`${n}: prio de 0 a 65535.`)}
+  else if(c==="in_port"){r.m.in_port=int(v,1,64);if(r.m.in_port===null)E.push(`${n}: in_port de 1 a 64.`)}
+  else if(c==="ip_src"||c==="ip_dst"){const p=pfx(v);if(!p)E.push(`${n}: ${c} como endereço ou rede a.b.c.d/n, sem bits de host.`);else r.m[c]=p}
+  else if(c==="proto"){if(!/^(tcp|udp|icmp)$/.test(v))E.push(`${n}: proto tcp, udp ou icmp.`);else r.m.proto=v}
+  else if(c==="tp_dst"){r.m.tp_dst=int(v,0,65535);if(r.m.tp_dst===null)E.push(`${n}: tp_dst de 0 a 65535.`)}
+  else if(c==="vlan"){r.m.vlan=int(v,1,4094);if(r.m.vlan===null)E.push(`${n}: vlan de 1 a 4094.`)}
+  else if(c==="actions"){for(const a of v.split(",")){let m;if(a==="drop"||a==="controller")r.a.push({t:a});else if(m=a.match(/^output:(\d+)$/)){const o=int(m[1],1,64);if(o===null)E.push(`${n}: output de 1 a 64.`);else r.a.push({t:"output",o})}
+   else if(m=a.match(/^set_ip_(src|dst):(.+)$/)){const ip=ipn(m[2]);if(ip===null)E.push(`${n}: ${esc(a)} com endereço inválido.`);else r.a.push({t:"set",f:"ip_"+m[1],v:m[2]})}else E.push(`${n}: ação "${esc(a)}" desconhecida (output:N, drop, controller, set_ip_src:IP, set_ip_dst:IP).`)}}
+  else E.push(`${n}: campo "${esc(c)}" desconhecido.`)}
+ if(r.p===undefined)E.push(`${n}: falta prio=.`);if(!r.a.length&&!E.some(e=>e.startsWith(n+":")))E.push(`${n}: falta actions=.`);
+ if(r.m.tp_dst!==undefined&&!/^(tcp|udp)$/.test(r.m.proto||""))E.push(`${n}: tp_dst exige proto=tcp ou proto=udp (pré-requisito do OpenFlow).`);
+ if(r.a.some(a=>a.t==="drop")&&r.a.length>1)E.push(`${n}: drop não se combina com outras ações.`);
+ R.push(r)});return{E,R}}
+function casa(r,k){const m=r.m;if(m.in_port!==undefined&&m.in_port!==k.in)return false;if(m.vlan!==undefined&&m.vlan!==k.vlan)return false;
+ if(m.ip_src&&!casaP(m.ip_src,k.src))return false;if(m.ip_dst&&!casaP(m.ip_dst,k.dst))return false;if(m.proto&&m.proto!==k.proto)return false;if(m.tp_dst!==undefined&&m.tp_dst!==k.port)return false;return true}
+let CONT={};
+
+/* ---------- 2. Falha de enlace ---------- */
+const LKS=[["S1","S2"],["S2","S3"],["S1","S4"],["S4","S5"],["S5","S3"],["S2","S5"]];
+function caminho(up,o,d){const viz={};["S1","S2","S3","S4","S5"].forEach(s=>viz[s]=[]);LKS.forEach((l,i)=>{if(up[i]){viz[l[0]].push(l[1]);viz[l[1]].push(l[0])}});Object.values(viz).forEach(v=>v.sort());
+ const prev={[o]:null},fila=[o];while(fila.length){const x=fila.shift();for(const y of viz[x])if(!(y in prev)){prev[y]=x;fila.push(y)}}
+ if(!(d in prev))return null;const P=[];for(let x=d;x;x=prev[x])P.unshift(x);return P}
+const prox=P=>{const h={};if(P)P.forEach((s,i)=>h[s]=i<P.length-1?P[i+1]:"H2");return h};
+
+/* ---------- 3. O que muda no caminho ---------- */
+function caminhoMB(c){const L=[];let s={src:"10.0.0.10",sp:50000,dst:"203.0.113.80",dp:443};const row=(onde,x,nota)=>L.push({onde,src:x.src+":"+x.sp,dst:x.dst+":"+x.dp,nota});
+ row("Cliente",s,"Abre a conexão TCP para o serviço.");
+ if(c.nat){s={...s,src:"198.51.100.1",sp:61001};row("Depois do NAT",s,"Origem reescrita: o resto do caminho não vê mais o 10.0.0.10.")}
+ if(c.fw==="bloq"){L.push({onde:"Firewall",src:"—",dst:"—",nota:'<span class="ruim">Descartado por política (TCP 443 bloqueado).</span> Um teste antes do firewall funciona; depois dele, falha.',fim:1});return L}
+ if(c.fw==="lib")row("Depois do firewall",s,"Passa sem mudança: confere a política e o estado da conexão.");
+ if(c.px){L.push({onde:"Proxy",src:"—",dst:"—",nota:"Encerra a conexão do cliente aqui e abre outra, em nome dele."});s={src:"198.51.100.2",sp:40000,dst:s.dst,dp:443};row("Depois do proxy",s,"Conexão nova: a origem é o proxy.")}
+ if(c.lb){s={...s,dst:"10.32.8.10"};row("Depois do balanceador",s,"Destino reescrito do endereço virtual para o servidor A.")}
+ row("Servidor",s,c.lb?"":"Sem balanceador, o próprio servidor responde pelo 203.0.113.80.");return L}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const pk=()=>{const E=[],k={in:int($("kIn").value,1,64),src:ipn($("kS").value),dst:ipn($("kD").value),proto:$("kP").value,port:null,vlan:null};
+  if(k.in===null)E.push("Porta de entrada: de 1 a 64.");if(k.src===null)E.push("IP de origem inválido.");if(k.dst===null)E.push("IP de destino inválido.");
+  if(k.proto!=="icmp"){k.port=int($("kT").value,0,65535);if(k.port===null)E.push("Porta de destino: de 0 a 65535.")}
+  const v=$("kV").value.trim();if(v){k.vlan=int(v,1,4094);if(k.vlan===null)E.push("VLAN: de 1 a 4094, ou vazio.")}return{E,k}};
+ const F=(enviar)=>{const o=$("fOut"),r=leRegras($("fT").value),p=pk(),E=r.E.concat(p.E);$("kT").disabled=$("kP").value==="icmp";$("fM").disabled=$("fC").checked;
+  if(!r.R.length&&!r.E.length)E.push("Escreva pelo menos uma regra.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const k=p.k,on=$("fC").checked,modo=$("fM").value,C=r.R.filter(x=>casa(x,k)).sort((a,b)=>b.p-a.p),w=C[0],T=[];
+  if(!on&&modo==="std"){T.push('<p style="margin:0"><b>Fail standalone:</b> sem controlador, o equipamento ignora a tabela e trata todos os pacotes como um switch Ethernet comum.</p>')}
+  else if(!w)T.push(`<p style="margin:0"><span class="ruim">Nenhuma regra casa e não há table-miss:</span> o pacote é descartado.</p>`);
+  else{const key=w.txt;if(enviar)CONT[key]=(CONT[key]||0)+1;
+   if(C.length>1&&C[1].p===w.p)T.push(`<p style="margin:0 0 6px"><span class="med">Duas regras casam com a mesma prioridade ${w.p}:</span> a especificação deixa a escolha indefinida. Dê prioridades diferentes.</p>`);
+   const ac=w.a.map(a=>a.t==="output"?`encaminha pela porta ${a.o}`:a.t==="drop"?'<span class="ruim">descarta</span>':a.t==="controller"?(on?"manda ao controlador (<i>packet-in</i>)":'<span class="ruim">iria ao controlador, mas ele está fora: descartado (fail secure)</span>'):`reescreve o IP de ${a.f==="ip_dst"?"destino":"origem"} para ${a.v}`).join("; ");
+   const tie=C.length>1&&C[1].p===w.p;
+   T.push(`<p style="margin:0">${tie?`Neste simulador ficou a regra ${w.i+1}, mas outro equipamento poderia escolher a outra`:`Casa a regra ${w.i+1}`} (prio ${w.p})${w.p===0&&!Object.keys(w.m).length?", a table-miss":""}: ${ac}.</p>`);
+   if(C.length>1)T.push(`<p style="margin:6px 0 0" class="muted">Também casavam: ${C.slice(1).map(x=>`regra ${x.i+1} (prio ${x.p})`).join(", ")}.${tie?"":" Vale a de prioridade mais alta."}</p>`);
+   if(w.a.some(a=>a.t==="controller")&&on)T.push('<p style="margin:6px 0 0">O controlador decide e instala uma regra para este fluxo; os próximos pacotes não passam mais por ele.</p>')}
+  T.push(`<div class="tw" style="margin-top:6px"><table><tr><th>#</th><th>Regra</th><th>Pacotes</th></tr>${r.R.map(x=>`<tr${x===w&&!(!on&&modo==="std")?' style="font-weight:700"':""}><td>${x.i+1}</td><td class="mono">${esc(x.txt)}</td><td>${CONT[x.txt]||0}</td></tr>`).join("")}</table></div>`);
+  o.innerHTML=T.join("")};
+ ["fT","kIn","kS","kD","kT","kV"].forEach(i=>$(i).oninput=()=>F(false));["kP","fM"].forEach(i=>$(i).onchange=()=>F(false));$("fC").onchange=()=>F(false);
+ $("fEnv").onclick=()=>F(true);$("fZ").onclick=()=>{CONT={};F(false)};
+ const TAB={ex:"prio=200 in_port=1 proto=tcp tp_dst=22 actions=drop\nprio=150 ip_src=10.0.0.0/25 ip_dst=203.0.113.80 actions=set_ip_dst:10.32.8.10,output:3\nprio=100 ip_dst=10.32.8.0/22 actions=output:3\nprio=0 actions=controller",sem:"prio=100 ip_dst=10.32.8.0/22 actions=output:3",igual:"prio=100 ip_dst=10.32.8.0/22 actions=output:3\nprio=100 proto=tcp tp_dst=22 actions=drop\nprio=0 actions=controller"};
+ document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const v=b.dataset.f.split(",");$("fT").value=TAB[v[0]];$("kIn").value=v[1];$("kS").value=v[2];$("kD").value=v[3];$("kP").value=v[4];$("kT").value=v[5];$("kV").value=v[6]||"";$("fC").checked=v[7]!=="0";$("fM").value=v[8]||"sec";CONT={};F(false)});document.querySelector("[data-f]").click();
+ /* 2 */
+ const G=()=>{const up=LKS.map((l,i)=>$("g"+i).checked),todos=LKS.map(()=>true),A=caminho(todos,"S1","S3"),B=caminho(up,"S1","S3"),o=$("gOut"),caidos=LKS.filter((l,i)=>!up[i]);
+  if(!B){o.innerHTML=`<p style="margin:0"><span class="ruim">Sem caminho de S1 a S3.</span> Nenhum cálculo, centralizado ou não, cria um enlace que não existe.</p>`;return}
+  const ha=prox(A),hb=prox(B),mud=["S1","S2","S3","S4","S5"].filter(s=>(ha[s]||null)!==(hb[s]||null));
+  const novas=mud.filter(s=>hb[s]),sai=mud.filter(s=>!hb[s]&&ha[s]);
+  o.innerHTML=`<div class="tw"><table><tr><th></th><th>Caminho H1 → H2</th></tr><tr><td>Todos os enlaces</td><td class="mono">${A.join(" → ")}</td></tr><tr><td>Agora</td><td class="mono">${B.join(" → ")}</td></tr></table></div>
+${!caidos.length?'<p style="margin:6px 0 0">Nenhum enlace caído. Desmarque um enlace.</p>':`<p style="margin:6px 0 0"><b>Com controlador:</b> ${caidos.length*2} mensagens de estado de porta (as duas pontas de ${caidos.length===1?"cada enlace":"cada enlace caído"}); ${novas.length?`regras novas em <b>${novas.join(", ")}</b>`:"nenhuma regra nova"}${sai.length?`; regra obsoleta em ${sai.join(", ")} (removida ou deixada expirar)`:""}. ${mud.length?"Os outros equipamentos não recebem nada.":"O fluxo não usava o enlace: nada muda."}</p>
+<p style="margin:6px 0 0"><b>Com OSPF:</b> as LSAs das duas pontas são inundadas para todos os 5 roteadores da área, e cada um roda o Dijkstra.</p>`}
+<p class="muted" style="margin:6px 0 0">Modelo ilustrativo: todos os enlaces com custo 1; no empate, vale o caminho com os nomes menores.</p>`};
+ LKS.forEach((l,i)=>$("g"+i).onchange=G);
+ document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const v=b.dataset.g;LKS.forEach((l,i)=>$("g"+i).checked=v[i]==="1");G()});document.querySelector("[data-g]").click();
+ /* 3 */
+ const MB=()=>{const L=caminhoMB({nat:$("bN").checked,fw:$("bF").value,px:$("bP").checked,lb:$("bL").checked});
+  $("bOut").innerHTML=`<div class="tw"><table><tr><th>Ponto</th><th>Origem</th><th>Destino</th><th>O que aconteceu</th></tr>${L.map(x=>`<tr><td>${x.onde}</td><td class="mono">${x.src}</td><td class="mono">${x.dst}</td><td>${x.nota}</td></tr>`).join("")}</table></div>${L[L.length-1].fim?"":`<p style="margin:6px 0 0">O servidor vê a origem <span class="mono">${L[L.length-1].src.split(":")[0]}</span>${L[L.length-1].src.startsWith("10.0.0.10")?", a do cliente.":`, não a do cliente: o log do servidor não identifica quem acessou sem a ajuda ${$("bP").checked?"do proxy (cabeçalhos ou registros dele)":"do NAT (os registros dele)"}.`}</p>`}<p class="muted" style="margin:6px 0 0">Endereços e portas ilustrativos, dos blocos de documentação.</p>`};
+ ["bN","bP","bL"].forEach(i=>$(i).onchange=MB);$("bF").onchange=MB;
+ document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{const v=b.dataset.b.split(",");$("bN").checked=v[0]==="1";$("bF").value=v[1];$("bP").checked=v[2]==="1";$("bL").checked=v[3]==="1";MB()});document.querySelector("[data-b]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 8.5 — Repasse generalizado, SDN e redes controladas",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 8 · CCNA v2.0 5.3 (introdução) · Conteúdo da aula e especificação OpenFlow; sem laboratório próprio",
+deck:window.DECK,
+mapa:{centro:["SDN"],ramos:[["Repasse generalizado",["combinação","ação","prioridade","table-miss"]],["Arquitetura",["plano de dados","controlador","southbound","northbound"]],["OpenFlow",["packet-in","modificação de estado","estado da porta"]],["Falhas",["cluster","repasse continua","mudanças param"]],["Na prática",["Catalyst Center","SD-Access","SD-WAN","ACI"]],["Middleboxes",["NAT","firewall","proxy","balanceador"]]]},
+anim:{html:`<div class="card"><h2>Tabela de fluxos</h2>
+<div class="form"><label for="fT">Regras</label><textarea id="fT" rows="5" spellcheck="false"></textarea></div>
+<p class="muted" style="margin:6px 0 0">Campos: prio, in_port, ip_src, ip_dst, proto, tp_dst, vlan. Ações: output:N, drop, controller, set_ip_src:IP, set_ip_dst:IP.</p>
+<div class="form"><label for="kIn">Pacote: porta de entrada</label><input id="kIn" inputmode="numeric">
+<label for="kS">IP de origem</label><input id="kS" spellcheck="false">
+<label for="kD">IP de destino</label><input id="kD" spellcheck="false">
+<label for="kP">Protocolo</label><select id="kP"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select>
+<label for="kT">Porta de destino</label><input id="kT" inputmode="numeric">
+<label for="kV">VLAN</label><input id="kV" inputmode="numeric" placeholder="vazio: sem VLAN">
+<label for="fC">Controlador alcançável</label><input id="fC" type="checkbox">
+<label for="fM">Sem controlador</label><select id="fM"><option value="sec">fail secure</option><option value="std">fail standalone</option></select></div>
+<div class="ops"><button class="btn" id="fEnv">Enviar o pacote</button><button class="btn sec" id="fZ">Zerar contadores</button></div>
+<div class="ops"><button class="btn sec" data-f="ex,1,192.0.2.7,10.32.8.5,tcp,22">SSH de fora</button><button class="btn sec" data-f="ex,2,10.0.0.200,10.32.8.5,tcp,22">SSH de dentro</button><button class="btn sec" data-f="ex,2,10.0.0.20,203.0.113.80,tcp,443">Serviço virtual</button><button class="btn sec" data-f="ex,2,10.0.0.200,203.0.113.80,tcp,443">Origem fora da /25</button><button class="btn sec" data-f="ex,2,10.0.0.20,198.51.100.9,udp,53">Destino novo</button><button class="btn sec" data-f="ex,2,10.0.0.20,198.51.100.9,udp,53,,0,sec">Controlador fora</button><button class="btn sec" data-f="sem,2,10.0.0.20,198.51.100.9,icmp,">Sem table-miss</button><button class="btn sec" data-f="igual,2,10.0.0.20,10.32.8.5,tcp,22">Mesma prioridade</button></div>
+<div class="reco" id="fOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Comportamento da especificação OpenFlow 1.3 (prioridade, table-miss, pré-requisitos, modos sem controlador). Endereços ilustrativos.</p></div>
+<div class="card"><h2>Falha de enlace: controlador × OSPF</h2>
+<pre class="cfg">H1 — S1 —— S2 —— S3 — H2
+     |      |     |
+     S4 ——— S5 ———+    (S2 também liga ao S5)</pre>
+<div class="lk">${["S1–S2","S2–S3","S1–S4","S4–S5","S5–S3","S2–S5"].map((t,i)=>`<label><input type="checkbox" id="g${i}"> ${t}</label>`).join("")}</div>
+<div class="ops"><button class="btn sec" data-g="111111">Tudo no ar</button><button class="btn sec" data-g="101111">Cai S2–S3</button><button class="btn sec" data-g="011111">Cai S1–S2</button><button class="btn sec" data-g="111011">Cai S4–S5</button><button class="btn sec" data-g="101101">S3 isolado</button></div>
+<div class="reco" id="gOut" aria-live="polite"></div></div>
+<div class="card"><h2>O que muda no caminho</h2>
+<p class="muted" style="margin:0">Cliente 10.0.0.10 abre HTTPS para o serviço 203.0.113.80.</p>
+<div class="form"><label for="bN">NAT na saída do cliente</label><input id="bN" type="checkbox">
+<label for="bF">Firewall</label><select id="bF"><option value="">não há</option><option value="lib">libera o TCP 443</option><option value="bloq">bloqueia o TCP 443</option></select>
+<label for="bP">Proxy</label><input id="bP" type="checkbox">
+<label for="bL">Balanceador</label><input id="bL" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-b="0,,0,0">Caminho limpo</button><button class="btn sec" data-b="1,lib,0,1">NAT + firewall + balanceador</button><button class="btn sec" data-b="1,bloq,0,1">Firewall bloqueando</button><button class="btn sec" data-b="0,lib,1,1">Com proxy</button></div>
+<div class="reco" id="bOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Entrada de fluxo (OpenFlow 1.3)</h2><table><tr><td>Combinação</td><td>campos de várias camadas</td></tr><tr><td>Prioridade</td><td>a maior vence</td></tr><tr><td>Ações</td><td>encaminhar, descartar, modificar, controlador</td></tr><tr><td>Contadores</td><td>pacotes e bytes</td></tr><tr><td>Table-miss</td><td>prio 0, casa com tudo</td></tr></table></div>
+<div class="card"><h2>Mensagens</h2><table><tr><td>Para baixo</td><td>configuração, instalar ou remover regra, ler estado, enviar pacote</td></tr><tr><td>Para cima</td><td>packet-in, fluxo removido, estado da porta</td></tr></table></div>
+<div class="card"><h2>Interfaces</h2><table><tr><td>Southbound</td><td>OpenFlow, NETCONF, proprietários</td></tr><tr><td>Northbound</td><td>API REST</td></tr></table></div>
+<div class="card"><h2>Middleboxes</h2><table><tr><td>NAT</td><td>reescreve endereços</td></tr><tr><td>Firewall, IPS</td><td>descarta por política</td></tr><tr><td>Proxy</td><td>encerra e reabre a conexão</td></tr><tr><td>Balanceador</td><td>reescreve o destino</td></tr></table></div>`,
+sim:{titulo:"Simulação: a rede com controladora",intro:"Escolha a melhor resposta.",fim:"O controlador calcula; os equipamentos repassam; o diagnóstico continua sendo seu.",casos:[
+{p:"🔌 A controladora caiu. Os usuários continuam navegando.",o:["Esperado: as regras instaladas seguem valendo","Impossível"],c:0,e:"Só as mudanças param."},
+{p:"🛠️ Precisa mudar uma política agora, com a controladora fora.",o:["Restabelecer o contato primeiro","A mudança chega sozinha"],c:0,e:"Regras novas não chegam."},
+{p:"📥 Um pacote não casa com nenhuma regra.",o:["Vai à table-miss","É sempre encaminhado"],c:0,e:"Em geral, packet-in."},
+{p:"⚖️ Duas regras casam com um pacote.",o:["Vale a de prioridade mais alta","Vale a mais antiga"],c:0,e:"Com prioridades iguais, indefinido."},
+{p:"🔥 Ping até o firewall funciona; depois dele, falha.",o:["Olhe a política do firewall","Troque o cabo do servidor"],c:0,e:"Middleboxes no roteiro."},
+{p:"📜 O log do servidor mostra só o IP do proxy.",o:["O proxy abriu outra conexão","O cliente mudou de IP"],c:0,e:"Encerra e reabre."},
+{p:"🧭 \"Com SDN, não preciso de OSPF no underlay.\"",o:["Errado: o underlay continua roteado","Certo"],c:0,e:"OSPF, IS-IS ou BGP."},
+{p:"🧱 Separar visitantes e funcionários no campus com controladora.",o:["Política por grupo na controladora","ACL em cada switch"],c:0,e:"Intenção."}]},
+quiz:[
+{p:"O repasse generalizado usa:",o:["Combinação + ação","Só o IP de destino","Só o MAC"],c:0,e:"A combinação pode olhar várias camadas; a ação pode ir além de encaminhar."},
+{p:"Entre regras que casam, vale:",o:["A de maior prioridade","A primeira escrita","A mais curta"],c:0,e:"Prefixo mais longo é a regra do roteamento IP, não a da tabela de fluxos."},
+{p:"Pacote sem regra, com table-miss para o controlador:",o:["Packet-in","Descarte silencioso","Inundação"],c:0,e:"É a mensagem packet-in."},
+{p:"Southbound liga:",o:["Controlador e equipamentos","Aplicações e controlador","Dois controladores"],c:0,e:"Sul é para baixo, para os equipamentos."},
+{p:"Northbound costuma usar:",o:["API REST","OpenFlow","OSPF"],c:0,e:"Norte é para cima, para as aplicações."},
+{p:"Sem controlador, em fail secure, as regras já instaladas:",o:["Continuam valendo","Somem","Viram table-miss"],c:0,e:"Valem até expirar. Em fail standalone, o equipamento deixa de usá-las."},
+{p:"Na falha de enlace, o controlador muda regras:",o:["Só nos equipamentos afetados","Em todos","Em nenhum"],c:0,e:"Quem não usa aquele enlace não precisa de regra nova."},
+{p:"O overlay é:",o:["A rede lógica com túneis","A rede física","O controlador"],c:0,e:"A rede física é o underlay."},
+{p:"Middlebox que encerra e reabre a conexão:",o:["Proxy","Roteador","Switch"],c:0,e:"Há duas conexões: do cliente ao proxy e do proxy ao servidor."},
+{p:"tp_dst numa regra OpenFlow exige:",o:["IP e protocolo TCP ou UDP","VLAN","in_port"],c:0,e:"tp_dst é a porta de destino. O campo só existe se a regra disser que o pacote é IP e TCP, ou IP e UDP."}],
+flash:[["SDN","Controlador calcula, equipamentos executam."],["Combinação + ação","Repasse generalizado."],["OpenFlow","Protocolo southbound."],["Prioridade","A maior vence."],["Table-miss","Prio 0, casa com tudo."],["Packet-in","Pacote ao controlador."],["Southbound","Controlador → equipamentos."],["Northbound","Aplicações → controlador."],["Fail secure","Sem controlador, descarta o que iria a ele."],["Fail standalone","Sem controlador, ignora as regras e vira switch ou roteador comum (em geral, só nos híbridos)."],["Intenção","Quem fala com quem."],["Underlay","Rede física IP."],["Overlay","Rede lógica com túneis."],["Middlebox","Faz mais que repassar."],["Cluster","Controladores em grupo."]],
+pratica:{aba:"Atividade",html:`<div class="card"><h2>Atividade — Um switch, três papéis</h2>
+<p class="aviso"><b>Situação:</b> atividade de mesa, sem laboratório; confira as respostas na ferramenta "Tabela de fluxos" da aba 3.</p>
+<p>Porta 1: Internet. Porta 2: rede interna 10.0.0.0/24. Porta 3: servidores 10.32.8.0/22. O serviço virtual é 203.0.113.80, atendido pelo servidor 10.32.8.10.</p>
+<ol><li>Escreva a regra que encaminha para os servidores tudo que tem destino 10.32.8.0/22.</li>
+<li>Escreva a regra que bloqueia SSH vindo da Internet. Que prioridade ela precisa ter em relação à 1?</li>
+<li>Escreva a regra do balanceador, só para clientes de 10.0.0.0/25.</li>
+<li>Escreva a table-miss.</li>
+<li>Teste: SSH de fora para 10.32.8.5; SSH de dentro; HTTPS de 10.0.0.20 e de 10.0.0.200 para o serviço virtual.</li></ol>
+<details><summary>Respostas</summary><pre class="cfg">prio=100 ip_dst=10.32.8.0/22 actions=output:3
+prio=200 in_port=1 proto=tcp tp_dst=22 actions=drop
+prio=150 ip_src=10.0.0.0/25 ip_dst=203.0.113.80 actions=set_ip_dst:10.32.8.10,output:3
+prio=0 actions=controller</pre><p>O bloqueio precisa de prioridade maior que a regra 1, senão o SSH de fora casaria primeiro com o encaminhamento. O HTTPS de 10.0.0.200 não casa com o balanceador e vai à table-miss.</p></details>
+<details><summary>Por que o HTTPS de 10.0.0.200 não chega ao servidor?</summary><p>Está fora de 10.0.0.0/25 (que vai até 10.0.0.127). Sem outra regra, cai na table-miss e vai ao controlador, que decide.</p></details>
+<h3>Critério de aprovação</h3><p>As quatro regras com prioridades coerentes e os cinco testes explicados.</p></div>`}
+});
+</script>
+</body>
+</html>

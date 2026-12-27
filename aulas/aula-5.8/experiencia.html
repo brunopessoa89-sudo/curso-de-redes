@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.8 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select{width:100%}
+.log{margin:6px 0 0;padding-left:18px;font-size:13px}.log li{margin-bottom:5px}
+.tl{position:relative;height:22px;background:rgba(148,163,184,.18);border-radius:6px;margin:4px 0;overflow:hidden}
+.tl span{position:absolute;top:0;height:22px;border-radius:6px;font:11px ui-monospace,Consolas,monospace;line-height:22px;padding-left:4px;color:#fff;white-space:nowrap;overflow:hidden}
+.v6{background:#7c3aed}.v4{background:#0891b2}.x6{background:#9ca3af}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+/* Atenda o chamado. As saídas são descritas; as marcadas "Lab 5.4" ou "Lab 5.2" são as mensagens reais das fichas. */
+const TESTES={t1:"No PC: ipconfig /all",t2:"No PC: ping ao gateway (fe80::1%índice)",t3:"No PC: ping -6 a outra rede interna",t4:"No PC: ping -6 e ping IPv4 a um servidor externo",t5:"No PC: nslookup -type=AAAA do nome",t6:"No gateway: show ipv6 interface e configuração IPv6 da interface",t7:"Na borda: show ipv6 route ::/0",t8:"No roteador do outro lado: rota de volta para a rede do PC"};
+const CAUSAS={rur:"Roteador sem ipv6 unicast-routing",glob:"Interface do gateway sem endereço global",p80:"Prefixo da LAN diferente de /64",padrao:"Falta a rota padrão IPv6 na borda",volta:"Falta a rota de volta para a rede do PC",dns:"O nome não tem registro AAAA (ou o DNS falha)",vida0:"RA com tempo de vida do roteador zero"};
+const CH=[
+ {n:"\"Os sites demoram para abrir na VLAN nova\" (Exemplo 5.8.1)",c:"padrao",min:["t4","t7"],r:{t1:"Global 2001:db8:acad:40:…/64; gateway fe80::1.",t2:"Responde.",t3:"Responde.",t4:"IPv6: sem resposta. IPv4 ao mesmo servidor: responde.",t5:"O nome resolve para um endereço IPv6 (AAAA presente).",t6:"G0/0 com 2001:db8:acad:40::1/64; RA sendo enviado.",t7:"<span class=\"mono\">% Route not found</span> (mensagem do IOS, Lab 5.4).",t8:"A rota de volta existe."},e:"A rede interna funciona (t2, t3); só o IPv6 para fora falha (t4), e a borda não tem ::/0 (t7). A lentidão era o Happy Eyeballs esperando o IPv6."},
+ {n:"\"Os computadores da LAN-A ficaram só com endereço fe80\" (Lab 5.4, chamado A)",c:"glob",min:["t1","t6"],r:{t1:"Endereço IPv6 <span class=\"mono\">::</span> (nenhum global); link-local FE80::202:16FF:FE6A:4B89; gateway FE80::1 (Lab 5.4).",t2:"Responde.",t3:"Falha: o PC não tem endereço global de origem.",t4:"IPv6: falha. IPv4: responde.",t5:"Resolve normalmente.",t6:"<span class=\"mono\">No global unicast address is configured</span> (Lab 5.4).",t7:"A rota ::/0 existe.",t8:"A rota de volta existe."},e:"O gateway existe e responde (t1, t2), mas a interface dele não tem global (t6): o RA não anuncia prefixo, e não há SLAAC."},
+ {n:"\"Os PCs da LAN-B só têm fe80 e nem gateway IPv6\"",c:"rur",min:["t1","t6"],r:{t1:"Só o link-local; o gateway IPv6 está vazio (como no passo 6 do Lab 5.2).",t2:"Sem gateway, não há o que testar; ao fe80::1%índice, a interface do roteador responde.",t3:"Falha: sem endereço global de origem.",t4:"IPv6: falha. IPv4: responde.",t5:"Resolve normalmente.",t6:"A interface tem 2001:db8:acad:2::1/64, mas a configuração não tem a linha <span class=\"mono\">ipv6 unicast-routing</span>.",t7:"A rota ::/0 existe.",t8:"A rota de volta existe."},e:"Sem gateway nenhum (t1), o problema é anterior ao prefixo: o roteador não envia RA. A interface está certa, mas falta o ipv6 unicast-routing (t6)."},
+ {n:"\"O ping IPv6 da LAN-A para a LAN-B não responde, mas o da LAN-B para o R1 responde\" (Lab 5.4, chamado C)",c:"volta",min:["t3","t8"],r:{t1:"Global e gateway normais.",t2:"Responde.",t3:"Ao PC-B: sem resposta. Do lado do PC-B, o tracert ao PC-A mostra R2 e provedor se alternando até o salto 30 (Lab 5.4).",t4:"IPv6: falha (a volta também passa pelo R2). IPv4: responde.",t5:"Resolve normalmente.",t6:"Interface com global /64; RA normal.",t7:"A rota ::/0 existe.",t8:"O R2 não tem rota para 2001:db8:acad:1::/64; só a padrão, que aponta para o provedor."},e:"O pedido chega; a resposta não volta (t3). O R2 manda a volta pela rota padrão, e o provedor a devolve: laço. Falta a rota para a LAN-A no R2 (t8)."},
+ {n:"\"Na VLAN nova, ninguém se autoconfigura em IPv6\"",c:"p80",min:["t1","t6"],r:{t1:"Só o link-local; gateway fe80::1 presente.",t2:"Responde.",t3:"Falha: sem endereço global de origem.",t4:"IPv6: falha. IPv4: responde.",t5:"Resolve normalmente.",t6:"A interface tem 2001:db8:acad:40::1/80; RA sendo enviado com esse prefixo.",t7:"A rota ::/0 existe.",t8:"A rota de volta existe."},e:"O RA chega (há gateway), mas com um /80 (t6): o SLAAC só usa /64. Cuidado: o Packet Tracer faz SLAAC mesmo com prefixo diferente de /64 (Lab 5.4), então este sintoma aparece em host real."},
+ {n:"\"O sistema interno não abre pelo nome, mas abre pelo endereço IPv6\"",c:"dns",min:["t4","t5"],r:{t1:"Global e gateway normais.",t2:"Responde.",t3:"Responde.",t4:"Pelo endereço IPv6 do servidor: responde.",t5:"O nome não devolve endereço IPv6.",t6:"Normal.",t7:"A rota ::/0 existe.",t8:"A rota de volta existe."},e:"A rede IPv6 funciona até o servidor (t4); o que falta é o nome resolver para AAAA (t5). É o passo 5 da sequência."},
+ {n:"\"Os PCs têm endereço global, mas nenhum gateway IPv6\"",c:"vida0",min:["t1","t6"],r:{t1:"Global 2001:db8:acad:40:…/64; gateway IPv6 vazio.",t2:"Sem gateway definido; ao fe80::1%índice, responde.",t3:"Falha: sem rota para fora do enlace.",t4:"IPv6: falha. IPv4: responde.",t5:"Resolve normalmente.",t6:"A interface anuncia o prefixo, com <span class=\"mono\">ipv6 nd ra lifetime 0</span>: o roteador avisa que não é gateway.",t7:"A rota ::/0 existe.",t8:"A rota de volta existe."},e:"O prefixo chega (há global), mas o RA diz \"não sou gateway\" (vida do roteador 0, aula 5.5)."}];
+/* Happy Eyeballs (RFC 8305): atraso recomendado entre tentativas = 250 ms. */
+const HE_ATRASO=250;
+function he(est,r6,r4,usa){const L=[];let fim,prot;
+ if(est==="ok"){if(usa&&r6>HE_ATRASO&&HE_ATRASO+r4<r6){L.push(["x6",0,r6,"IPv6 (mais lento)"]);L.push(["v4",HE_ATRASO,HE_ATRASO+r4,"IPv4"]);fim=HE_ATRASO+r4;prot="IPv4"}else{L.push(["v6",0,r6,"IPv6"]);fim=r6;prot="IPv6"}}
+ else if(est==="recusa"){const t4=usa?Math.min(HE_ATRASO,r6):r6;L.push(["x6",0,r6,"IPv6 recusado"]);L.push(["v4",t4,t4+r4,"IPv4"]);fim=t4+r4;prot="IPv4"}
+ else{if(usa){L.push(["x6",0,HE_ATRASO+r4,"IPv6 sem resposta"]);L.push(["v4",HE_ATRASO,HE_ATRASO+r4,"IPv4"]);fim=HE_ATRASO+r4;prot="IPv4"}else{L.push(["x6",0,null,"IPv6 sem resposta… até o tempo limite do sistema"]);fim=null;prot="IPv4, só depois do tempo limite"}}
+ return{L,fim,prot}}
+const CMD={win:{end:"ipconfig /all",ping:"ping -6 <destino>",trace:"tracert -6 <destino>",viz:"netsh interface ipv6 show neighbors",dns:"nslookup -type=AAAA <nome>",ll:"ping -6 fe80::1%13   (13 = índice da interface, visto no ipconfig)"},lin:{end:"ip -6 addr ; ip -6 route",ping:"ping -6 <destino>   (ou ping6)",trace:"traceroute -6 <destino>",viz:"ip -6 neigh",dns:"dig AAAA <nome>",ll:"ping -6 fe80::1%eth0   (eth0 = nome da interface)"},mac:{end:"ifconfig ; netstat -rn -f inet6",ping:"ping6 <destino>",trace:"traceroute6 <destino>",viz:"ndp -a",dns:"dig AAAA <nome>",ll:"ping6 fe80::1%en0   (en0 = nome da interface)"}};
+
+function initAnim(){const $=id=>document.getElementById(id);let feitos=[];
+ const novo=()=>{feitos=[];const c=CH[+$("cS").value];$("cSin").innerHTML=`<b>Chamado:</b> ${c.n}`;$("cLog").innerHTML="";$("cRes").innerHTML="";$("cC").value=""};
+ $("cS").onchange=novo;$("cSort").onclick=()=>{let k;do{k=Math.floor(Math.random()*CH.length)}while(CH.length>1&&k===+$("cS").value);$("cS").value=k;novo()};
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const c=CH[+$("cS").value],t=b.dataset.t;if(!feitos.includes(t))feitos.push(t);
+  $("cLog").insertAdjacentHTML("beforeend",`<li><b>Teste ${t.slice(1)}. ${esc(TESTES[t])}</b><br>${c.r[t]}</li>`)});
+ $("cOk").onclick=()=>{const c=CH[+$("cS").value],v=$("cC").value,o=$("cRes");if(!v){o.innerHTML='<span class="med">Escolha uma causa.</span>';return}
+  const certo=v===c.c,cob=c.min.every(t=>feitos.includes(t));
+  o.innerHTML=(certo?'<span class="ok">✔ Causa certa.</span> ':'<span class="ruim">✖ Não é essa.</span> ')+(certo?c.e.replace(/\bt(\d)\b/g,"teste $1"):"Releia as saídas: qual teste mostrou a falha?")+
+   `<br><b>Testes usados:</b> ${feitos.length}. <b>Caminho mais curto:</b> ${c.min.map(t=>esc(TESTES[t])).join(" → ")}.`+(certo&&!cob?' <span class="med">Você acertou sem rodar os testes que confirmam; num chamado real, confirme antes de corrigir.</span>':"")};
+ novo();
+ const hh=()=>{const r6=+$("hR6").value,r4=+$("hR4").value;$("hR6v").textContent=r6+" ms";$("hR4v").textContent=r4+" ms";
+  const r=he($("hE").value,r6,r4,$("hU").checked),esc2=Math.max(1000,...r.L.map(x=>x[2]||0));
+  const bars=r.L.map(x=>{const a=x[1]/esc2*100,b=(x[2]===null?100:x[2]/esc2*100)-a;return`<div class="tl"><span class="${x[0]}" style="left:${a}%;width:${Math.max(b,2)}%">${x[3]}</span></div>`}).join("");
+  $("hOut").innerHTML=`${bars}<p style="margin:6px 0 0"><b>Conecta por:</b> ${r.prot}. <b>Espera do usuário:</b> ${r.fim===null?'<span class="ruim">o tempo limite inteiro do sistema (segundos; o valor depende do sistema)</span>':r.fim+" ms"}${$("hU").checked&&$("hE").value!=="ok"?' — <span class="med">o IPv6 quebrado vira só lentidão: o usuário nem percebe que é IPv6.</span>':""}</p><p class="muted" style="margin:4px 0 0">Escala: 0 a ${esc2} ms. Atraso entre tentativas: ${HE_ATRASO} ms, o valor recomendado pela RFC 8305. Simplificação: cada tentativa leva um tempo de ida e volta.</p>`};
+ ["hR6","hR4"].forEach(i=>$(i).oninput=hh);["hE","hU"].forEach(i=>$(i).onchange=hh);hh();
+ const cc=()=>{const s=$("qS").value,t=$("qT").value;$("qOut").innerHTML=`<pre style="font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:0">${esc(CMD[s][t])}</pre>`+(s==="win"?'<p class="muted" style="margin:6px 0 0">'+(t==="ll"?"Usado no Lab 5.1, num Windows 11 (09/12/2026).":"Conferido num Windows 11 (16/12/2026).")+'</p>':'<p class="muted" style="margin:6px 0 0">Das páginas de manual do sistema; não executado neste curso.</p>')};
+ $("qS").onchange=cc;$("qT").onchange=cc;cc()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.8 — Troubleshooting e convivência com o IPv4",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; saídas do Lab 5.4 (Packet Tracer e EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["Troubleshooting","IPv6"],ramos:[["Cliente",["ipconfig /all","ip -6 addr / route","ifconfig / ndp -a"]],["Testes",["ping -6","link-local com %","nslookup AAAA"]],["Sequência",["link-local","global + gateway","remoto","nome"]],["Sintomas",["só fe80","sem gateway","sites lentos"]],["Causas",["sem unicast-routing","sem ::/0","sem rota de volta","/80"]],["Escolha",["RFC 6724","Happy Eyeballs","esconde falhas"]]]},
+anim:{html:`<div class="card"><h2>Atenda o chamado</h2>
+<div class="form"><label for="cS">Chamado</label><select id="cS">${CH.map((c,i)=>`<option value="${i}">${i+1}. ${c.n.replace(/ \(.*\)$/,"")}</option>`).join("")}</select></div>
+<div class="ops"><button class="btn sec" id="cSort">Sortear outro</button></div>
+<div class="reco"><div id="cSin"></div>
+<div class="ops">${Object.entries(TESTES).map(([k,v],i)=>`<button class="btn sec" data-t="${k}">${i+1}. ${v.replace(/^No PC: |^No gateway: |^Na borda: |^No roteador do outro lado: /,"")}</button>`).join("")}</div>
+<ol class="log" id="cLog" aria-live="polite"></ol>
+<div class="form"><label for="cC">Causa</label><select id="cC"><option value="">— escolha —</option>${Object.entries(CAUSAS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>
+<div class="ops"><button class="btn" id="cOk">Diagnosticar</button></div><p id="cRes" style="margin:6px 0 0" aria-live="polite"></p></div>
+<p class="muted" style="margin:6px 0 0">Saídas descritas em palavras; as citadas entre aspas de código e marcadas "Lab 5.4" ou "Lab 5.2" são as mensagens reais das fichas.</p></div>
+<div class="card"><h2>Happy Eyeballs na linha do tempo</h2>
+<div class="form"><label for="hE">IPv6</label><select id="hE"><option value="ok">funcionando</option><option value="recusa">quebrado, com recusa imediata</option><option value="sil">quebrado, sem resposta nenhuma</option></select>
+<label for="hR6">Ida e volta IPv6</label><span><input type="range" id="hR6" min="10" max="600" step="10" value="40"> <span id="hR6v" class="mono"></span></span>
+<label for="hR4">Ida e volta IPv4</label><span><input type="range" id="hR4" min="10" max="600" step="10" value="40"> <span id="hR4v" class="mono"></span></span>
+<label for="hU">Aplicativo</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hU" checked> usa Happy Eyeballs</label></div>
+<div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Qual comando?</h2>
+<div class="form"><label for="qS">Sistema</label><select id="qS"><option value="win">Windows</option><option value="lin">Linux</option><option value="mac">macOS</option></select>
+<label for="qT">Tarefa</label><select id="qT"><option value="end">Endereços e gateway</option><option value="ping">Ping IPv6</option><option value="ll">Ping ao link-local do gateway</option><option value="trace">Traceroute IPv6</option><option value="viz">Vizinhos (NDP)</option><option value="dns">Resolução AAAA</option></select></div>
+<div class="reco" id="qOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Sequência de testes</h2><table><tr><th>#</th><th>Teste</th><th>Falhou? Procure</th></tr><tr><td>1</td><td>Link-local</td><td>IPv6 desligado no host</td></tr><tr><td>2</td><td>Global e gateway</td><td>RA</td></tr><tr><td>3</td><td>Ping ao gateway (com %)</td><td>Enlace local</td></tr><tr><td>4</td><td>Ping -6 remoto</td><td>Rotas (ida e volta)</td></tr><tr><td>5</td><td>Nome → AAAA</td><td>DNS</td></tr></table></div>
+<div class="card"><h2>Sintoma → confirmação no roteador</h2><table><tr><th>Sintoma</th><th>Confirme com</th></tr><tr><td>Só link-local</td><td>show ipv6 interface; captura icmpv6.type == 134</td></tr><tr><td>/56 ou /80 na LAN</td><td>show running-config interface</td></tr><tr><td>Duplicado</td><td>show ipv6 interface ([DUP])</td></tr><tr><td>Só dentro funciona</td><td>show ipv6 route ::/0; traceroute IPv6</td></tr><tr><td>Grandes travam</td><td>captura; regras do firewall (RFC 4890)</td></tr></table></div>
+<div class="card"><h2>Mensagens reais (Lab 5.4)</h2><table><tr><th>Mensagem</th><th>Significa</th></tr><tr><td>No global unicast address is configured</td><td>Interface sem global</td></tr><tr><td>% Route not found</td><td>Nenhuma rota (IOS)</td></tr><tr><td>Destination host unreachable (do gateway)</td><td>O roteador não tem rota</td></tr><tr><td>R2 e provedor alternando no tracert</td><td>Laço de roteamento</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de IPv6",intro:"Escolha a melhor resposta.",fim:"IPv6 testado separado do IPv4, de dentro para fora.",casos:[
+{p:"🐢 \"Os sites demoram uns instantes e depois abrem.\"",o:["Teste ping -6 a um destino externo: pode ser IPv6 quebrado","Troque o cabo"],c:0,e:"Happy Eyeballs escondendo a falha."},
+{p:"🧪 \"O site abre, então o IPv6 está ok.\"",o:["Não necessariamente: pode estar indo por IPv4","Sim, está ok"],c:0,e:"Teste o IPv6 separado."},
+{p:"📍 ping fe80::1 falhou no Windows.",o:["Faltou o %índice da interface","O gateway caiu"],c:0,e:"Link-local exige a interface."},
+{p:"🔍 PC só com fe80; o gateway fe80::1 aparece.",o:["Veja a interface do gateway: tem global /64?","Reinstale o Windows"],c:0,e:"Lab 5.4, chamado A."},
+{p:"🧭 Do PC-B, o ping à LAN-A volta Destination host unreachable do próprio gateway.",o:["O roteador não tem rota para lá","O PC-B está sem DNS"],c:0,e:"Lab 5.4, chamado C."},
+{p:"🔁 O tracert mostra R2 e provedor se alternando.",o:["Laço: falta uma rota mais específica","Congestionamento"],c:0,e:"Volta pela rota padrão."},
+{p:"🚫 \"Vamos desligar o IPv6 nos PCs e pronto.\"",o:["Esconde a causa; corrija a origem","Boa prática"],c:0,e:"O problema continua na rede."},
+{p:"📦 Downloads grandes travam só em IPv6.",o:["Firewall bloqueando o ICMPv6 \"pacote muito grande\"","Falta DNS"],c:0,e:"RFC 4890."}]},
+quiz:[
+{p:"Registro DNS de um endereço IPv6:",o:["AAAA","A","PTR"],c:0,e:"O A guarda IPv4, e o PTR faz o caminho inverso, do endereço ao nome."},
+{p:"Ping ao link-local no Windows:",o:["ping fe80::1%12","ping fe80::1/64","ping -6 fe80::1 -i 12"],c:0,e:"O número depois do % diz por qual interface sair."},
+{p:"Vizinhos IPv6 no Linux:",o:["ip -6 neigh","arp -a","ndp -a"],c:0,e:"arp -a mostra só o IPv4, e ndp -a é do macOS."},
+{p:"Vizinhos IPv6 no Windows:",o:["netsh interface ipv6 show neighbors","ipconfig /neighbors","ip -6 neigh"],c:0,e:"ip -6 neigh é do Linux."},
+{p:"Host só com link-local indica:",o:["Não recebeu RA com prefixo","DNS quebrado","Falta rota padrão no host"],c:0,e:"O link-local nasce sozinho; o global depende do anúncio do roteador."},
+{p:"Sites lentos que depois abrem sugerem:",o:["IPv6 quebrado e queda para o IPv4","Cabo ruim","Servidor fora do ar"],c:0,e:"Confirme com ping -6 a um destino externo."},
+{p:"RFC da seleção de endereço padrão:",o:["6724","8305","4890"],c:0,e:"A 8305 é o Happy Eyeballs, e a 4890, o ICMPv6 em firewalls."},
+{p:"O Happy Eyeballs:",o:["Tenta o IPv4 em paralelo se o IPv6 demorar","Desliga o IPv6","Escolhe sempre o IPv4"],c:0,e:"Vale a conexão que ficar pronta primeiro."},
+{p:"No IOS, show ipv6 route ::/0 sem a rota padrão responde:",o:["% Route not found","Saída vazia","Gateway of last resort is not set"],c:0,e:"No Packet Tracer 9.0.1, o comando lista as redes conectadas."},
+{p:"Ping sem resposta entre duas LANs; o pedido chega ao destino. Confira:",o:["A rota de volta","O DNS","O cabo do PC de origem"],c:0,e:"Se o pedido chega, a ida está certa."}],
+flash:[["Pilha dupla","IPv4 e IPv6 ao mesmo tempo; um pode falhar sem o outro."],["ipconfig /all","Endereços e gateway no Windows."],["ip -6 addr / route","Endereços e rotas IPv6 no Linux."],["ndp -a","Vizinhos IPv6 no macOS."],["%índice","Interface do link-local (Windows)."],["AAAA","Registro DNS do IPv6."],["Só fe80","Sem RA com prefixo."],["Sem gateway","RA com vida 0 ou endereço manual."],["/80 na LAN","Sem SLAAC."],["[DUP]","DAD achou conflito."],["RFC 6724","Seleção de endereço: prefere IPv6."],["Happy Eyeballs","RFC 8305: tenta o IPv4 se o IPv6 demora."],["RFC 4890","O ICMPv6 que o firewall deve deixar passar."],["% Route not found","IOS sem a rota pedida."],["Destination host unreachable","O roteador não sabe para onde mandar."]],
+pratica:{aba:"Lab 5.4",html:`<div class="card"><h2>Lab 5.4 — Troubleshooting IPv6</h2>
+<p class="aviso"><b>Situação:</b> aprovado no Packet Tracer 9.0.1 (03/12/2026), com a Falha 1 reescrita (a /56 original era recusada por sobreposição), e o chamado B conferido também no EVE-NG com IOL 15.5 (09/12/2026). Ficha em <span class="mono">etapa3/fichas/lab-5.4.md</span>; o <code>show ipv6 route ::/0</code> do PT está no Apêndice E (E.38). O diagnóstico do teste não foi às cegas: a mesma pessoa plantou as falhas e atendeu os chamados.</p>
+<ol><li>Parta do arquivo do Lab 5.2 funcionando.</li><li>Um colega aplica as três falhas sem mostrar: G0/0 do R1 sem o global; R2 sem a rota padrão IPv6; R2 sem a rota para a LAN-A.</li><li>Atenda os chamados A, B e C com a sequência da aula.</li><li>Registre sintoma, testes, causa, correção e verificação de cada um.</li></ol>
+<h3>O que a execução mostrou</h3><ul><li>A: PC-A com IPv6 <span class="mono">::</span> e só o link-local; no R1, <span class="mono">No global unicast address is configured</span>.</li><li>B: ping IPv6 ao provedor sem resposta, IPv4 normal; no IOS, <span class="mono">% Route not found</span>; no PT, a lista das conectadas em formato IPv4.</li><li>C: <span class="mono">Destination host unreachable</span> vindo do gateway do PC-B; com o B corrigido antes, laço R2 ↔ provedor no tracert.</li><li>No PC do Packet Tracer, renove com <code>ipv6config /renew</code>.</li></ul>
+<h3>Critério de aprovação</h3><p>Os três registros completos, com a verificação em IPv6 e em IPv4. Use o "Atenda o chamado" para treinar a sequência antes.</p></div>`}
+});
+</script>
+</body>
+</html>

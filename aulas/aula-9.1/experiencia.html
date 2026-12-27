@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 9.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.form select{width:100%;max-width:220px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+#nL{width:100%;box-sizing:border-box;font:13px ui-monospace,Consolas,monospace}
+tr.novo td{background:rgba(22,163,74,.12)}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const ipv4=v=>{v=String(v).trim();const p=v.split(".");return p.length===4&&p.every(x=>/^\d{1,3}$/.test(x)&&+x<=255)?p.map(Number).join("."):null};
+
+/* ---------- 3. Classificar uma porta ---------- */
+const USO={0:"reservada: quem pede a porta 0 recebe do sistema uma porta livre",22:"SSH (TCP)",23:"Telnet (TCP)",25:"SMTP, envio de e-mail (TCP)",53:"DNS (UDP e TCP)",67:"DHCP, servidor (UDP)",68:"DHCP, cliente (UDP)",69:"TFTP (UDP)",80:"HTTP (TCP)",123:"NTP (UDP)",161:"SNMP (UDP)",162:"SNMP, notificações (UDP)",179:"BGP (TCP)",443:"HTTPS (TCP; UDP no HTTP/3)",514:"syslog (UDP)",3389:"RDP, área de trabalho remota (TCP)",5201:"iperf3",8080:"HTTP alternativo (http-alt)"};
+function classe(p){const f=p<=1023?"bem conhecida (0 a 1023)":p<=49151?"registrada (1024 a 49151)":"dinâmica ou efêmera (49152 a 65535)";
+ return{f,win:p>=49152,lin:p>=32768&&p<=60999,uso:USO[p]}}
+
+/* ---------- 1. Demultiplexador ---------- */
+const SRV="192.0.2.10";
+let SK=[],LOG=[],seq=0;
+function zera(){SK=[{id:1,pr:"TCP",la:"0.0.0.0",lp:443,st:"LISTEN",app:"web (PID 900)",n:0},{id:2,pr:"TCP",la:"127.0.0.1",lp:8000,st:"LISTEN",app:"teste (PID 7420)",n:0},{id:3,pr:"UDP",la:"0.0.0.0",lp:53,st:"—",app:"dns (PID 1200)",n:0}];LOG=[];seq=3}
+const casa=(s,ip)=>s.la==="0.0.0.0"||s.la===ip;
+function chega(pr,ty,si,sp,di,dp){const q=`${si}:${sp} → ${di}:${dp}`;let r;
+ if(pr==="UDP"){const s=SK.find(x=>x.pr==="UDP"&&x.lp===dp&&casa(x,di));
+  if(s){s.n++;s.novo=1;r=`<span class="ok">UDP ${q}: entregue ao socket #${s.id}</span> (${s.app}), o mesmo para qualquer origem. A aplicação lê a origem ${si}:${sp} para responder.`}
+  else r=`<span class="ruim">UDP ${q}: nenhum socket UDP na porta ${dp}.</span> O host responde com ICMP "porta inalcançável" (tipo 3, código 3), como no Lab 9.2.`}
+ else{const c=SK.find(x=>x.pr==="TCP"&&x.st==="ESTAB"&&x.la===di&&x.lp===dp&&x.ra===si&&x.rp===sp);
+  if(ty==="dados"){if(c){c.n++;c.novo=1;r=`<span class="ok">TCP ${q} (dados): entregue ao socket #${c.id}</span>, achado pela quádrupla.`}
+   else r=`<span class="ruim">TCP ${q} (dados): nenhuma conexão com essa quádrupla.</span> O host responde com RST.`}
+  else if(c)r=`<span class="med">TCP ${q} (SYN): já existe a conexão #${c.id} com essa quádrupla.</span> Um SYN repetido não cria outro socket.`;
+  else{const l=SK.find(x=>x.pr==="TCP"&&x.st==="LISTEN"&&x.lp===dp&&casa(x,di));
+   if(l){const s={id:++seq,pr:"TCP",la:di,lp:dp,ra:si,rp:sp,st:"ESTAB",app:l.app,n:0,novo:1};SK.push(s);r=`<span class="ok">TCP ${q} (SYN): aceito pelo socket de escuta #${l.id}.</span> SYN+ACK, e nasce o socket conectado #${s.id}, na mesma porta ${dp}. O de escuta continua livre para outros pedidos.`}
+   else{const so=SK.find(x=>x.pr==="TCP"&&x.st==="LISTEN"&&x.lp===dp);r=`<span class="ruim">TCP ${q} (SYN): nenhum socket em escuta para ${di}:${dp}.</span> O host responde com RST+ACK, e o erro na aplicação é imediato (Lab 9.2: 17 µs).${so?` Há escuta na porta ${dp}, mas só em ${so.la}: quem vem de fora não alcança.`:""}`}}}
+ LOG.push(r)}
+function tabela(){return`<div class="tw"><table><tr><th>#</th><th>Proto</th><th>Local</th><th>Remoto</th><th>Estado</th><th>Processo</th><th>Recebidos</th></tr>${SK.map(s=>`<tr${s.novo?' class="novo"':""}><td>${s.id}</td><td>${s.pr}</td><td class="mono">${s.la}:${s.lp}</td><td class="mono">${s.ra?`${s.ra}:${s.rp}`:"—"}</td><td>${s.st}</td><td>${s.app}</td><td>${s.n}</td></tr>`).join("")}</table></div>`}
+
+/* ---------- 2. Leitor de netstat e ss ---------- */
+const EST={LISTEN:"em escuta: esperando pedidos de conexão",LISTENING:"em escuta: esperando pedidos de conexão",ESTAB:"conexão estabelecida, trocando dados",ESTABLISHED:"conexão estabelecida, trocando dados",TIME_WAIT:"conexão já encerrada; o lado que fechou primeiro espera um tempo antes de liberar a quádrupla (aula 9.5)",CLOSE_WAIT:"o outro lado encerrou, e a aplicação local ainda não fechou o socket (aula 9.5)",SYN_SENT:"pedido de conexão enviado, sem resposta ainda; se persistir, a porta pode estar filtrada (Lab 9.2)",SYN_RECV:"pedido recebido e respondido, esperando o ACK final do cliente",FIN_WAIT_1:"encerramento iniciado por este lado (aula 9.5)",FIN_WAIT_2:"encerramento iniciado por este lado, esperando o FIN do outro (aula 9.5)",LAST_ACK:"encerramento: esperando o último ACK (aula 9.5)",CLOSING:"encerramento simultâneo (aula 9.5)",UNCONN:"UDP sem conexão: socket aberto, recebendo de qualquer origem"};
+const ADR=/^(\[[^\]]*\]|\*|\d{1,3}(?:\.\d{1,3}){3})(%[\w.-]+)?:(\d{1,5}|\*)$/;
+function local(a){a=a.replace(/^\[|\]$/g,"");if(a==="0.0.0.0")return"aceita em todos os endereços IPv4 do host";if(a==="::")return"aceita em todos os endereços IPv6 do host (e, em muitos sistemas, também nos IPv4)";if(a==="*")return"aceita em todos os endereços do host";if(/^127\./.test(a)||a==="::1")return"só o próprio host (loopback); outros hosts não alcançam";return`só no endereço ${a}`}
+const vazio=(a,p)=>p==="*"||p==="0"&&/^(0\.0\.0\.0|\[::\]|\*)$/.test(a)||a==="*";
+function le(t){t=t.trim();if(!t)return{e:"Cole uma linha, por exemplo: TCP 0.0.0.0:3389 0.0.0.0:0 LISTENING 1180"};if(t.length>300)return{e:"Linha longa demais: cole uma linha só."};
+ const tk=t.split(/\s+/),A=[];let pr=null,st=null,pid=null,app=null;
+ const u=t.match(/users:\(\("([^"]+)",pid=(\d+)/);if(u){app=u[1];pid=u[2]}
+ tk.forEach((x,i)=>{if(/^(tcp|udp)6?$/i.test(x)&&!pr)pr=x.slice(0,3).toUpperCase();const k=x.toUpperCase().replace(/-/g,"_");if(EST[k]&&!st)st=k;const m=x.match(ADR);if(m)A.push({a:m[1],p:m[3],i})});
+ if(!A.length)return{e:"Não encontrei endereço:porta. Exemplos: 0.0.0.0:3389, [::]:443, *:53."};
+ for(const x of A){if(x.a!=="*"&&!x.a.startsWith("[")&&ipv4(x.a)===null)return{e:`Endereço inválido: ${x.a}.`};if(x.p!=="*"&&+x.p>65535)return{e:`Porta inválida: ${x.p} (máximo 65535).`}}
+ if(!pid&&A.length>=2){const ult=tk[tk.length-1];if(/^\d+$/.test(ult)&&tk.length-1>A[A.length-1].i)pid=ult}
+ if(!pr)pr=st==="UNCONN"?"UDP":st?"TCP":null;
+ const L=A[0],R=A[1],P=[];
+ P.push(`<b>Protocolo:</b> ${pr||"não indicado"}${pr==="UDP"?" (sem conexão: o estado fica vazio no netstat ou UNCONN no ss)":""}.`);
+ const lp=L.p==="*"?null:+L.p;
+ P.push(`<b>Local</b> <span class="mono">${esc(L.a)}:${L.p}</span>: ${local(L.a)}.`);
+ if(lp!==null){const c=classe(lp);P.push(`<b>Porta local ${lp}:</b> ${c.f}${c.uso?`; uso comum: ${c.uso}`:""}${c.lin||c.win?`. Pode ser efêmera${c.win&&c.lin?" no Windows e no Linux":c.win?" no Windows":" no Linux"}`:""}.`)}
+ if(R){if(vazio(R.a,R.p))P.push(`<b>Remoto</b> <span class="mono">${esc(R.a)}:${R.p}</span>: nenhum par definido${st&&st.startsWith("LISTEN")?": o socket de escuta aceita qualquer origem":""}.`);
+  else{const rp=+R.p,cr=classe(rp);P.push(`<b>Remoto</b> <span class="mono">${esc(R.a)}:${R.p}</span>: o outro lado da conexão.${cr.uso||rp<1024?` A porta ${rp} é de serviço${cr.uso?`, ${cr.uso}`:""}; este host é o <b>cliente</b>.`:lp!==null&&(lp<1024||classe(lp).uso)?` A porta local é de serviço: este host é o <b>servidor</b>.`:lp!==null&&(classe(lp).lin||classe(lp).win)?` A porta local está numa faixa efêmera: este host provavelmente é o <b>cliente</b>.`:""}`)}}
+ if(st)P.push(`<b>Estado ${st}:</b> ${EST[st]}.`);else if(pr==="TCP")P.push(`<b>Estado:</b> não indicado.`);
+ if(pid)P.push(`<b>Processo:</b> ${app?esc(app)+", ":""}PID ${pid}. No Windows: <span class="mono">Get-Process -Id ${pid}</span>; no Linux: <span class="mono">ps -p ${pid}</span>.`);
+ return{P}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const mostra=()=>{$("sTab").innerHTML=tabela();$("sLog").innerHTML=LOG.length?`<ol class="passos">${LOG.slice(-6).map(x=>`<li>${x}</li>`).join("")}</ol>`:'<span class="muted">Nenhum segmento ainda.</span>';SK.forEach(s=>delete s.novo)};
+ $("sPr").onchange=()=>{$("sTy").disabled=$("sPr").value==="UDP"};
+ $("sGo").onclick=()=>{const E=[],si=ipv4($("sSi").value),sp=int($("sSp").value,1,65535),dp=int($("sDp").value,1,65535),di=$("sDi").value;
+  if(si===null)E.push("IP de origem: endereço IPv4 (ex.: 198.51.100.7).");if(sp===null)E.push("Porta de origem: de 1 a 65535.");if(dp===null)E.push("Porta de destino: de 1 a 65535.");
+  if(si&&di==="127.0.0.1"&&!/^127\./.test(si))E.push("Destino 127.0.0.1 só é alcançável de dentro do host: use uma origem 127.x.x.x.");
+  if(si&&di===SRV&&/^127\./.test(si))E.push(`Origem 127.x não sai do host: para o destino ${SRV}, use um endereço externo.`);
+  if(E.length){$("sLog").innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  chega($("sPr").value,$("sTy").value,si,sp,di,dp);mostra()};
+ $("sZ").onclick=()=>{zera();mostra()};
+ document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{zera();let u;for(const g of b.dataset.s.split("|")){u=g.split(",");chega(u[0],u[1],u[2],+u[3],u[4],+u[5])}
+  $("sPr").value=u[0];$("sTy").value=u[1];$("sSi").value=u[2];$("sSp").value=u[3];$("sDi").value=u[4];$("sDp").value=u[5];$("sTy").disabled=u[0]==="UDP";mostra()});
+ document.querySelector("[data-s]").click();
+ /* 2 */
+ const N=()=>{const r=le($("nL").value);$("nOut").innerHTML=r.e?`<span class="ruim">${esc(r.e)}</span>`:r.P.map(x=>`<p style="margin:0 0 6px">${x}</p>`).join("")};
+ $("nL").oninput=N;document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{$("nL").value=b.dataset.n;N()});document.querySelector("[data-n]").click();
+ /* 3 */
+ const C=()=>{const p=int($("pP").value,0,65535),o=$("pOut");if(p===null){o.innerHTML='<span class="ruim">Porta: número inteiro de 0 a 65535.</span>';return}
+  const c=classe(p);o.innerHTML=`<p style="margin:0 0 6px"><b>Faixa (RFC 6335):</b> ${c.f}.</p><p style="margin:0 0 6px"><b>Efêmera no Windows</b> (49152 a 65535): ${c.win?'<span class="ok">sim</span>':"não"} · <b>no Linux</b> (32768 a 60999, padrão): ${c.lin?'<span class="ok">sim</span>':"não"}.</p><p style="margin:0">${c.uso?`<b>Uso comum:</b> ${c.uso}.`:"Sem uso comum citado neste curso. Consulte o registro da IANA."}</p>${c.lin&&!c.win&&p<49152?'<p class="muted" style="margin:6px 0 0">Está na faixa registrada da RFC 6335, mas o Linux a usa como efêmera: as faixas dos sistemas não seguem exatamente a RFC.</p>':""}`};
+ $("pP").oninput=C;document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{$("pP").value=b.dataset.p;C()});document.querySelector("[data-p]").click()}
+
+zera();
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 9.1 — Serviços de transporte, portas e sockets",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 9 · CCST 1.5; base para CCNA v2.0 4.3 e 4.6 · Conteúdo da aula e Labs 9.1 e 9.2 medidos num Ubuntu",
+deck:window.DECK,
+mapa:{centro:["Transporte"],ramos:[["Divisão",["rede: host (IP)","transporte: processo (porta)"]],["Serviços",["UDP: portas + checksum","TCP: conexão, ordem, fluxo","nenhum garante banda"]],["Portas",["0–1023 bem conhecidas","1024–49151 registradas","efêmeras: Windows 49152+","Linux 32768–60999"]],["Socket",["(IP, porta)","bind","EADDRINUSE","TCP ≠ UDP"]],["Demultiplexação",["UDP: (IP, porta) dst","TCP: quádrupla","socket LISTEN"]],["Ferramentas",["netstat -ano","Get-NetTCPConnection","ss -tunap","show tcp brief"]]]},
+anim:{html:`<div class="card"><h2>Demultiplexador</h2>
+<p class="muted" style="margin:0">Servidor ${SRV}. Sockets iniciais: TCP em escuta em 0.0.0.0:443 e em 127.0.0.1:8000; UDP em 0.0.0.0:53.</p>
+<div class="form"><label for="sPr">Protocolo</label><select id="sPr"><option>TCP</option><option>UDP</option></select>
+<label for="sTy">Segmento TCP</label><select id="sTy"><option value="syn">SYN (nova conexão)</option><option value="dados">dados</option></select>
+<label for="sSi">IP de origem</label><input id="sSi" spellcheck="false">
+<label for="sSp">Porta de origem</label><input id="sSp" inputmode="numeric">
+<label for="sDi">IP de destino</label><select id="sDi"><option>${SRV}</option><option>127.0.0.1</option></select>
+<label for="sDp">Porta de destino</label><input id="sDp" inputmode="numeric"></div>
+<div class="ops"><button class="btn" id="sGo">Enviar</button><button class="btn sec" id="sZ">Reiniciar sockets</button></div>
+<div class="ops"><button class="btn sec" data-s="TCP,syn,198.51.100.7,50001,${SRV},443|TCP,syn,198.51.100.7,50002,${SRV},443|TCP,syn,203.0.113.5,50001,${SRV},443">Exemplo 9.1.1</button><button class="btn sec" data-s="TCP,syn,198.51.100.7,50001,${SRV},443|TCP,syn,203.0.113.5,50001,${SRV},443|TCP,dados,203.0.113.5,50001,${SRV},443">Mesma porta de origem</button><button class="btn sec" data-s="UDP,syn,198.51.100.7,50001,${SRV},53|UDP,syn,203.0.113.5,40000,${SRV},53|UDP,syn,198.51.100.9,53000,${SRV},53">DNS de três origens</button><button class="btn sec" data-s="TCP,syn,198.51.100.7,50003,${SRV},9">TCP, porta fechada</button><button class="btn sec" data-s="UDP,syn,198.51.100.7,50004,${SRV},9999">UDP, porta fechada</button><button class="btn sec" data-s="TCP,syn,198.51.100.7,50005,${SRV},8000">8000 de fora</button><button class="btn sec" data-s="TCP,syn,127.0.0.1,41000,127.0.0.1,8000">8000 no próprio host</button><button class="btn sec" data-s="TCP,dados,198.51.100.7,50006,${SRV},443">Dados sem conexão</button></div>
+<div id="sTab" style="margin-top:8px"></div>
+<div class="reco" id="sLog" aria-live="polite"></div></div>
+<div class="card"><h2>Leitor de netstat e ss</h2>
+<label for="nL" class="muted">Cole uma linha do <span class="mono">netstat -ano</span> ou do <span class="mono">ss -tunap</span>:</label>
+<input id="nL" spellcheck="false" autocomplete="off">
+<div class="ops"><button class="btn sec" data-n="TCP    0.0.0.0:3389    0.0.0.0:0    LISTENING    1180">RDP em escuta</button><button class="btn sec" data-n="TCP    127.0.0.1:8000    0.0.0.0:0    LISTENING    7420">Só local</button><button class="btn sec" data-n="TCP    10.1.1.10:51544    203.0.113.80:443    ESTABLISHED    9312">Cliente HTTPS</button><button class="btn sec" data-n="UDP    0.0.0.0:5353    *:*    3020">UDP sem estado</button><button class="btn sec" data-n="TCP    [::]:443    [::]:0    LISTENING    900">IPv6 em escuta</button><button class="btn sec" data-n="LISTEN 0 5 0.0.0.0:8000 0.0.0.0:*">ss: escuta (Lab 9.1)</button><button class="btn sec" data-n="tcp ESTAB 0 0 10.1.1.10:36214 10.1.1.20:8000">ss: conexão (Lab 9.1)</button><button class="btn sec" data-n="tcp TIME-WAIT 0 0 10.1.1.10:36224 10.1.1.20:8000">ss: TIME-WAIT</button></div>
+<div class="reco" id="nOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Linhas do Exemplo 9.1.2 e ilustrativas; as portas 8000 e 36214 vêm do Lab 9.1.</p></div>
+<div class="card"><h2>Classificar uma porta</h2>
+<div class="form"><label for="pP">Porta</label><input id="pP" inputmode="numeric"></div>
+<div class="ops"><button class="btn sec" data-p="443">443</button><button class="btn sec" data-p="53">53</button><button class="btn sec" data-p="3389">3389</button><button class="btn sec" data-p="5201">5201</button><button class="btn sec" data-p="36214">36214</button><button class="btn sec" data-p="51544">51544</button><button class="btn sec" data-p="0">0</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>UDP × TCP</h2><div class="tw"><table><tr><th></th><th>UDP</th><th>TCP</th></tr><tr><td>Portas e checksum</td><td>sim</td><td>sim</td></tr><tr><td>Entrega garantida e em ordem</td><td>não</td><td>sim</td></tr><tr><td>Fluxo e congestionamento</td><td>não</td><td>sim</td></tr><tr><td>Conexão</td><td>não</td><td>sim</td></tr><tr><td>Banda ou atraso garantidos</td><td>não</td><td>não</td></tr></table></div></div>
+<div class="card"><h2>Faixas de portas</h2><div class="tw"><table><tr><th>Faixa</th><th>Nome</th></tr><tr><td>0–1023</td><td>bem conhecidas</td></tr><tr><td>1024–49151</td><td>registradas</td></tr><tr><td>49152–65535</td><td>dinâmicas (efêmeras)</td></tr><tr><td>Windows</td><td>efêmeras 49152–65535</td></tr><tr><td>Linux</td><td>efêmeras 32768–60999</td></tr></table></div></div>
+<div class="card"><h2>Chave de demultiplexação</h2><table><tr><td>UDP</td><td class="mono">(IP dst, porta dst)</td></tr><tr><td>TCP</td><td class="mono">(IP src, porta src, IP dst, porta dst)</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td>Windows</td><td class="mono">netstat -ano · Get-NetTCPConnection</td></tr><tr><td>Linux</td><td class="mono">ss -tunap · ss -tln</td></tr><tr><td>IOS</td><td class="mono">show tcp brief · show control-plane host open-ports</td></tr></table></div>`,
+sim:{titulo:"Simulação: portas e sockets",intro:"Escolha a melhor resposta.",fim:"Porta identifica o processo; a quádrupla identifica a conexão.",casos:[
+{p:"🌐 Mil clientes acessam o mesmo site na 443. Quantas portas o servidor usa?",o:["A 443 para todos","Uma porta por cliente"],c:0,e:"Muda a quádrupla, não a porta."},
+{p:"🧪 Serviço em 127.0.0.1:8000 não abre de outro PC.",o:["Ele escuta só localmente","Firewall do roteador"],c:0,e:"Escutar em 0.0.0.0 ou no IP da placa."},
+{p:"⚡ \"Connection refused\" imediato.",o:["Nenhum processo na porta: RST","Porta filtrada"],c:0,e:"Lab 9.2: RST+ACK em 17 µs."},
+{p:"📡 Datagrama UDP para porta fechada.",o:["ICMP porta inalcançável","RST"],c:0,e:"UDP não tem RST."},
+{p:"🚫 Segundo programa não sobe na mesma porta.",o:["Endereço já em uso (EADDRINUSE)","Falta de memória"],c:0,e:"Uma porta, um processo."},
+{p:"🔎 Qual processo usa a porta 3389 no Windows?",o:["netstat -ano e o PID","ping"],c:0,e:"Get-Process -Id <PID>."},
+{p:"🛣️ Um roteador comum decide o repasse pela porta?",o:["Não, pelo IP","Sim, sempre"],c:0,e:"Só firewall, NAT/PAT e ACL estendida olham portas."},
+{p:"🧭 DNS na 53: UDP ou TCP?",o:["Os dois","Só UDP"],c:0,e:"RFC 7766."}]},
+quiz:[
+{p:"Identifica o processo no host:",o:["Porta","Endereço IP","MAC"],c:0,e:"O IP identifica o host, e o MAC, a placa no enlace."},
+{p:"Tamanho do número de porta:",o:["16 bits","8 bits","32 bits"],c:0,e:"2¹⁶ = 65.536 valores, de 0 a 65.535."},
+{p:"Faixa das portas bem conhecidas:",o:["0 a 1023","1024 a 49151","49152 a 65535"],c:0,e:"As outras duas são a registrada e a dinâmica (RFC 6335)."},
+{p:"Faixa efêmera padrão do Linux:",o:["32768 a 60999","49152 a 65535","1024 a 5000"],c:0,e:"O Windows usa 49152 a 65535."},
+{p:"Chave de demultiplexação do TCP:",o:["Quádrupla","Só a porta de destino","Só o IP"],c:0,e:"IP e porta de origem, IP e porta de destino: um socket por conexão."},
+{p:"Chave de demultiplexação do UDP:",o:["IP e porta de destino","Quádrupla","Número de sequência"],c:0,e:"Origens diferentes caem no mesmo socket."},
+{p:"Garante banda:",o:["Nenhum dos dois","TCP","UDP"],c:0,e:"Banda e atraso dependem da rede: QoS, no Módulo 6."},
+{p:"0.0.0.0:443 em LISTEN:",o:["Escuta em todos os endereços","Serviço sem endereço","Só local"],c:0,e:"Só local seria 127.0.0.1."},
+{p:"Mostra o PID no Windows:",o:["netstat -ano","ipconfig","tracert"],c:0,e:"A opção -o acrescenta o número do processo."},
+{p:"Resposta a SYN para porta sem escuta:",o:["RST","ICMP 3/3","Nenhuma, sempre"],c:0,e:"O ICMP 3/3 é a resposta do UDP; silêncio sugere filtro no caminho."}],
+flash:[["Transporte","Entrega a processos."],["Porta","16 bits; identifica o processo."],["Bem conhecidas","0 a 1023."],["Registradas","1024 a 49151."],["Efêmeras","Lado cliente; Windows 49152+, Linux 32768–60999."],["Socket","(IP, porta) de um processo."],["bind","Liga o socket a endereço e porta."],["EADDRINUSE","Porta já em uso."],["Demultiplexação","Escolher o socket de destino."],["UDP","(IP, porta) de destino."],["TCP","Quádrupla."],["LISTEN","Socket de escuta."],["0.0.0.0 / [::]","Todos os endereços."],["127.0.0.1 / [::1]","Só local."],["ss -tunap","Sockets no Linux."]],
+pratica:{aba:"Labs 9.1 e 9.2",html:`<div class="card"><h2>Multiplexação e portas fechadas</h2>
+<p class="aviso"><b>Medido:</b> Ubuntu 26.04.1 (núcleo 7.0), H1 10.1.1.10 e H2 10.1.1.20 em <i>network namespaces</i> ligados por veth, em 09/12/2026.</p>
+<p><b>Lab 9.1, passo 8 — multiplexação.</b></p>
+<ol><li>No H2: <span class="mono">python3 -m http.server 8000</span> e confira com <span class="mono">ss -tln</span>.</li>
+<li>No H1, três downloads ao mesmo tempo: <span class="mono">curl --limit-rate 5M -o /dev/null http://10.1.1.20:8000/arquivo.bin &amp;</span> (três vezes).</li>
+<li>Durante eles: <span class="mono">ss -tn dst 10.1.1.20</span>. Anote as quádruplas.</li></ol>
+<p><b>Lab 9.2, passos 2 a 4 — portas fechadas.</b></p>
+<ol start="4"><li>TCP: <span class="mono">curl http://10.1.1.20:9/</span>, com captura no H1.</li>
+<li>UDP: <span class="mono">echo teste | nc -u -w1 10.1.1.20 9999</span>; filtro <span class="mono">icmp</span>.</li>
+<li>UDP aberto: no H2, <span class="mono">nc -u -l 9999</span>, e repita o passo 5.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Passo</th><th>Resultado</th></tr>
+<tr><td>1</td><td>8000 em LISTEN no H2</td></tr>
+<tr><td>2–3</td><td>três conexões para 10.1.1.20:8000, com as portas de origem 36214, 36224 e 36230 (faixa efêmera do Linux)</td></tr>
+<tr><td>4</td><td>SYN → RST+ACK em 17 µs; o curl 8 diz <span class="mono">Could not connect to server</span>, não mais "Connection refused"</td></tr>
+<tr><td>5</td><td>ICMP <span class="mono">Destination unreachable (Port unreachable)</span>; um segundo datagrama, 1 s depois, ficou sem ICMP (limite de taxa do Linux)</td></tr>
+<tr><td>6</td><td>"teste" chegou ao H2, sem nenhuma resposta de transporte</td></tr></table></div></details>
+<details><summary>Por que usar --limit-rate?</summary><p>Sem limite, cada download de 50 MB terminou em cerca de 20 ms nesse ambiente, e o <span class="mono">ss</span> não chegou a ver as conexões.</p></details>
+<h3>Critério de aprovação</h3><p>As três quádruplas anotadas, com a explicação de por que não se confundem, e a tabela "situação → evidência na captura → mensagem da aplicação" para os passos 4 a 6.</p></div>`}
+});
+</script>
+</body>
+</html>

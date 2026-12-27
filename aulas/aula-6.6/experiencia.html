@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 6.6 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.form select,.form input[type=text]{width:100%}
+.term{font:12.5px/1.45 ui-monospace,Consolas,monospace;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:8px 10px;margin:8px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+.saida{font:15px ui-monospace,Consolas,monospace;letter-spacing:2px;word-break:break-all;overflow-wrap:anywhere;line-break:anywhere;max-width:100%}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const inteiro=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b;
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+/* Mensagens desta aula: [nome, quem envia, símbolo no ping do IOS, papel no traceroute, filtragem]. Fontes: RFC 792, RFC 4443, RFC 4890, Cisco (ping e traceroute). */
+const P4="Permitir na entrada",NDP="Permitir no enlace local (NDP, Módulo 5)";
+const MSG={
+"v4:0/0":["Resposta de eco","O destino de um ping (e do tracert do Windows)","!","Resposta final do tracert do Windows","Acompanha a política do eco"],
+"v4:3/0":["Rede inalcançável","Roteador sem rota para a rede","U","!N",P4+": encurta o tempo de falha"],
+"v4:3/1":["Host inalcançável","Roteador da rede final, sem resposta ARP do host; às vezes, roteador sem rota","U","!H",P4+": encurta o tempo de falha"],
+"v4:3/2":["Protocolo inalcançável","Destino que não trata aquele protocolo","U","P",P4],
+"v4:3/3":["Porta inalcançável","Destino sem aplicação naquela porta UDP","U","Resposta final do traceroute do Linux e do IOS (mostra o endereço, sem símbolo)",P4+": sem ela, o traceroute UDP não sabe que chegou"],
+"v4:3/4":["Fragmentação necessária e DF ligado","Roteador antes de um enlace de MTU menor (aula 6.5)","M","—","<b>Permitir sempre</b>: sem ela, a PMTUD quebra"],
+"v4:3/13":["Proibido administrativamente","Roteador ou firewall com filtro","U","!A",P4+": revela que existe um filtro"],
+"v4:4/0":["Source quench (pedido para desacelerar)","Raramente usada hoje: o controle de congestionamento passou para o TCP","—","—","Não aparece na política da aula"],
+"v4:5/*":["Redirecionamento","Roteador indicando outro gateway na mesma rede","—","—","Bloquear vindo de fora; no IOS, <span class=\"mono\">no ip redirects</span>"],
+"v4:8/0":["Pedido de eco","Quem faz o ping; também a sonda do tracert do Windows","—","Sonda do tracert do Windows","Política local; vindo de fora, com limite de taxa"],
+"v4:11/0":["TTL esgotado em trânsito","Roteador que zerou o TTL","&amp;","Resposta de cada salto intermediário",P4+": o traceroute depende dela"],
+"v4:11/1":["Tempo de remontagem esgotado","Destino a quem faltou um fragmento","—","—",P4+" (tipo 11)"],
+"v4:12/*":["Problema de parâmetro","Quem encontrou um cabeçalho inválido","—","—","Não aparece na tabela da aula: siga a política local"],
+"v6:1/0":["Destino inalcançável: sem rota","Roteador sem rota para o destino","—","—",P4],
+"v6:1/1":["Destino inalcançável: proibido administrativamente","Roteador ou firewall com filtro","—","—",P4],
+"v6:1/3":["Destino inalcançável: endereço inalcançável","Roteador da rede final que não resolveu o vizinho (NDP)","—","—",P4],
+"v6:1/4":["Destino inalcançável: porta inalcançável","Destino sem aplicação naquela porta UDP","—","Resposta final do traceroute IPv6 com sondas UDP",P4],
+"v6:2/0":["Pacote muito grande","Roteador antes de um enlace de MTU menor: a PMTUD do IPv6","—","—","<b>Permitir sempre</b>: no IPv6, os roteadores não fragmentam"],
+"v6:3/0":["Tempo excedido: limite de saltos zerado","Roteador que zerou o limite de saltos","—","Resposta de cada salto intermediário",P4+": o traceroute depende dela"],
+"v6:3/1":["Tempo de remontagem esgotado","Destino a quem faltou um fragmento","—","—",P4+" (tipo 3)"],
+"v6:4/*":["Problema de parâmetro","Quem encontrou um cabeçalho inválido","—","—","Códigos 1 e 2: não descartar (RFC 4890). Código 0: normalmente, não descartar"],
+"v6:128/0":["Pedido de eco","Quem faz o ping IPv6","—","—","Não descartar o que atravessa o firewall (RFC 4890)"],
+"v6:129/0":["Resposta de eco","O destino do ping IPv6","!","—","Não descartar o que atravessa o firewall (RFC 4890)"],
+"v6:133/0":["RS: solicitação de roteador","Host procurando roteadores","—","—",NDP],
+"v6:134/0":["RA: anúncio de roteador","Roteador anunciando prefixo e gateway","—","—",NDP],
+"v6:135/0":["NS: solicitação de vizinho","Quem quer o MAC de um vizinho (o \"ARP\" do IPv6)","—","—",NDP],
+"v6:136/0":["NA: anúncio de vizinho","O vizinho respondendo com o MAC","—","—",NDP],
+"v6:137/0":["Redirect","Roteador indicando um próximo salto melhor","—","—","Decidir na política; não atravessa roteadores (RFC 4890)"]};
+
+/* Traceroute: devolve uma linha por TTL. f: falha; k: salto da falha. */
+function rastreia(o){const L=[];let fim=false;
+ for(let t=1;t<=o.max&&!fim;t++){let r;
+  if(o.f==="volta"&&t>=o.k)r={q:"nada",por:"A resposta sai, mas não há rota de volta até a origem"};
+  else if(o.f==="semrota"&&t===o.k+1){r={q:o.ad(o.k),m:"3/1",s:"!H",por:"O salto "+o.k+" não tem rota para o destino e avisa"};fim=true}
+  else if(o.f==="silencioso"&&t===o.k&&t<o.n)r={q:"nada",por:"Esse roteador não envia o 11/0 (ou ele é filtrado)"};
+  else if(t<o.n)r={q:o.ad(t),m:"11/0",por:"O TTL zerou nesse roteador"};
+  else if(o.f==="filtro")r={q:"nada",por:"O destino (ou um firewall antes dele) descarta as sondas"};
+  else if(o.f==="unreach"&&o.s!=="win")r={q:"nada",por:"O destino recebe, mas não envia o 3/3 (<span class=\"mono\">no ip unreachables</span>)"};
+  else{r=o.s==="win"?{q:o.ad(o.n),m:"0/0",por:"O destino responde ao eco"}:{q:o.ad(o.n),m:"3/3",s:"",por:"A porta UDP alta está fechada: o destino avisa"};fim=true}
+  r.t=t;r.pr=[0,1,2].map(i=>r.q==="nada"?null:(o.rl&&r.m&&r.m[0]==="3"&&i===1)?null:1);L.push(r)}
+ return L}
+function linha(s,r){const n=String(r.t).padStart(2," ");
+ if(s==="win"){const c=r.pr.map(p=>p?"   t ms ":"    *   ").join("");return r.q==="nada"?`${n}  ${c}  Esgotado o tempo limite do pedido.`:`${n}  ${c}  ${r.q}${r.m==="3/1"?"  (3/1: host inalcançável)":""}`}
+ if(s==="linux"){return r.q==="nada"?`${n}  * * *`:`${n}  ${r.q}  `+r.pr.map(p=>p?`t ms${r.s?" "+r.s:""}`:"*").join("  ")}
+ return r.q==="nada"?`${n}  *  *  *`:`${n} ${r.q} `+r.pr.map(p=>p?(r.s||"t msec"):"*").join(" ")}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const D=()=>{const v=$("dV").value,t=$("dT").value,c=$("dC").value,o=$("dOut");
+  if(!inteiro(t,0,255)||!inteiro(c,0,255)){o.innerHTML='<span class="ruim">Tipo e código são inteiros de 0 a 255 (um byte cada).</span>';return}
+  const m=MSG[`${v}:${+t}/${+c}`]||MSG[`${v}:${+t}/*`];
+  if(!m){const outro=MSG[`${v==="v4"?"v6":"v4"}:${+t}/${+c}`];o.innerHTML=`<span class="med">${v==="v4"?"ICMP":"ICMPv6"} ${+t}/${+c} não está entre as mensagens desta aula.</span> Consulte o registro da IANA (${v==="v4"?"icmp-parameters":"icmpv6-parameters"}).${outro?` No ${v==="v4"?"ICMPv6":"ICMP do IPv4"}, ${+t}/${+c} é "${outro[0]}": confira a versão.`:""}`;return}
+  o.innerHTML=`<table><tr><th>Mensagem</th><td><b>${v==="v4"?"ICMP":"ICMPv6"} ${+t}/${+c}</b>: ${m[0]}</td></tr><tr><th>Quem envia</th><td>${m[1]}</td></tr><tr><th>Ping do IOS</th><td class="mono">${m[2]}</td></tr><tr><th>Traceroute</th><td>${m[3]}</td></tr><tr><th>No firewall</th><td>${m[4]}</td></tr></table>${v==="v4"?'<p style="margin:6px 0 0" class="muted">Dentro do IP, protocolo 1.</p>':'<p style="margin:6px 0 0" class="muted">Dentro do IPv6, próximo cabeçalho 58.</p>'}`};
+ ["dT","dC"].forEach(i=>$(i).oninput=D);$("dV").onchange=D;
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const v=b.dataset.d.split(",");$("dV").value=v[0];$("dT").value=v[1];$("dC").value=v[2];D()});D();
+
+ const T=()=>{const s=$("tS").value,n=$("tN").value,mx=$("tX").value,f=$("tF").value,k=$("tK").value,o=$("tOut"),dst=$("tD").value.trim()||"destino",ads=$("tA").value.trim().split(/\s+/).filter(Boolean);
+  if(!inteiro(n,1,20)){o.innerHTML='<span class="ruim">O destino fica a um número inteiro de 1 a 20 saltos.</span>';return}
+  if(!inteiro(mx,1,30)){o.innerHTML='<span class="ruim">O máximo de saltos é um inteiro de 1 a 30.</span>';return}
+  if(/[<>"'&]/.test(dst)||ads.some(a=>/[<>"'&]/.test(a))){o.innerHTML='<span class="ruim">Use só letras, números, pontos, dois-pontos e hífens nos endereços.</span>';return}
+  const N=+n,MX=+mx,K=+k;
+  if(f!=="nenhuma"){const lim=f==="semrota"||f==="silencioso"?N-1:N;
+   if(f!=="filtro"&&f!=="unreach"&&(!inteiro(k,1,20)||K>lim)){o.innerHTML=`<span class="ruim">${lim<1?"Com o destino a 1 salto, não há roteador no meio: aumente os saltos ou escolha outra falha.":`O salto da falha é um inteiro de 1 a ${lim}${f==="volta"?"":" (um roteador antes do destino)"}.`}</span>`;return}}
+  const ad=i=>ads[i-1]||(i===N&&f!=="semrota"?dst:`roteador-${i}`);
+  const L=rastreia({s,n:N,max:MX,f,k:K,rl:$("tR").checked,ad});
+  const cab=s==="win"?`Rastreando a rota para ${dst} com no máximo ${MX} saltos\n\n`:s==="linux"?`traceroute to ${dst}, ${MX} hops max\n`:`R1# traceroute ${dst}\nTracing the route to ${dst}\n`;
+  const ult=L[L.length-1],chegou=ult.m==="0/0"||ult.m==="3/3";
+  const rod=s==="win"?"\n\nRastreamento concluído.":"";
+  const sonda=s==="win"?"Eco ICMP (8/0)":"UDP, porta alta";
+  o.innerHTML=`<div class="term">${esc(cab+L.map(r=>linha(s,r)).join("\n")+rod)}</div>
+  <p class="muted" style="margin:0 0 6px">"t" marca um tempo medido; o modelo não inventa valores.</p>
+  <table><tr><th>TTL</th><th>Sonda</th><th>Quem respondeu</th><th>Mensagem</th><th>Por quê</th></tr>${L.map(r=>`<tr><td class="mono">${r.t}</td><td>${sonda}</td><td class="mono">${r.q==="nada"?"—":esc(r.q)}</td><td class="mono">${r.m||"—"}${r.m&&r.pr.includes(null)?" (1 sonda sem resposta)":""}</td><td>${r.por}</td></tr>`).join("")}</table>
+  <p style="margin:6px 0 0">${chegou?`<span class="ok">Chegou ao destino no salto ${ult.t}.</span>${ult.q!==dst?` A resposta vem de ${esc(ult.q)}, o endereço da interface que a enviou, e não de ${esc(dst)}.`:""}`:ult.m==="3/1"?`<span class="ruim">Parou no aviso do salto ${K}:</span> ele não tem rota. No IOS medido (Lab 6.4), o traceroute terminou nessa linha.`:`<span class="med">Não confirmou a chegada:</span> ${MX} saltos sem resposta final. ${f==="filtro"||f==="unreach"?(N>1?"O caminho até o salto "+(N-1)+" está bom; o":"O destino está a um salto; o")+" problema é só a resposta do destino, e o serviço pode estar funcionando.":f==="volta"?"Os saltos antes do "+K+" respondem; dali em diante, verifique a rota de volta para a origem.":""}`}${f==="unreach"&&s==="win"?' <span class="med">O Windows usa eco ICMP: o <span class="mono">no ip unreachables</span> não o afeta.</span>':""}${$("tR").checked&&s==="win"&&f!=="semrota"?' O limite de taxa vale para os avisos de inalcançável; o eco do Windows não é afetado.':""}</p>`};
+ ["tN","tX","tK","tD","tA"].forEach(i=>$(i).oninput=T);["tS","tF","tR"].forEach(i=>$(i).onchange=T);
+ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const v=b.dataset.t.split(";");$("tS").value=v[0];$("tN").value=v[1];$("tX").value=v[2];$("tF").value=v[3];$("tK").value=v[4];$("tR").checked=v[5]==="1";$("tD").value=v[6];$("tA").value=v[7].replace(/,/g," ");T()});T();
+
+ const P=()=>{const raw=$("pL").value.replace(/\s+/g,""),o=$("pOut");
+  if(!raw){o.innerHTML='<span class="ruim">Cole a linha de símbolos do ping, por exemplo <span class="mono">U.U.U</span>.</span>';return}
+  if(!/^[!.UM&]+$/.test(raw)){o.innerHTML='<span class="ruim">Use só os símbolos desta aula: <span class="mono">! . U M &amp;</span>.</span>';return}
+  if(raw.length>200){o.innerHTML='<span class="ruim">No máximo 200 símbolos.</span>';return}
+  const c=s=>raw.split(s).length-1,ok=c("!"),tot=raw.length,pct=Math.round(ok*100/tot);
+  let d;
+  if(ok===tot)d='<span class="ok">Tudo certo:</span> ida e volta funcionam.';
+  else if(/^\.+!+$/.test(raw))d=`<span class="ok">Normal no primeiro teste:</span> ${c(".")===1?"o primeiro pacote se perdeu":"os primeiros pacotes se perderam"} enquanto o ARP era resolvido${c(".")>1?" (um por salto que ainda não conhecia o vizinho)":""}. Repita: deve dar só <span class="mono">!</span>.`;
+  else if(c("M"))d='<span class="ruim">Não cabe:</span> o pacote é maior que o MTU de algum enlace e tem DF. Veja a aula 6.5.';
+  else if(c("&"))d='<span class="ruim">TTL esgotado no caminho:</span> provável laço de roteamento (ou TTL muito baixo). O traceroute mostra os mesmos endereços se repetindo.';
+  else if(c("U"))d=`<span class="ruim">Um roteador avisa que não há caminho.</span>${/U\.U/.test(raw)?" Os pontos entre os U são o limite de taxa do ICMP, não perda.":""}${/^\.+U/.test(raw)?" Os pontos do começo podem ser o ARP do primeiro teste (no Lab 6.4, <span class=\"mono\">..U.U</span>): repita o comando.":""} O traceroute mostra quem envia o aviso (<span class="mono">!H</span>, <span class="mono">!N</span> ou <span class="mono">!A</span>).`;
+  else if(!ok)d='<span class="ruim">Silêncio total:</span> falta rota de ida ou de volta, há um filtro, ou o destino está desligado. Teste por partes, salto a salto.';
+  else d='<span class="med">Perda parcial:</span> o caminho existe, mas pacotes se perdem. Repita com mais pacotes (<span class="mono">repeat 100</span>) e veja os contadores de erro e de descarte das interfaces.';
+  o.innerHTML=`<p class="saida" style="margin:0 0 6px">${esc(raw)}</p><table><tr><th>Símbolo</th><th>Quantos</th></tr>${[["!","respostas"],[".","sem resposta"],["U","inalcançável"],["M","não pôde fragmentar"],["&","TTL esgotado"]].filter(([s])=>c(s)).map(([s,n])=>`<tr><td class="mono">${esc(s)} (${n})</td><td class="mono">${c(s)}</td></tr>`).join("")}</table><p style="margin:6px 0 0">Taxa de sucesso: <b>${pct}%</b> (${ok}/${tot}). ${d}</p>`};
+ $("pL").oninput=P;
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{$("pL").value=b.dataset.p;P()});P()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 6.6 — ICMP e ICMPv6",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 6 · CCST 1.5 e 5.3 · CCNA v2.0 2.4 · Conteúdo da aula; medições do Lab 6.4",
+deck:window.DECK,
+mapa:{centro:["ICMP e","ICMPv6"],ramos:[["Mensagem",["tipo e código","dentro do IP (1) ou IPv6 (58)","erro leva o pacote culpado"]],["IPv4",["eco 8/0 e 0/0","inalcançável 3/x","TTL 11/0"]],["IPv6",["pacote grande (2)","eco 128/129","NDP 133–137"]],["Ferramentas",["ping","traceroute UDP","tracert com eco"]],["Controles",["ip unreachables","rate-limit","ip redirects"]],["Filtragem",["por tipo","3/4 e tipo 2 sempre","eco IPv4 com limite"]]]},
+anim:{html:`<div class="card"><h2>Decodificador ICMP</h2>
+<div class="form"><label for="dV">Versão</label><select id="dV"><option value="v4">ICMP (IPv4)</option><option value="v6">ICMPv6</option></select>
+<label for="dT">Tipo</label><input type="number" id="dT" value="11" min="0" max="255" step="1">
+<label for="dC">Código</label><input type="number" id="dC" value="0" min="0" max="255" step="1"></div>
+<div class="ops"><button class="btn sec" data-d="v4,11,0">11/0</button><button class="btn sec" data-d="v4,3,3">3/3</button><button class="btn sec" data-d="v4,3,4">3/4</button><button class="btn sec" data-d="v4,3,13">3/13</button><button class="btn sec" data-d="v4,5,1">5</button><button class="btn sec" data-d="v6,2,0">v6 tipo 2</button><button class="btn sec" data-d="v6,135,0">v6 135</button></div>
+<div class="reco" id="dOut" aria-live="polite"></div></div>
+<div class="card"><h2>Traceroute passo a passo</h2>
+<div class="form"><label for="tS">Sistema</label><select id="tS"><option value="ios">Cisco IOS (UDP)</option><option value="linux">Linux (UDP)</option><option value="win">Windows tracert (eco)</option></select>
+<label for="tD">Destino</label><input type="text" id="tD" value="10.3.3.1">
+<label for="tA">Saltos</label><input type="text" id="tA" value="10.0.13.2" placeholder="endereços separados por espaço">
+<label for="tN">Destino a</label><input type="number" id="tN" value="1" min="1" max="20" step="1">
+<label for="tX">Máximo de saltos</label><input type="number" id="tX" value="4" min="1" max="30" step="1">
+<label for="tF">Falha</label><select id="tF"><option value="nenhuma">Nenhuma</option><option value="silencioso">Um roteador não envia o 11/0</option><option value="semrota">Um roteador não tem rota para o destino</option><option value="volta">Sem rota de volta a partir de um salto</option><option value="filtro">Destino ou firewall descarta as sondas</option><option value="unreach">no ip unreachables no destino</option></select>
+<label for="tK">Salto da falha</label><input type="number" id="tK" value="1" min="1" max="20" step="1">
+<label for="tR">Limite de taxa</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tR" checked> avisos de inalcançável limitados</label></div>
+<div class="ops"><button class="btn sec" data-t="ios;1;4;nenhuma;1;1;10.3.3.1;10.0.13.2">Lab 6.4: passo 3</button><button class="btn sec" data-t="ios;1;4;unreach;1;1;10.3.3.1;10.0.13.2">Passo 4</button><button class="btn sec" data-t="ios;3;30;semrota;2;1;192.0.2.1;10.0.12.2,203.0.113.1">Passo 5</button><button class="btn sec" data-t="win;11;12;nenhuma;1;0;8.8.8.8;192.168.1.1,provedor,10.x,10.x,10.x,10.x,10.x,rede-do-destino,rede-do-destino,rede-do-destino">Parte A (Windows)</button><button class="btn sec" data-t="ios;3;3;volta;2;1;10.3.3.10;10.0.12.2,10.0.23.2">Exemplo 6.6.2</button><button class="btn sec" data-t="linux;4;8;filtro;1;1;servidor;gw,provedor,borda">Destino filtrado</button></div>
+<div class="reco" id="tOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Saltos sem endereço informado aparecem como "roteador-N". Na parte A, os endereços públicos do provedor foram trocados por nomes.</p></div>
+<div class="card"><h2>Leitor de ping do IOS</h2>
+<div class="form"><label for="pL">Símbolos</label><input type="text" id="pL" value="U.U.U"></div>
+<div class="ops"><button class="btn sec" data-p="!!!!!">!!!!!</button><button class="btn sec" data-p=".!!!!">.!!!!</button><button class="btn sec" data-p="..U.U">..U.U</button><button class="btn sec" data-p="U.U.U">U.U.U</button><button class="btn sec" data-p=".....">.....</button><button class="btn sec" data-p="M.M.M">M.M.M</button><button class="btn sec" data-p="&&&&&">&amp;&amp;&amp;&amp;&amp;</button><button class="btn sec" data-p="!!.!!.!!!.">!!.!!.!!!.</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Números</h2><table><tr><th>Mensagem</th><th>IPv4</th><th>ICMPv6</th></tr><tr><td>Eco (pedido / resposta)</td><td>8/0 · 0/0</td><td>128 · 129</td></tr><tr><td>Inalcançável</td><td>3</td><td>1</td></tr><tr><td>Porta inalcançável</td><td>3/3</td><td>1/4</td></tr><tr><td>Grande demais</td><td>3/4</td><td>2</td></tr><tr><td>Tempo excedido</td><td>11/0</td><td>3/0</td></tr><tr><td>Problema de parâmetro</td><td>12</td><td>4</td></tr><tr><td>Redirecionamento</td><td>5</td><td>137</td></tr></table></div>
+<div class="card"><h2>Sondas do traceroute</h2><table><tr><th>Sistema</th><th>Sonda</th><th>Final</th></tr><tr><td>Windows</td><td>Eco ICMP</td><td>0/0</td></tr><tr><td>Linux</td><td>UDP, a partir de 33434</td><td>3/3</td></tr><tr><td>Cisco IOS</td><td>UDP, porta alta</td><td>3/3</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><th>Comando</th><th>Faz</th></tr><tr><td>no ip unreachables</td><td>Não envia inalcançável pela interface</td></tr><tr><td>ip icmp rate-limit unreachable &lt;ms&gt;</td><td>Limita os inalcançáveis</td></tr><tr><td>no ip redirects</td><td>Não envia redirecionamento</td></tr><tr><td>tracert -d / traceroute -n</td><td>Sem resolver nomes</td></tr></table></div>`,
+sim:{titulo:"Simulação: chamados de ICMP",intro:"Escolha a melhor resposta.",fim:"Quem deveria responder, e com qual mensagem?",casos:[
+{p:"🧱 \"Vamos bloquear todo ICMP na borda, por segurança.\"",o:["Filtrar por tipo: liberar 3/4, 11 e 3; eco no IPv4 com limite","Bloquear tudo"],c:0,e:"Bloquear tudo quebra a PMTUD e o diagnóstico."},
+{p:"🔚 O traceroute termina em * * *, mas o site abre.",o:["O destino ou um firewall descarta as sondas","O servidor está fora do ar"],c:0,e:"Teste o serviço, não só o ICMP."},
+{p:"🪟 O tracert do Windows chega; o traceroute do Linux não.",o:["As sondas são diferentes: eco × UDP","Um dos dois está quebrado"],c:0,e:"Firewalls tratam cada sonda de um jeito."},
+{p:"🚦 O ping do IOS dá U.U.U.",o:["Um roteador avisa que não há caminho; os pontos são o limite de taxa","Metade dos pacotes se perde"],c:0,e:"Veja quem avisa com traceroute."},
+{p:"🔁 O ping do IOS dá &&&&&.",o:["TTL esgotando: procure um laço de roteamento","MTU pequeno"],c:0,e:"O traceroute mostra os endereços se repetindo."},
+{p:"🕳️ Salto 1 responde; do 2 em diante, só * * *.",o:["Verificar a rota de volta no salto seguinte","Trocar o cabo da origem"],c:0,e:"Ida e volta (Exemplo 6.6.2)."},
+{p:"6️⃣ \"No IPv6 dá para bloquear o ICMPv6 inteiro.\"",o:["Não: o NDP e o tipo 2 são essenciais","Sim, como no IPv4"],c:0,e:"Sem NDP, o enlace para."},
+{p:"🏷️ O traceroute mostra endereços 10.x no meio da Internet.",o:["Normal: enlaces internos do provedor","Ataque em andamento"],c:0,e:"Cada salto mostra a interface que gerou o 11/0."}]},
+quiz:[
+{p:"O ICMP viaja dentro do IP com protocolo:",o:["1","6","17"],c:0,e:"O 6 é o TCP, e o 17, o UDP. No IPv6, o ICMPv6 é o 58."},
+{p:"Mensagem que cada salto devolve ao traceroute:",o:["11/0","3/3","0/0"],c:0,e:"O TTL da sonda chegou a zero naquele roteador."},
+{p:"Final do traceroute do Linux:",o:["3/3","0/0","11/0"],c:0,e:"A sonda UDP chegou a uma porta sem aplicação."},
+{p:"Sonda do tracert do Windows:",o:["Eco ICMP","UDP 33434","TCP 80"],c:0,e:"Por isso o destino termina com a resposta de eco, 0/0."},
+{p:"Mensagem que nunca deve ser bloqueada no IPv4:",o:["3/4","5","8/0"],c:0,e:"Sem ela, a PMTUD quebra (aula 6.5)."},
+{p:"No ICMPv6, \"pacote muito grande\" é o tipo:",o:["2","1","135"],c:0,e:"No IPv4, o papel é do 3/4."},
+{p:"No ping do IOS, U.U.U indica:",o:["Inalcançável com limite de taxa","Perda de 40%","MTU"],c:0,e:"O ponto é um aviso que não foi enviado, e não uma perda comum."},
+{p:"No traceroute do IOS, !H significa:",o:["Host inalcançável","Sem resposta","Proibido"],c:0,e:"!N é rede inalcançável, e !A, proibido por filtro."},
+{p:"no ip unreachables afeta:",o:["Os avisos de inalcançável","O 11/0","O eco"],c:0,e:"O traceroute que termina ali fica em * * *."},
+{p:"NDP usa os tipos ICMPv6:",o:["133 a 137","128 e 129","1 a 4"],c:0,e:"RS, RA, NS, NA e redirecionamento."}],
+flash:[["ICMP","Avisos e testes da camada de rede."],["Tipo/código","Assunto e detalhe da mensagem."],["8/0 e 0/0","Pedido e resposta de eco."],["3/3","Porta inalcançável: fim do traceroute UDP."],["3/4","Grande demais com DF: PMTUD."],["3/13","Proibido administrativamente."],["11/0","TTL esgotado: um salto do traceroute."],["5","Redirecionamento."],["ICMPv6 2","Pacote muito grande."],["133–137","NDP: RS, RA, NS, NA, Redirect."],["U.U.U","Inalcançável com limite de taxa."],["!H / !N / !A","Host, rede, proibido."],["* isolado","Em geral, limite de taxa, não falha."],["no ip unreachables","Cala os inalcançáveis da interface."],["RFC 4890","Filtragem de ICMPv6."]],
+pratica:{aba:"Lab 6.4",html:`<div class="card"><h2>Lab 6.4 — ICMP e traceroute por dentro</h2>
+<p class="aviso"><b>Situação:</b> parte A executada no Windows 11 (Wi-Fi, tshark 4.6.9) em 16/12/2026; parte B no Packet Tracer 9.0.1 (04/12, com 1 adaptação) e no EVE-NG com IOL 15.5(2)T (09/12). Aprovado nos três. Não testado: a parte A no Linux. Ficha em <span class="mono">etapa3/fichas/lab-6.4.md</span>.</p>
+<h3>Parte A — as sondas no seu computador</h3>
+<ol><li>Capture com o filtro <code>icmp || udp.port >= 33434</code> e faça <code>tracert -d</code> (Windows) ou <code>traceroute -n</code> (Linux) até um destino externo.</li><li>Identifique as sondas, os 11/0 de cada salto e a resposta final.</li></ol>
+<p><b>Medido (Windows):</b> 11 saltos, 33 sondas de eco (TTL 1, 1, 1, 2, 2, 2…), 11/0 dos saltos 1 a 10 e 0/0 do destino. Cinco saltos com endereços privados 10.x dentro do provedor. Cada sonda apareceu duas vezes na captura, efeito já visto nos Labs 1.1, 2.1 e 6.3.</p>
+<h3>Parte B — os controles do IOS</h3>
+<table><tr><th>Passo</th><th>EVE-NG</th><th>Packet Tracer 9.0.1</th></tr><tr><td>3: traceroute 10.3.3.1</td><td class="mono">1 10.0.13.2 1 msec * 0 msec</td><td class="mono">1 10.0.13.2</td></tr><tr><td>4: no ip unreachables no R3</td><td class="mono">* * * nos saltos 1 a 4</td><td>Comando não existe; lista no R1 com <span class="mono">deny icmp any any port-unreachable</span> dá o mesmo * * *</td></tr><tr><td>5: ping 192.0.2.1</td><td class="mono">U.U.U</td><td class="mono">U.U.U (2ª tentativa)</td></tr><tr><td>5: traceroute 192.0.2.1</td><td class="mono">10.0.12.2 · 203.0.113.1 · 203.0.113.1 !H * !H</td><td>Igual, mais um 4º salto com * *</td></tr></table>
+<p>Logo depois de abrir o arquivo, as primeiras sondas se perdem no ARP (<span class="mono">1 *</span> sem endereço; <span class="mono">..U.U</span>): repita o comando.</p>
+<h3>Critério de aprovação</h3><p>A tabela "sistema → sonda → resposta dos saltos → resposta do destino" e a explicação do passo 4: sem o 3/3, a origem não sabe que chegou.</p></div>`}
+});
+</script>
+</body>
+</html>

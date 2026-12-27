@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 7.7 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input[type=number]{width:100%;box-sizing:border-box;max-width:160px}
+.form select{width:100%;max-width:300px}
+.form textarea{font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;width:100%;box-sizing:border-box}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+pre.cfg{font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:6px 0 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const int=(v,a,b)=>/^\d+$/.test(String(v).trim())&&+v>=a&&+v<=b?+v:null;
+const ip4=s=>{const m=String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);return m&&m.slice(1).every(x=>+x<=255)?s.trim():null};
+const fx=x=>x.toFixed(3).replace(".",",");
+const nome=s=>{const m=String(s).trim().match(/^([a-z]+)[\s]*([\d/.:]+)$/i);if(!m)return null;const p=m[1].toLowerCase();
+ const pre=p.startsWith("g")?"G":p.startsWith("f")?"F":p.startsWith("t")?"Te":p.startsWith("e")?"E":p.startsWith("v")?"Vlan":null;return pre?pre+m[2]:null};
+
+function vrrp(c){const skew=p=>c.v===3?(256-p)*c.a/256:(256-p)/256,mdi=p=>3*c.a+skew(p);
+ const own1=c.o==="1",own2=c.o==="2",N=[];
+ const pb1=own1?255:c.p1,pb2=own2?255:c.p2;
+ const pc1=own1?255:Math.max(1,c.p1-(c.up?0:c.d));if(!own1&&!c.up&&c.p1-c.d<1)N.push("A prioridade não desce abaixo de 1 (0 é reservado para o aviso de saída).");
+ if(own1&&c.d)N.push('<span class="med">GW1 é o dono (255):</span> o decremento não tira o papel dele. O rastreamento perde o efeito.');
+ const m0=pb1>pb2?1:pb1<pb2?2:2;
+ let m1=m0,tr="";
+ if(!c.up&&m0===1&&own1)tr='<span class="ruim">O GW1 é o dono e continua master sem uplink:</span> nada fica acima de 255.';
+ else if(!c.up&&m0===1){if(pb2>pc1&&c.r2){m1=2;tr=`<span class="ok">O GW2 assume</span> (${pb2} > ${pc1}, preempção ligada).`}
+  else if(pb2>pc1)tr=`<span class="ruim">O GW2 tem prioridade maior (${pb2} > ${pc1}), mas a preempção dele foi desligada:</span> o GW1 continua master sem uplink.`;
+  else if(pb2===pc1)tr=`<span class="ruim">Empate (${pc1} = ${pb2}):</span> só prioridade maior toma o papel; o GW1 continua master sem uplink.`;
+  else tr=`<span class="ruim">Decremento insuficiente:</span> ${pc1} ainda é maior que ${pb2}.`}
+ else if(!c.up)tr="O GW2 já era o master: nada muda.";
+ const bk=m1===1?2:1,pbk=bk===1?pc1:pb2;
+ return{pb1,pb2,pc1,m0,m1,tr,N,t1:mdi(own1?255:c.p1),t2:mdi(pb2),desl:mdi(pbk),shut:skew(pbk),bk,pbk}}
+
+function migra(t){const E=[],N=[],L=[];let iff=null,ipr=null,ver=1;const G={};const g=n=>G[n]||(G[n]={n});
+ t.split(/\n/).forEach((b,k)=>{let l=b.replace(/^\s*\S*\(config[^)]*\)#\s*/,"").trim();if(!l||l.startsWith("!"))return;let m;
+  if(m=l.match(/^interface\s+(.+)$/i)){iff=nome(m[1]);if(!iff)E.push(`Linha ${k+1}: interface não reconhecida.`);return}
+  if(m=l.match(/^ip address\s+(\S+)\s+(\S+)$/i)){if(!ip4(m[1])||!ip4(m[2])){E.push(`Linha ${k+1}: endereço ou máscara inválidos.`);return}ipr=[m[1],m[2]];return}
+  if(m=l.match(/^standby version ([12])$/i)){ver=+m[1];return}
+  if(!(m=l.match(/^standby\s+(\d+)\s+(.+)$/i))){if(/^standby\s/i.test(l)){E.push(`Linha ${k+1}: falta o número do grupo (standby &lt;grupo&gt; …).`);return}if(/^(no shutdown|description .*)$/i.test(l))return;N.push(`<span class="med">Linha ${k+1} não traduzida:</span> <span class="mono">${esc(l)}</span>.`);return}
+  const x=g(m[1]),r=m[2];let q;
+  if(q=r.match(/^ip\s+(\S+)$/i)){if(!ip4(q[1]))E.push(`Linha ${k+1}: IP virtual inválido.`);else x.ip=q[1];return}
+  if(q=r.match(/^priority\s+(\d+)$/i)){if(int(q[1],0,255)===null)E.push(`Linha ${k+1}: prioridade de 0 a 255.`);else x.pri=+q[1];return}
+  if(q=r.match(/^preempt(?:\s+delay\s+minimum\s+(\d+))?$/i)){x.pre=true;if(q[1]!==undefined)x.dly=q[1];return}
+  if(q=r.match(/^track\s+(\d+)\s+decrement\s+(\d+)$/i)){x.trk=[q[1],q[2]];return}
+  if(q=r.match(/^track\s+(\S+)$/i)){const n=nome(q[1]);if(n){x.trkIf=n;return}}
+  if(q=r.match(/^timers\s+(\d+)\s+(\d+)$/i)){x.tim=[q[1],q[2]];return}
+  N.push(`<span class="med">Linha ${k+1} não traduzida:</span> <span class="mono">${esc(l)}</span>.`)});
+ const gs=Object.values(G);if(!gs.length&&!E.length)E.push("Nenhum comando standby &lt;grupo&gt; encontrado.");
+ gs.forEach(x=>{const n=+x.n;if(n<1||n>255)E.push(`Grupo ${n}: o VRRP usa números de 1 a 255 (RFC 9568).${n>255?" No HSRP versão 2 ele era válido.":""} Escolha outro.`);if(!x.ip)E.push(`Grupo ${x.n}: falta o standby ${x.n} ip.`)});
+ if(E.length)return{erro:E};
+ if(iff)L.push(`interface ${iff}`);if(ipr)L.push(` ip address ${ipr[0]} ${ipr[1]}`);
+ gs.forEach(x=>L.push(` no standby ${x.n}`));
+ gs.forEach(x=>{const n=+x.n,h=n.toString(16).padStart(2,"0");
+  L.push(` vrrp ${n} ip ${x.ip}`);
+  if(ipr&&ipr[0]===x.ip)N.push(`Grupo ${n}: o IP virtual é o IP real desta interface. No VRRP isso é permitido: este roteador vira o <b>dono</b>, com prioridade 255.`);
+  if(x.pri!==undefined&&x.pri!==100){if(x.pri<1||x.pri>254)N.push(`Grupo ${n}: no VRRP, a prioridade configurável vai de 1 a 254 (255 é do dono, 0 é o aviso de saída). Ajuste.`);else L.push(` vrrp ${n} priority ${x.pri}`)}
+  if(!x.pre){L.push(` no vrrp ${n} preempt`);N.push(`Grupo ${n}: o HSRP estava <b>sem</b> preempção. No VRRP ela vem ligada; o <span class="mono">no vrrp ${n} preempt</span> mantém o comportamento. Apague essa linha se quiser a preempção.`)}
+  else if(x.dly)L.push(` vrrp ${n} preempt delay minimum ${x.dly}`);
+  if(x.trk)L.push(` vrrp ${n} track ${x.trk[0]} decrement ${x.trk[1]}`);
+  if(x.trkIf){N.push(`Grupo ${n}: <span class="mono">standby ${n} track ${x.trkIf}</span> é a forma do Packet Tracer, sem objeto. O VRRP usa objeto: <span class="mono">track 1 interface ${x.trkIf} line-protocol</span> no modo global e a linha abaixo (decremento 10, o mesmo do PT). E o PT 9.0.1 não tem VRRP no 2911.`);L.push(` vrrp ${n} track 1 decrement 10`)}
+  if(x.tim){L.push(` vrrp ${n} timers advertise ${x.tim[0]}`);N.push(`Grupo ${n}: o VRRP não tem tempo de espera configurável; ele o calcula: 3 × ${x.tim[0]} + Skew. O ${x.tim[1]} do HSRP não tem par.`)}
+  N.push(`Grupo ${n}: o MAC do gateway muda de <span class="mono">${ver===2?"0000.0c9f.f"+n.toString(16).padStart(3,"0"):"0000.0c07.ac"+h}</span> para <span class="mono">0000.5e00.01${h}</span>. Os hosts aprendem o novo pelo ARP gratuito do master.`)});
+ N.push('Durante a troca, com HSRP num roteador e VRRP no outro para o mesmo IP, o Lab 7.4 registrou <span class="mono">%IP-4-DUPADDR: Duplicate address</span>. Troque os dois na mesma janela de manutenção.');
+ return{cfg:L.join("\n"),N}}
+
+function escolhe(f,c,v,i){const R=[];
+ if(f==="misto")R.push(["VRRP","É o padrão aberto: o único dos três que os outros fabricantes falam."]);
+ else if(c==="sim")R.push(["GLBP","Só Cisco e divisão de carga dentro de uma VLAN: vários MACs para o mesmo gateway. Além do CCNA."]);
+ else R.push(["HSRP versão 2",v==="varias"?"Só Cisco. Com várias VLANs, divida a carga deixando cada roteador ativo em metade delas.":"Só Cisco, uma VLAN: o mais comum."]);
+ if(f==="misto"&&c==="sim")R.push(["Divisão de carga","Com VRRP, use grupos diferentes: cada roteador master em metade das VLANs. O GLBP não serve: é da Cisco."]);
+ if(i==="sim")R.push(["IPv6",R[0][0]==="VRRP"?"VRRP versão 3 (RFC 9568).":R[0][0].startsWith("HSRP")?"HSRP versão 2 (a versão 1 não tem IPv6).":"Confira o suporte a IPv6 na documentação da sua plataforma."]);
+ return R}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ const V=()=>{const o=$("vOut"),c={p1:int($("vP1").value,1,254),p2:int($("vP2").value,1,254),o:$("vO").value,a:int($("vA").value,1,255),v:+$("vV").value,d:int($("vD").value,0,253),up:!$("vU").checked,r2:$("vR2").checked};
+  const E=[];if(c.p1===null)E.push("Prioridade do GW1: de 1 a 254 (255 é do dono).");if(c.p2===null)E.push("Prioridade do GW2: de 1 a 254.");if(c.a===null)E.push("Intervalo de anúncio: inteiro de 1 a 255 s.");if(c.d===null)E.push("Decremento: de 0 a 253.");
+  if(E.length){o.innerHTML=E.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  const r=vrrp(c),medido=c.a===1&&r.pbk===100;
+  o.innerHTML=`${r.N.length?`<p style="margin:0 0 6px">${r.N.join("<br>")}</p>`:""}<div class="tw"><table><tr><th></th><th>GW1 (.2)</th><th>GW2 (.3)</th></tr>
+  <tr><td>Prioridade</td><td>${r.pb1}${c.o==="1"?" (dono)":""}${!c.up&&c.o!=="1"?` → ${r.pc1} com o uplink fora`:""}</td><td>${r.pb2}${c.o==="2"?" (dono)":""}</td></tr>
+  <tr><td>Com tudo no ar</td><td>${r.m0===1?"<b>Master</b>":"Backup"}</td><td>${r.m0===2?"<b>Master</b>":"Backup"}</td></tr>
+  <tr><td>Coluna Time (ms)</td><td class="mono">${Math.round(r.t1*1000)}</td><td class="mono">${Math.round(r.t2*1000)}</td></tr></table></div>
+  ${r.m0===r.m1&&r.pb1===r.pb2?'<p style="margin:6px 0 0">Empate: vence o IP maior, o GW2.</p>':""}${!c.up?`<p style="margin:6px 0 0"><b>Uplink do GW1 fora:</b> ${r.tr}</p>`:""}
+  <p style="margin:8px 0 0"><b>Se o master atual (GW${r.m1}) falhar</b>, o GW${r.bk} (prioridade ${r.pbk}) assume:</p>
+  <ul style="margin:4px 0 0"><li>desligado, sem aviso: depois de <b>${fx(r.desl)} s</b> (3 × ${c.a} + Skew)${medido?'; medido no EVE-NG: cerca de 3,2 s, 2 pings perdidos em 30 (entre o relógio do navegador e o do roteador, não sincronizados; o "Master Down interval" do GW2 mostrava 3,6 s)':""};</li>
+  <li><span class="mono">shutdown</span>, com anúncio de prioridade 0: depois de <b>${fx(r.shut)} s</b> (só o Skew)${medido?"; medido: 0,6 s, 1 ping perdido (captura: 0,621 s)":""}.</li></ul>
+  ${c.v===2&&c.a!==1?'<p class="muted" style="margin:4px 0 0">Na versão 2 (RFC 3768), o Skew não depende do intervalo; na 3 (RFC 9568), é proporcional a ele.</p>':""}`};
+ ["vP1","vP2","vA","vD"].forEach(i=>$(i).oninput=V);["vO","vV","vU","vR2"].forEach(i=>$(i).onchange=V);
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v.split(",");["vP1","vP2","vO","vA","vV","vD"].forEach((i,k)=>$(i).value=v[k]);$("vU").checked=v[6]==="1";$("vR2").checked=v[7]==="1";V()});
+ document.querySelector("[data-v]").click();
+ const M=()=>{const o=$("mOut"),r=migra($("mT").value);if(!$("mT").value.trim()){o.innerHTML='<span class="med">Cole a configuração HSRP de uma interface.</span>';return}
+  if(r.erro){o.innerHTML=r.erro.map(x=>`<span class="ruim">${x}</span>`).join("<br>");return}
+  o.innerHTML=`<p style="margin:0"><b>VRRP equivalente:</b></p><pre class="cfg">${esc(r.cfg)}</pre><p style="margin:8px 0 0"><b>O que muda:</b></p><ul style="margin:4px 0 0">${r.N.map(x=>`<li>${x}</li>`).join("")}</ul>`};
+ $("mT").oninput=M;
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{$("mT").value=b.dataset.m.split("|").join("\n");M()});
+ document.querySelector("[data-m]").click();
+ const C=()=>{$("cOut").innerHTML=escolhe($("cF").value,$("cC").value,$("cV").value,$("cI").value).map(([a,b],k)=>`<p style="margin:${k?6:0}px 0 0"><b>${a}:</b> ${b}</p>`).join("")};
+ ["cF","cC","cV","cI"].forEach(i=>$(i).onchange=C);C()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 7.7 — VRRP, GLBP e rastreamento",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 7 · CCNA v2.0 3.4 · Conteúdo da aula; medições do Lab 7.4, Parte B (EVE-NG)",
+deck:window.DECK,
+mapa:{centro:["VRRP","e GLBP"],ramos:[["VRRP",["IETF, RFC 9568","Master / Backup","protocolo 112"]],["Diferenças",["preempção ligada","~3 s","pode usar IP real"]],["Tempo",["3 × anúncio","+ Skew","prioridade 0 = saída"]],["Rastreamento",["interface","rota","IP SLA"]],["GLBP",["vários MACs","AVG e AVF","só Cisco"]],["Escolha",["só Cisco: HSRP","misto: VRRP","carga numa VLAN: GLBP"]]]},
+anim:{html:`<div class="card"><h2>Quem é o master e em quanto tempo?</h2>
+<div class="form"><label for="vP1">GW1: prioridade</label><input id="vP1" type="number" min="1" max="254">
+<label for="vP2">GW2: prioridade</label><input id="vP2" type="number" min="1" max="254">
+<label for="vO">Dono do IP virtual</label><select id="vO"><option value="0">Nenhum (endereço livre)</option><option value="1">GW1 (IP real = virtual)</option><option value="2">GW2 (IP real = virtual)</option></select>
+<label for="vA">Anúncio (s)</label><input id="vA" type="number" min="1" max="255">
+<label for="vV">Versão</label><select id="vV"><option value="2">VRRPv2 (vrrp clássico do IOS)</option><option value="3">VRRPv3 (RFC 9568)</option></select>
+<label for="vD">GW1: decremento do track</label><input id="vD" type="number" min="0" max="253">
+<label for="vU">Uplink do GW1 fora</label><input id="vU" type="checkbox">
+<label for="vR2">GW2: preempção</label><input id="vR2" type="checkbox"></div>
+<div class="ops"><button class="btn sec" data-v="110,100,0,1,2,20,0,1">Lab 7.4 (EVE-NG)</button><button class="btn sec" data-v="110,100,0,1,2,20,1,1">Uplink fora</button><button class="btn sec" data-v="110,100,0,1,2,20,1,0">Preempção desligada no GW2</button><button class="btn sec" data-v="110,100,0,1,2,10,1,1">Decremento 10: empate</button><button class="btn sec" data-v="100,100,1,1,2,20,1,1">GW1 dono</button><button class="btn sec" data-v="110,100,0,3,3,20,0,1">Anúncio de 3 s</button></div>
+<div class="reco" id="vOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Fórmulas das RFC 3768 (VRRPv2) e 9568 (VRRPv3). Os tempos medidos aparecem quando o caso é o do Lab 7.4 (anúncio de 1 s, backup com 100).</p></div>
+<div class="card"><h2>Do HSRP para o VRRP</h2>
+<div class="form"><label for="mT">HSRP</label><textarea id="mT" rows="8" spellcheck="false"></textarea></div>
+<div class="ops"><button class="btn sec" data-m="interface g0/0| ip address 10.10.10.2 255.255.255.0| standby version 2| standby 10 ip 10.10.10.1| standby 10 priority 110| standby 10 preempt| standby 10 track 1 decrement 20">GW1 do Lab 7.4</button><button class="btn sec" data-m="interface g0/0| ip address 10.10.10.3 255.255.255.0| standby version 2| standby 10 ip 10.10.10.1| standby 10 preempt">GW2 do Lab 7.4</button><button class="btn sec" data-m="interface g0/0| ip address 10.10.10.2 255.255.255.0| standby 10 ip 10.10.10.1| standby 10 priority 105| standby 10 preempt| standby 10 track GigabitEthernet0/1">Do Packet Tracer</button><button class="btn sec" data-m="interface g0/1| ip address 10.10.30.2 255.255.255.0| standby version 2| standby 300 ip 10.10.30.1| standby 300 priority 110">Grupo 300, sem preempção</button><button class="btn sec" data-m="interface vlan 20| ip address 10.10.20.2 255.255.255.0| standby 20 ip 10.10.20.1| standby 20 priority 110| standby 20 preempt delay minimum 60| standby 20 timers 1 3">Com atraso e tempos</button></div>
+<div class="reco" id="mOut" aria-live="polite"></div></div>
+<div class="card"><h2>Qual FHRP?</h2>
+<div class="form"><label for="cF">Fabricantes</label><select id="cF"><option value="cisco">Só Cisco</option><option value="misto">Vários fabricantes</option></select>
+<label for="cV">VLANs</label><select id="cV"><option value="uma">Uma</option><option value="varias">Várias</option></select>
+<label for="cC">Dividir carga dentro de uma VLAN</label><select id="cC"><option value="nao">Não</option><option value="sim">Sim</option></select>
+<label for="cI">Gateway IPv6 também</label><select id="cI"><option value="nao">Não</option><option value="sim">Sim</option></select></div>
+<div class="reco" id="cOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Três FHRP</h2><div class="tw"><table><tr><th></th><th>HSRP</th><th>VRRP</th><th>GLBP</th></tr><tr><td>Origem</td><td>Cisco</td><td>IETF</td><td>Cisco</td></tr><tr><td>Papéis</td><td>Active/Standby</td><td>Master/Backup</td><td>AVG/AVF</td></tr><tr><td>Preempção</td><td>desligada</td><td>ligada</td><td>—</td></tr><tr><td>MAC</td><td class="mono">0000.0c9f.fXXX</td><td class="mono">0000.5e00.01XX</td><td>vários</td></tr><tr><td>Carga numa VLAN</td><td>não</td><td>não</td><td>sim</td></tr></table></div></div>
+<div class="card"><h2>Tempos do VRRP</h2><table><tr><td>Skew_Time</td><td>(256 − prioridade) / 256 s</td></tr><tr><td>Master_Down_Interval</td><td>3 × anúncio + Skew</td></tr><tr><td>Prioridade 0</td><td>master saindo: backup espera só o Skew</td></tr><tr><td>Prioridade 255</td><td>dono do endereço</td></tr></table></div>
+<div class="card"><h2>Comandos</h2><table><tr><td class="mono">vrrp 20 ip 10.10.20.1</td><td>IP virtual</td></tr><tr><td class="mono">vrrp 20 priority 110</td><td>1 a 254</td></tr><tr><td class="mono">no vrrp 20 preempt</td><td>desliga a preempção</td></tr><tr><td class="mono">vrrp 20 track 1 decrement 20</td><td>rastreamento</td></tr><tr><td class="mono">track 2 ip route 0.0.0.0 0.0.0.0 reachability</td><td>vigia a rota padrão</td></tr><tr><td class="mono">show vrrp brief</td><td>papéis e tempos</td></tr></table></div>`,
+sim:{titulo:"Simulação: VRRP no dia a dia",intro:"Escolha a melhor resposta.",fim:"Preempção ligada, ~3 s e o dono do endereço.",casos:[
+{p:"🔁 Migrou do HSRP. O GW1 voltou ao meio-dia e tomou o papel.",o:["Preempção já vem ligada no VRRP","Bug na migração"],c:0,e:"Use no vrrp … preempt se não quiser."},
+{p:"⏱️ Master desligado: o backup assumiu em cerca de 3 s.",o:["Master_Down_Interval","Hello de 3 s"],c:0,e:"3 × 1 + Skew; medido: 3,2 s."},
+{p:"⚡ shutdown no master: troca em 0,6 s.",o:["Anúncio de prioridade 0","Erro de medição"],c:0,e:"Só o Skew."},
+{p:"👑 O rastreamento não tira o papel do GW1.",o:["Ele é o dono (255)","Falta preempt"],c:0,e:"IP virtual = IP real."},
+{p:"🟰 Master e backup aparecem como Master.",o:["Anúncios não chegam ou grupos diferentes","Normal no VRRP"],c:0,e:"Medido com VLAN errada."},
+{p:"📡 O provedor caiu, mas o enlace segue up.",o:["Rastreie a rota padrão ou um IP SLA","Rastreie a interface"],c:0,e:"A interface não vê a falha."},
+{p:"🏢 Roteador Cisco e firewall de outro fabricante.",o:["VRRP","GLBP"],c:0,e:"Padrão aberto."},
+{p:"⚠️ DUPADDR do 10.10.10.1 durante a troca.",o:["HSRP e VRRP ao mesmo tempo","Cabo errado"],c:0,e:"Medido no Lab 7.4."}]},
+quiz:[
+{p:"Papéis do VRRP:",o:["Master e Backup","Active e Standby","AVG e AVF"],c:0,e:"Active e Standby são do HSRP. A RFC 9568 usa Active, mas o IOS do laboratório mostra Master."},
+{p:"Preempção no VRRP, por padrão:",o:["Ligada","Desligada","Só na v3"],c:0,e:"É o contrário do HSRP."},
+{p:"MAC virtual do grupo 20 no VRRP:",o:["0000.5e00.0114","0000.5e00.0120","0000.0c9f.f014"],c:0,e:"20 em hexadecimal é 14."},
+{p:"Transporte do VRRP:",o:["Protocolo IP 112","UDP 1985","TCP 112"],c:0,e:"UDP 1985 é o HSRP. O VRRP vai direto sobre o IP."},
+{p:"Prioridade do dono do endereço:",o:["255","100","0"],c:0,e:"Por isso, ele é o master sempre que está no ar."},
+{p:"Master_Down_Interval com anúncio 1 s e prioridade 100:",o:["~3,61 s","10 s","1 s"],c:0,e:"3 × 1 + (256 − 100) ÷ 256 = 3,609 s."},
+{p:"O master que sai por shutdown anuncia prioridade:",o:["0","255","100"],c:0,e:"Com 0, o backup espera só o Skew_Time."},
+{p:"Divisão de carga numa VLAN, só Cisco:",o:["GLBP","VRRP","HSRP v1"],c:0,e:"O GLBP usa um IP e vários MACs virtuais."},
+{p:"Vigiar a falha do provedor depois do enlace:",o:["track ip route ou IP SLA","track interface","standby timers"],c:0,e:"A interface continua up; a rota precisa ser dinâmica ou depender de um teste para sumir."},
+{p:"Ambiente multifabricante:",o:["VRRP","HSRP","GLBP"],c:0,e:"HSRP e GLBP são da Cisco."}],
+flash:[["VRRP","Padrão IETF."],["Master","Responde pelo virtual."],["Backup","Reserva."],["Preempção","Ligada no VRRP."],["0000.5e00.01XX","MAC do VRRP."],["IP 112","Transporte."],["224.0.0.18","Multicast."],["Dono","IP real = virtual, 255."],["Skew_Time","(256 − p)/256 s."],["Master_Down","3 × anúncio + Skew."],["Prioridade 0","Aviso de saída."],["GLBP","Vários MACs."],["AVG / AVF","Responde ARP / encaminha."],["track ip route","Vigia a rota."],["Dois masters","Anúncios não chegam."]],
+pratica:{aba:"Lab 7.4 · B",html:`<div class="card"><h2>Lab 7.4 — Parte B: VRRP</h2>
+<p class="aviso"><b>Situação:</b> o Packet Tracer 9.0.1 não tem VRRP no 2911. Executado no EVE-NG, IOL 15.5(2)T, em 09 e 10/12/2026: aprovado com ajuste. Ficha: <span class="mono">etapa3/fichas/lab-7.4.md</span>. No IOL, as interfaces são Ethernet0/x.</p>
+<ol><li>Remova o HSRP e configure o VRRP com o mesmo IP virtual e o mesmo rastreamento.</li>
+<li>Confira <span class="mono">show vrrp brief</span>, <span class="mono">show vrrp</span> e o MAC no PC.</li>
+<li>Repita os testes da Parte A: uplink, shutdown da LAN, desligar o GW1.</li></ol>
+<div class="tw"><table><tr><th>Teste</th><th>Medido (EVE-NG)</th></tr>
+<tr><td>Troca HSRP → VRRP</td><td class="mono">%IP-4-DUPADDR: Duplicate address 10.10.10.1</td></tr>
+<tr><td>show vrrp brief</td><td class="mono">Et0/0 10 110 3570 Y Master 10.10.10.2 10.10.10.1</td></tr>
+<tr><td>show vrrp (GW2)</td><td>Preemption enabled, sem configurar; anúncio 1 s</td></tr>
+<tr><td>MAC no PC</td><td class="mono">00:00:5e:00:01:0a</td></tr>
+<tr><td>Uplink do GW1 cai</td><td>90 Backup; 2 pings perdidos</td></tr>
+<tr><td>Uplink volta</td><td>GW1 Master antes do OSPF: 15 "unreachable"</td></tr>
+<tr><td>shutdown na LAN do GW1</td><td>troca em 0,6 s; 1 perdido</td></tr>
+<tr><td>GW1 desligado</td><td>~3,2 s; 2 perdidos em 30</td></tr>
+<tr><td>Porta noutra VLAN</td><td>Master nos dois</td></tr></table></div>
+<h3>Critério de aprovação</h3><p>Explicar o 3570, a diferença entre 3,2 s e 0,6 s, e por que a preempção apareceu ligada sem comando.</p></div>`}
+});
+</script>
+</body>
+</html>

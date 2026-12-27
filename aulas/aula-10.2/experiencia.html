@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 10.2 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input{width:100%;box-sizing:border-box;max-width:220px}
+.tw{overflow-x:auto;max-width:100%}
+.tw table{font-size:12.5px}
+ol.passos{margin:6px 0 0;padding-left:20px}ol.passos li{margin:3px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+const num=(v,a,b)=>{v=String(v).trim().replace(",",".");return/^\d+(\.\d+)?$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const int=(v,a,b)=>{v=String(v).trim();return/^\d+$/.test(v)&&+v>=a&&+v<=b?+v:null};
+const fmt=(n,c=2)=>n.toLocaleString("pt-BR",{maximumFractionDigits:c});
+const erro=E=>E.map(e=>`<span class="ruim">${e}</span>`).join("<br>");
+const lista=(s,a,b)=>{const p=String(s).trim().split(/\s*;\s*|\s+/).filter(x=>x!=="");if(!p.length)return null;const v=p.map(x=>num(x,a,b));return v.includes(null)?null:v};
+
+/* ---------- 1. Cache no enlace ---------- */
+function cache(L,R,T,A,ti,tc){const sai=R*T*(1-A/100),rho=sai/L,tm=(A/100)*tc+(1-A/100)*ti;return{sai,rho,tm}}
+const nivel=r=>r>=1?["ruim","a fila cresce sem limite: o enlace não dá conta"]:r>=0.8?["med","perto de 1: fila alta e atraso imprevisível"]:r>=0.6?["med","moderada"]:["ok","folgada: fila pequena"];
+
+/* ---------- 2. Player adaptativo (modelo da aula) ---------- */
+function escolhe(V,vaz,f){const c=V.filter(r=>r<=f*vaz);return c.length?Math.max(...c):Math.min(...V)}
+function serie(V,f,seq,S,B0,ini){let B=B0,med=ini,trav=0;const L=[];
+ for(let i=0;i<seq.length;i++){const r=escolhe(V,med,f),v=seq[i],dl=S*r/v,falta=Math.max(0,dl-B);trav+=falta;B=Math.max(0,B-dl)+S;L.push({i:i+1,med,r,v,dl,falta,B});med=v}
+ return{L,trav}}
+
+/* ---------- 3. Cliente-servidor × P2P ---------- */
+function dist(F,N,us,dm,ui){const cs=[N*F/us,F/dm],p=[F/us,F/dm,N*F/(us+N*ui)];return{cs,p,Dcs:Math.max(...cs),Dp:Math.max(...p)}}
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* 1 */
+ const K=()=>{const o=$("kOut"),E=[],L=num($("kL").value,0.001,1e6),R=num($("kR").value,0,1e7),T=num($("kT").value,0.000001,1e5),A=num($("kA").value,0,100),ti=num($("kI").value,0,1e6),tc=num($("kC").value,0,1e6);
+  if(L===null)E.push("Enlace: de 0,001 a 1.000.000 Mb/s.");if(R===null)E.push("Pedidos: de 0 a 10.000.000 por segundo.");if(T===null)E.push("Tamanho do objeto: de 0,000001 a 100.000 Mbit.");
+  if(A===null)E.push("Acertos: de 0 a 100%.");if(ti===null)E.push("Tempo pela Internet: de 0 a 1.000.000 ms.");if(tc===null)E.push("Tempo no cache: de 0 a 1.000.000 ms.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=cache(L,R,T,A,ti,tc),n=nivel(r.rho);
+  const tab=[0,20,40,60,80].map(a=>{const x=cache(L,R,T,a,ti,tc),m=nivel(x.rho);return`<tr${a===A?' style="font-weight:700"':""}><td>${a}%</td><td>${fmt(x.sai)} Mb/s</td><td class="${m[0]}">${fmt(x.rho)}</td><td>${fmt(x.tm,1)} ms</td></tr>`}).join("");
+  const amin=Math.max(0,100*(1-0.8*L/(R*T)));
+  o.innerHTML=`<p style="margin:0">Pelo enlace: ${fmt(R)} × ${fmt(T)} Mbit × ${fmt(1-A/100)} = <b>${fmt(r.sai)} Mb/s</b>. Intensidade = ${fmt(r.sai)} ÷ ${fmt(L)} = <b class="${n[0]}">${fmt(r.rho)}</b>: ${n[1]}.</p>
+<p style="margin:6px 0 0">Tempo médio por objeto: ${fmt(A/100)} × ${fmt(tc)} + ${fmt(1-A/100)} × ${fmt(ti)} = <b>${fmt(r.tm,1)} ms</b>${r.rho>=0.8?", e a fila do enlace ainda soma atraso":", sem contar a fila"}.</p>
+<div class="tw" style="margin-top:6px"><table><tr><th>Acertos</th><th>Enlace</th><th>Intensidade</th><th>Tempo médio</th></tr>${tab}</table></div>
+<p class="muted" style="margin:6px 0 0">${amin<=0?"Mesmo sem cache, a intensidade fica abaixo de 0,8.":amin>=100?"Nem com 100% de acertos a intensidade cai abaixo de 0,8: os pedidos não cabem no enlace.":`Para levar a intensidade a 0,8, seriam precisos pelo menos ${fmt(amin,1)}% de acertos.`}</p>`};
+ ["kL","kR","kT","kA","kI","kC"].forEach(i=>$(i).oninput=K);
+ document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const u=b.dataset.k.split("|");["kL","kR","kT","kA","kI","kC"].forEach((i,k)=>$(i).value=u[k]);K()});
+ document.querySelector("[data-k]").click();
+ /* 2 */
+ const D=()=>{const o=$("aOut"),E=[],V=lista($("aV").value,0.01,1e5),vz=num($("aZ").value,0.001,1e5),U=num($("aU").value,0.01,1e5),B=num($("aB").value,0,3600),f=num($("aF").value,10,100),ss=$("aQ").value.trim(),seq=ss===""?[]:lista(ss,0.001,1e5),S=num($("aS").value,0.5,60);
+  if(V===null)E.push("Versões: números de 0,01 a 100.000 Mb/s, separados por ponto e vírgula ou espaço.");else if(V.length>12)E.push("Versões: no máximo 12.");
+  if(vz===null)E.push("Vazão medida: de 0,001 a 100.000 Mb/s.");if(U===null)E.push("Versão em reprodução: de 0,01 a 100.000 Mb/s.");else if(V&&!V.includes(U))E.push("A versão em reprodução precisa ser uma das versões listadas.");
+  if(B===null)E.push("Buffer: de 0 a 3.600 s.");if(f===null)E.push("Folga: de 10 a 100%.");if(S===null)E.push("Duração do pedaço: de 0,5 a 60 s.");
+  if(ss!==""&&seq===null)E.push("Sequência de vazões: números de 0,001 a 100.000, separados por ponto e vírgula ou espaço.");else if(seq&&seq.length>60)E.push("Sequência: no máximo 60 pedaços.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const W=[...new Set(V)].sort((a,b)=>a-b),r=escolhe(W,vz,f/100),taxa=1-vz/U;
+  let h=`<p style="margin:0"><b>Escolha para o próximo pedaço:</b> ${fmt(r)} Mb/s, ${W.some(x=>x<=f/100*vz)?`a maior versão que cabe em ${fmt(f)}% de ${fmt(vz)} Mb/s (${fmt(f/100*vz)} Mb/s)`:"a menor versão, porque nenhuma cabe na vazão com essa folga"}.</p>
+<p style="margin:6px 0 0"><b>Mantendo ${fmt(U)} Mb/s:</b> chegam ${fmt(vz)} ÷ ${fmt(U)} = ${fmt(vz/U)} s de vídeo por segundo e 1 s é consumido. `;
+  h+=taxa>0?`O buffer cai <b>${fmt(taxa,3)} s por segundo</b> e, com ${fmt(B)} s, se esgota em <b>${fmt(B/taxa,1)} s</b>.${r<U?` O player troca para ${fmt(r)} Mb/s antes disso.`:""}</p>`:`O buffer <span class="ok">não esvazia</span>${taxa<0?`: ganha ${fmt(-taxa,3)} s por segundo, até o limite que o player usa`:""}.</p>`;
+  if(seq.length){const s=serie(W,f/100,seq,S,B,vz);
+   h+=`<div class="tw" style="margin-top:6px"><table><tr><th>Pedaço</th><th>Vazão medida antes</th><th>Versão</th><th>Vazão real</th><th>Download</th><th>Travou</th><th>Buffer depois</th></tr>${s.L.map(x=>`<tr><td>${x.i}</td><td>${fmt(x.med)}</td><td>${fmt(x.r)}</td><td>${fmt(x.v)}</td><td>${fmt(x.dl,2)} s</td><td class="${x.falta>0?"ruim":""}">${x.falta>0?fmt(x.falta,2)+" s":"—"}</td><td>${fmt(x.B,2)} s</td></tr>`).join("")}</table></div>
+<p style="margin:6px 0 0">${s.trav>0?`<span class="ruim">A imagem travou ${fmt(s.trav,2)} s no total.</span>`:'<span class="ok">A imagem não travou.</span>'} Cada pedaço tem ${fmt(S)} s; a versão de cada um é escolhida pela vazão medida no pedaço anterior.</p>`}
+  o.innerHTML=h};
+ ["aV","aZ","aU","aB","aF","aQ","aS"].forEach(i=>$(i).oninput=D);
+ document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const u=b.dataset.a.split("|");["aV","aZ","aU","aB","aF","aQ","aS"].forEach((i,k)=>$(i).value=u[k]);D()});
+ document.querySelector("[data-a]").click();
+ /* 3 */
+ const P=()=>{const o=$("pOut"),E=[],F=num($("pF").value,0.001,1e9),N=int($("pN").value,1,1e7),us=num($("pS").value,0.001,1e7),dm=num($("pD").value,0.001,1e7),ui=num($("pU").value,0,1e7);
+  if(F===null)E.push("Arquivo: de 0,001 a 1.000.000.000 Mbit.");if(N===null)E.push("Pares: inteiro de 1 a 10.000.000.");if(us===null)E.push("Upload do servidor: de 0,001 a 10.000.000 Mb/s.");if(dm===null)E.push("Menor download: de 0,001 a 10.000.000 Mb/s.");if(ui===null)E.push("Upload de cada par: de 0 a 10.000.000 Mb/s.");
+  if(E.length){o.innerHTML=erro(E);return}
+  const r=dist(F,N,us,dm,ui),ncs=["o servidor enviando N cópias","o download mais lento"],np=["o servidor enviando uma cópia","o download mais lento","o envio somado de servidor e pares"],ic=r.cs.indexOf(r.Dcs),ip=r.p.indexOf(r.Dp);
+  const linhas=[1,10,100,1000,10000].map(n=>{const x=dist(F,n,us,dm,ui);return`<tr${n===N?' style="font-weight:700"':""}><td>${fmt(n,0)}</td><td>${fmt(x.Dcs,1)} s</td><td>${fmt(x.Dp,1)} s</td></tr>`}).join("");
+  o.innerHTML=`<p style="margin:0"><b>Cliente-servidor:</b> máx(${fmt(N,0)} × ${fmt(F)} ÷ ${fmt(us)}; ${fmt(F)} ÷ ${fmt(dm)}) = máx(${r.cs.map(x=>fmt(x,1)).join("; ")}) = <b>${fmt(r.Dcs,1)} s</b>. Limite: ${ncs[ic]}.</p>
+<p style="margin:6px 0 0"><b>P2P:</b> máx(${fmt(F)} ÷ ${fmt(us)}; ${fmt(F)} ÷ ${fmt(dm)}; ${fmt(N,0)} × ${fmt(F)} ÷ (${fmt(us)} + ${fmt(N,0)} × ${fmt(ui)})) = máx(${r.p.map(x=>fmt(x,1)).join("; ")}) = <b>${fmt(r.Dp,1)} s</b>. Limite: ${np[ip]}.</p>
+<div class="tw" style="margin-top:6px"><table><tr><th>Pares</th><th>Cliente-servidor</th><th>P2P</th></tr>${linhas}</table></div>
+<p style="margin:6px 0 0">${ui===0?'<span class="med">Sem upload dos pares, o P2P vira cliente-servidor.</span>':r.Dp<r.Dcs?`O P2P é <b>${fmt(r.Dcs/r.Dp,1)} vezes</b> mais rápido neste cenário.`:"Com estes números, os dois empatam."}</p>`};
+ ["pF","pN","pS","pD","pU"].forEach(i=>$(i).oninput=P);
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const u=b.dataset.p.split("|");["pF","pN","pS","pD","pU"].forEach((i,k)=>$(i).value=u[k]);P()});
+ document.querySelector("[data-p]").click()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 10.2 — Cache, CDN, streaming e P2P",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 10 · CCST 1.4; DASH e P2P além do CCNA · Conteúdo da aula e um teste local de cookies, ETag e faixas de bytes",
+deck:window.DECK,
+mapa:{centro:["Conteúdo perto do usuário"],ramos:[["Cookies",["Set-Cookie","Cookie","Max-Age","HttpOnly","LGPD"]],["Cache",["navegador","proxy","CDN","Cache-Control"]],["Validação",["Last-Modified","ETag","304"]],["Streaming",["pedaços","manifesto","buffer","vazão"]],["CDN",["DNS","anycast","ECS","IXP"]],["P2P",["upload dos pares","mais raro primeiro","olho por olho"]]]},
+anim:{html:`<div class="card"><h2>Cache no enlace de acesso</h2>
+<div class="form"><label for="kL">Enlace de acesso (Mb/s)</label><input id="kL" inputmode="decimal">
+<label for="kR">Pedidos por segundo</label><input id="kR" inputmode="decimal">
+<label for="kT">Tamanho médio do objeto (Mbit)</label><input id="kT" inputmode="decimal">
+<label for="kA">Acertos no cache (%)</label><input id="kA" inputmode="decimal">
+<label for="kI">Tempo pela Internet (ms)</label><input id="kI" inputmode="decimal">
+<label for="kC">Tempo no cache (ms)</label><input id="kC" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-k="100|90|1|0|300|10">10.2.1, sem cache</button><button class="btn sec" data-k="100|90|1|40|300|10">10.2.1, 40% de acertos</button><button class="btn sec" data-k="100|120|1|0|300|10">120 pedidos/s, sem cache</button></div>
+<div class="reco" id="kOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">O terceiro atalho muda só a taxa de pedidos do Exemplo 10.2.1, para mostrar o enlace saturado. Os 0,8 da última linha são só uma referência de folga.</p></div>
+<div class="card"><h2>Player adaptativo</h2>
+<div class="form"><label for="aV">Versões (Mb/s)</label><input id="aV" inputmode="decimal">
+<label for="aZ">Vazão medida (Mb/s)</label><input id="aZ" inputmode="decimal">
+<label for="aU">Versão em reprodução (Mb/s)</label><input id="aU" inputmode="decimal">
+<label for="aB">Buffer (s de vídeo)</label><input id="aB" inputmode="decimal">
+<label for="aF">Folga do player (%)</label><input id="aF" inputmode="decimal">
+<label for="aQ">Vazões seguintes (Mb/s)</label><input id="aQ" inputmode="decimal" placeholder="opcional, uma por pedaço">
+<label for="aS">Duração do pedaço (s)</label><input id="aS" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-a="1;3;6|4,5|3|20|80||4">10.2.2, vazão de 4,5</button><button class="btn sec" data-a="1;3;6|2|3|20|80||4">10.2.2, queda para 2</button><button class="btn sec" data-a="1;3;6|4,5|3|20|80|4,5 4,5 2 2 2 2 2 2 4,5 4,5|4">Pedaço a pedaço</button><button class="btn sec" data-a="1;3;6|4,5|3|4|100|4,5 1 1 1 1 4,5|4">Buffer curto, sem folga</button></div>
+<div class="reco" id="aOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Modelo didático: o player escolhe a maior versão que cabe na folga da última vazão medida. A folga é uma escolha de cada player; 80% é só um valor de exemplo, compatível com o Exemplo 10.2.2. Os players reais usam regras próprias.</p></div>
+<div class="card"><h2>Cliente-servidor × P2P</h2>
+<div class="form"><label for="pF">Arquivo (Mbit)</label><input id="pF" inputmode="decimal">
+<label for="pN">Pares (N)</label><input id="pN" inputmode="numeric">
+<label for="pS">Upload do servidor (Mb/s)</label><input id="pS" inputmode="decimal">
+<label for="pD">Menor download (Mb/s)</label><input id="pD" inputmode="decimal">
+<label for="pU">Upload de cada par (Mb/s)</label><input id="pU" inputmode="decimal"></div>
+<div class="ops"><button class="btn sec" data-p="1000|100|100|20|5">10.2.3</button><button class="btn sec" data-p="1000|10|100|20|5">10.2.3 com 10 pares</button><button class="btn sec" data-p="1000|100|100|20|0">Pares sem upload</button></div>
+<div class="reco" id="pOut" aria-live="polite"></div>
+<p class="muted" style="margin:6px 0 0">Os valores são limites mínimos teóricos: o tempo real é maior. Os dois últimos atalhos variam um dado do Exemplo 10.2.3.</p></div>`,init:initAnim},
+info:`<div class="card"><h2>Cache-Control</h2><table><tr><td class="mono">max-age=N</td><td>vale N segundos</td></tr><tr><td class="mono">no-cache</td><td>guarda, mas revalida antes</td></tr><tr><td class="mono">no-store</td><td>não guarda nada</td></tr><tr><td class="mono">private</td><td>só o cache do usuário</td></tr></table></div>
+<div class="card"><h2>Validação</h2><table><tr><td class="mono">Last-Modified</td><td class="mono">If-Modified-Since</td></tr><tr><td class="mono">ETag</td><td class="mono">If-None-Match</td></tr><tr><td>Não mudou</td><td>304 (GET, HEAD); 412 nos outros</td></tr></table></div>
+<div class="card"><h2>Cookies</h2><table><tr><td class="mono">Set-Cookie</td><td>servidor → navegador</td></tr><tr><td class="mono">Cookie</td><td>navegador → servidor</td></tr><tr><td class="mono">Max-Age</td><td>vida em segundos</td></tr><tr><td class="mono">HttpOnly</td><td>só requisições HTTP</td></tr></table></div>
+<div class="card"><h2>Fórmulas</h2><table><tr><td>Intensidade</td><td>tráfego ÷ enlace</td></tr><tr><td>Buffer</td><td>cai 1 − vazão ÷ taxa por segundo</td></tr><tr><td>Cliente-servidor</td><td>máx(NF/u<sub>s</sub>, F/d<sub>mín</sub>)</td></tr><tr><td>P2P</td><td>máx(F/u<sub>s</sub>, F/d<sub>mín</sub>, NF/(u<sub>s</sub>+Σu<sub>i</sub>))</td></tr></table></div>`,
+sim:{titulo:"Simulação: cache, vídeo e CDN",intro:"Escolha a melhor resposta.",fim:"Conteúdo perto do usuário economiza enlace e tempo.",casos:[
+{p:"📈 Enlace de acesso a 90% em horário de pico.",o:["Avaliar um cache local","Trocar todos os switches"],c:0,e:"Exemplo 10.2.1."},
+{p:"📺 O vídeo alterna entre alta e baixa qualidade.",o:["Medir a vazão no caminho","Reinstalar o player"],c:0,e:"O player adapta."},
+{p:"🔁 O log mostra muitos 304.",o:["Revalidações: a cache funciona","Downloads repetidos"],c:0,e:"304 não tem corpo."},
+{p:"👤 Usuário viu a página de outro.",o:["Cache guardando conteúdo pessoal","Falha de DNS"],c:0,e:"Use no-store ou private."},
+{p:"🌎 Um usuário com DNS público cai num servidor distante.",o:["A CDN vê o resolvedor, não o usuário","O anycast falhou"],c:0,e:"ECS ajuda."},
+{p:"🧭 Dois resolvedores dão IPs diferentes ao mesmo site.",o:["Normal com CDN","Envenenamento de DNS certo"],c:0,e:"A CDN responde por região."},
+{p:"💻 Atualizar 500 PCs sem saturar o enlace.",o:["Cache local ou entrega entre pares","Mais banda, sempre"],c:0,e:"P2P e cache."},
+{p:"🍪 O login some a cada nova página.",o:["O cookie não está sendo devolvido","O TCP está lento"],c:0,e:"Sem Cookie, sem sessão."}]},
+quiz:[
+{p:"Cabeçalho com que o servidor cria um cookie:",o:["Set-Cookie","Cookie","Cache-Control"],c:0,e:"O navegador devolve o valor no cabeçalho Cookie."},
+{p:"no-store significa:",o:["Nenhum cache pode guardar","Guardar e revalidar","Guardar por 1 hora"],c:0,e:"Quem guarda e pergunta antes de usar é o no-cache."},
+{p:"Pergunta condicional baseada em ETag:",o:["If-None-Match","If-Modified-Since","Range"],c:0,e:"If-Modified-Since usa a data; If-None-Match usa a etiqueta."},
+{p:"Objeto não mudou, pedido GET condicional:",o:["304","200","412"],c:0,e:"304 vem sem corpo: a cópia guardada vale."},
+{p:"90 Mb/s num enlace de 100 Mb/s, 40% de acertos:",o:["Intensidade 0,54","Intensidade 0,9","Intensidade 0,4"],c:0,e:"Só 60% saem pelo enlace: 0,6 × 90 = 54 Mb/s."},
+{p:"Quem escolhe a taxa no DASH:",o:["O cliente","O servidor","O roteador"],c:0,e:"O cliente mede a vazão e o buffer a cada pedaço."},
+{p:"Manifesto do HLS:",o:[".m3u8",".mpd",".mp4"],c:0,e:"O .mpd é o do DASH."},
+{p:"A CDN, pelo DNS, vê o endereço:",o:["Do resolvedor recursivo","Do usuário sempre","Do roteador do usuário"],c:0,e:"Com a extensão ECS, o resolvedor informa parte do endereço do cliente."},
+{p:"No P2P, a capacidade de envio:",o:["Cresce com os pares","É só a do servidor","Cai com os pares"],c:0,e:"Cada par que chega também envia."},
+{p:"Exemplo 10.2.3, P2P:",o:["≈ 167 s","1.000 s","50 s"],c:0,e:"100.000 Mbit ÷ (100 + 500) Mb/s ≈ 167 s."}],
+flash:[["Cookie","Estado sobre HTTP sem estado."],["Max-Age","Vida do cookie, em segundos."],["HttpOnly","Cookie só nas requisições HTTP."],["max-age","Cópia vale N segundos."],["no-cache","Guarda, mas revalida."],["no-store","Não guarda nada."],["private","Só o cache do usuário."],["ETag","Etiqueta da versão do objeto."],["304","A cópia vale; sem corpo."],["Intensidade","Tráfego ÷ capacidade."],["DASH e HLS","Pedaços, manifesto, o cliente escolhe."],["Buffer","Cai 1 − vazão ÷ taxa por segundo."],["CDN pelo DNS","Vê o resolvedor, não o usuário."],["ECS","Resolvedor informa parte do IP do cliente."],["P2P","Pares também enviam."]],
+pratica:{aba:"Cookies, ETag e faixas",html:`<div class="card"><h2>Cache e estado num servidor local</h2>
+<p class="aviso"><b>Medido:</b> Windows 11, Python 3.14.7 e curl 8.23.0, servidores em 127.0.0.1, em 17/12/2026. O servidor de teste (<span class="mono">servidor_teste.py</span>, na pasta desta aula) foi escrito para a aula e envia os cabeçalhos mostrados. O comportamento do curl e do servidor simples do Python é o real.</p>
+<p><b>No Windows PowerShell, digite <span class="mono">curl.exe</span>:</b> lá, <span class="mono">curl</span> sozinho é um apelido do <span class="mono">Invoke-WebRequest</span>, que tem outras opções.</p>
+<ol class="passos"><li>Numa janela, na pasta da aula: <span class="mono">python servidor_teste.py</span>. Use outra janela para os pedidos.</li>
+<li>Peça a área restrita sem cookie e depois faça o login, guardando o cookie: <span class="mono">curl.exe -i http://127.0.0.1:8021/painel</span> e <span class="mono">curl.exe -i -c cookies.txt http://127.0.0.1:8021/login</span>.</li>
+<li>Peça a área restrita devolvendo o cookie: <span class="mono">curl.exe -i -b cookies.txt http://127.0.0.1:8021/painel</span>.</li>
+<li>Peça <span class="mono">/estatico</span> e repita o pedido com a etiqueta. No PowerShell, as aspas da ETag vão com barra: <span class="mono">curl.exe -i -H 'If-None-Match: \\"v1\\"' http://127.0.0.1:8021/estatico</span>.</li>
+<li>Numa pasta com um arquivo de 10.240 bytes, rode <span class="mono">python -m http.server 8022 --bind 127.0.0.1</span> e peça uma faixa: <span class="mono">curl.exe -i -r 0-1023 http://127.0.0.1:8022/video.bin</span>.</li></ol>
+<details><summary>Resultado medido</summary><div class="tw"><table><tr><th>Pedido</th><th>Resposta</th><th>O que mostra</th></tr>
+<tr><td>Área restrita sem cookie</td><td><span class="mono">401 Unauthorized</span></td><td>sem estado, o servidor não sabe quem é</td></tr>
+<tr><td>Login</td><td><span class="mono">Set-Cookie: sessao=abc123; Path=/; HttpOnly; Max-Age=600</span></td><td>o curl gravou o cookie com a marca <span class="mono">#HttpOnly_</span> e o vencimento 600 s à frente</td></tr>
+<tr><td>Área restrita com <span class="mono">-b</span></td><td><span class="mono">200 OK</span>, "cookie recebido: sessao=abc123"</td><td>o cookie voltou no cabeçalho <span class="mono">Cookie</span></td></tr>
+<tr><td>Objeto estático</td><td><span class="mono">200</span> com <span class="mono">ETag: "v1"</span> e <span class="mono">Cache-Control: max-age=3600</span></td><td>pode ser guardado por 1 hora</td></tr>
+<tr><td>Mesmo objeto com <span class="mono">If-None-Match: "v1"</span></td><td><span class="mono">304 Not Modified</span>, sem corpo</td><td>a cópia vale</td></tr>
+<tr><td>Faixa 0-1023 no <span class="mono">http.server</span></td><td><span class="mono">200 OK</span>, <span class="mono">Content-Length: 10240</span></td><td>o servidor ignorou o <span class="mono">Range</span> e mandou o arquivo inteiro; o mesmo com 4096- e com uma faixa além do fim</td></tr></table></div>
+<p style="margin:6px 0 0">Um servidor que atende faixas responderia <b>206 Partial Content</b> (ou <b>416</b> para uma faixa impossível) e anunciaria o suporte com <span class="mono">Accept-Ranges</span> (RFC 9110). O <span class="mono">http.server</span> não fez nenhuma das três coisas.</p></details>
+<details><summary>Desafio</summary><p>Consulte o mesmo nome de um grande site em dois resolvedores diferentes (<span class="mono">nslookup &lt;nome&gt; &lt;resolvedor&gt;</span>) e compare os endereços. Não foi medido aqui: anote se vieram diferentes e explique por quê.</p></details>
+<h3>Critério de aprovação</h3><p>A tabela "pedido → cabeçalho → efeito" com o cookie (gravado e devolvido), o 304 por ETag e o pedido de faixa, e a explicação de por que o <span class="mono">http.server</span> devolveu 200.</p></div>`}
+});
+</script>
+</body>
+</html>

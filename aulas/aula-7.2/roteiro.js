@@ -1,0 +1,22 @@
+/* Roteiro da videoaula 7.2: uma lista de frases por slide. É a legenda e, por ferramentas/falado.cjs, o texto da narração.
+   Mudou uma frase? O áudio daquele slide precisa ser gerado de novo. */
+(function(r){const R=[
+["Olá! Um enlace novo, dez vezes mais rápido, e ninguém usa. É um chamado clássico, e a resposta está no custo.","Nesta aula, você vai fazer a conta que o roteador faz.","Vai descobrir por que a configuração padrão engana, e o que acontece quando dois caminhos empatam."],
+["Pense numa viagem entre cidades.","Cada trecho tem um pedágio: é o custo da interface de saída.","Você vai primeiro à cidade mais barata e, dali, vê se surgiu um caminho melhor.","O limite da comparação: no OSPF, a ida e a volta podem ter preços diferentes."],
+["O algoritmo de Dijkstra tem quatro passos.","A origem vale zero, e todos os outros começam no infinito.","Fixe o nó livre mais próximo.","Olhe os vizinhos dele: ficou mais barato por aqui? Atualize, e anote de onde veio.","Repita até acabar. Se houver empate, tanto faz a ordem."],
+["Esta é a rede do nosso exemplo.","O número em cada enlace é o custo.","Queremos o caminho mais barato do R1 até cada roteador."],
+["Vamos rodar.","Do R1, vemos o R2 a quatro e o R3 a um. O mais próximo é o R3.","Por ele, o R2 cai para três: melhorou.","Fixado o R2, o R4 cai de nove para oito.","Depois, o R5 fica em dez, e o R6, em doze.","Em negrito está sempre o próximo a fixar."],
+["Este é o resultado, desenhado.","O R3 custa um, e o R2, três, passando pelo R3.","Depois vêm R4, R5 e R6.","Repare: o enlace direto entre R1 e R2 ficou parado."],
+["E o que vai para a tabela de rotas?","Volte pela cadeia de anteriores, do destino até a origem.","O vizinho do R1 nessa cadeia é o R3: é o primeiro salto.","Não é o desenho que decide o caminho, é o custo."],
+["De onde vem o custo? É a referência dividida pela banda da interface.","A referência padrão é cem megabits por segundo: uma interface dessa velocidade custa um.","A conta é arredondada para baixo, e o mínimo é um; então tudo acima disso custa igual.","Com uma referência maior, cada velocidade ganha um custo diferente."],
+["O custo do caminho é a soma das interfaces de saída.","Dez para sair do R1, dez para sair do R2.","E mais cem da rede de destino: cento e vinte no total.","A interface de entrada não conta. Por isso, a ida e a volta podem ser diferentes."],
+["Agora dá para entender o chamado do começo.","Com a referência padrão, dois enlaces rápidos somam dois, e o enlace lento e direto custa um. Vence o lento.","Com a referência maior, os rápidos somam vinte, contra cem. Vence o caminho certo."],
+["Há três formas de ajustar.","A primeira muda a referência, e precisa ser igual em todos os roteadores.","A segunda muda a banda usada na conta, mas não a velocidade do enlace.","A terceira define o custo diretamente.","Se você mudar num roteador só, a ida e a volta podem se separar."],
+["E quando dois caminhos custam o mesmo? O OSPF usa os dois.","A primeira conversa segue sempre por um lado.","A segunda pode ir pelo outro.","Mas um download sozinho é uma conversa só: ele não fica mais rápido."],
+["Por que o custo não considera a carga do enlace?","Se considerasse, o tráfego fugiria para o caminho livre.","Esse caminho lotaria.","E o tráfego voltaria, sem parar.","Isso se chama oscilação. Por isso, o custo do OSPF é fixo, e o ajuste é manual."],
+["No laboratório, fizemos os dois caminhos empatarem.","Por R2, dez mais dez, mais mil da rede local, que aqui está a cem megabits: mil e vinte.","No direto, ajustamos o custo para vinte: também mil e vinte.","Com o empate exato, o R1 instalou os dois próximos saltos."],
+["Do sintoma à causa.","O enlace rápido fica parado: confira a referência.","Ida por um lado e volta por outro: a referência está diferente entre os roteadores.","O comando de banda não fez efeito: veja a interface, ou um custo manual.","Os dois caminhos não aparecem: as somas não são iguais."],
+["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
+["Vamos recapitular.","Dijkstra fixa o mais próximo, atualiza os vizinhos e repete.","O custo é a referência dividida pela banda.","Use a mesma referência em todos os roteadores.","Custos iguais dividem o tráfego por conversa.","Na próxima aula, vamos ver como os roteadores se tornam vizinhos. Até lá!"]
+];
+if(typeof module!=="undefined")module.exports={R};else r.ROTEIRO={R}})(this);

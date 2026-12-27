@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aula 5.1 · Experiência multimídia</title>
+<link rel="stylesheet" href="../_motor/motor.css">
+<link rel="stylesheet" href="../_motor/deck.css">
+<script>{const t=new URLSearchParams(location.search).get("tema");if(t==="claro"||t==="escuro")document.documentElement.dataset.tema=t}</script>
+<style>
+.reco{border-radius:10px;padding:12px;background:var(--pri2);margin-top:8px}
+.ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ops select,.ops input{font:inherit;padding:3px 5px;border-radius:6px;max-width:100%}
+.ok{color:#16a34a;font-weight:700}.ruim{color:#dc2626;font-weight:700}.med{color:#d97706;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.cmd{font:13px ui-monospace,Consolas,monospace;background:#0b1220;color:#e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.form input,.form select{font:13px ui-monospace,Consolas,monospace;padding:3px 5px;border-radius:6px;max-width:100%;box-sizing:border-box}
+.hex{font:13px ui-monospace,Consolas,monospace;display:grid;grid-template-columns:auto repeat(4,auto);gap:3px 8px;justify-content:start;margin-top:8px}
+.hex span{padding:1px 3px;border-radius:3px}
+.f-v{background:#c7d2fe;color:#111}.f-tc{background:#fbcfe8;color:#111}.f-fl{background:#fde68a;color:#111}.f-pl{background:#bbf7d0;color:#111}.f-nh{background:#fed7aa;color:#111}.f-hl{background:#bae6fd;color:#111}.f-s{background:#e9d5ff;color:#111}.f-d{background:#d9f99d;color:#111}
+.leg{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;margin-top:6px}
+.campos4{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.campos4 .btn{font-size:13px;padding:5px 8px}
+.passos{margin:8px 0 0;padding-left:22px}.passos li{margin:6px 0}
+</style>
+</head>
+<body>
+<script src="../_motor/motor.js"></script>
+<script src="../_motor/deck.js"></script>
+<script src="aula.js"></script>
+<script src="roteiro.js"></script>
+<script src="tempos.js"></script>
+<script src="figuras.js"></script>
+<script src="telas.js"></script>
+<script src="abas.js"></script>
+<script>
+/* ---------- utilidades IPv6 ---------- */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function v6(s){s=String(s).trim().toLowerCase();if(!s||/[^0-9a-f:]/.test(s))return null;const d=s.split("::");if(d.length>2)return null;
+ const sp=x=>x===""?[]:x.split(":");const a=sp(d[0]),b=d.length===2?sp(d[1]):[];
+ if([...a,...b].some(g=>!/^[0-9a-f]{1,4}$/.test(g)))return null;const fal=8-a.length-b.length;
+ if(d.length===1&&a.length!==8)return null;if(d.length===2&&fal<1)return null;
+ return [...a,...Array(d.length===2?fal:0).fill("0"),...b].map(g=>parseInt(g,16))}
+function comprime(g){let bi=-1,bl=0;for(let i=0;i<8;){if(g[i]===0){let j=i;while(j<8&&g[j]===0)j++;if(j-i>bl&&j-i>1){bi=i;bl=j-i}i=j}else i++}
+ const h=g.map(x=>x.toString(16));if(bi<0)return h.join(":");return h.slice(0,bi).join(":")+"::"+h.slice(bi+bl).join(":")}
+const NH={0:"salto a salto (extensão)",6:"TCP",17:"UDP",41:"IPv6 encapsulado",43:"roteamento (extensão)",44:"fragmento (extensão)",50:"ESP, IPsec cifragem (extensão)",51:"AH, IPsec autenticação (extensão)",58:"ICMPv6",59:"sem próximo cabeçalho",60:"opções de destino (extensão)"};
+const PRE={ping:{tc:"0",fl:"00000",pl:"64",nh:"58",hl:"63",s:"2001:db8:acad:1::10",d:"2001:db8:acad:2::20"},
+ tcp:{tc:"0",fl:"6b1f2",pl:"40",nh:"6",hl:"64",s:"2001:db8:acad:1::10",d:"2001:db8:acad:2::20"},
+ frag:{tc:"0",fl:"00000",pl:"1448",nh:"44",hl:"64",s:"2001:db8:acad:1::10",d:"2001:db8:acad:2::20"},
+ ll:{tc:"0",fl:"00000",pl:"32",nh:"58",hl:"255",s:"fe80::1",d:"ff02::1"}};
+
+/* ---------- campos do IPv4 ---------- */
+const C4=[["Versão","fica","Continua, com o valor 6. É o único campo na mesma posição: os primeiros 4 bits dizem ao receptor qual cabeçalho ler."],
+["Tamanho do cabeçalho (IHL)","sai","Some: o cabeçalho IPv6 tem sempre 40 B, então não há o que informar."],
+["Tipo de serviço (DSCP + ECN)","renomeia","Vira <b>classe de tráfego</b>, com os mesmos 8 bits e o mesmo uso: prioridade (QoS) e aviso de congestionamento."],
+["Comprimento total","renomeia","Vira <b>comprimento da carga</b>: conta só o que vem depois dos 40 B do cabeçalho fixo (os cabeçalhos de extensão entram na conta)."],
+["Identificação","extensao","Vai para o <b>cabeçalho de fragmento</b> (próximo cabeçalho 44), e só quando a origem precisa fragmentar. Lá, ela tem 32 bits."],
+["Flags","extensao","O \"não fragmentar\" deixa de existir: roteadores nunca fragmentam. O \"mais fragmentos\" vai para o cabeçalho de fragmento."],
+["Deslocamento do fragmento","extensao","Vai para o cabeçalho de fragmento."],
+["TTL","renomeia","Vira <b>limite de saltos</b>: mesmos 8 bits, mesma regra (cada roteador tira 1; em 0, descarta). O nome novo admite o que o TTL sempre foi: contador de saltos."],
+["Protocolo","renomeia","Vira <b>próximo cabeçalho</b>: pode apontar para o transporte (6, 17, 58) ou para um cabeçalho de extensão."],
+["Checksum do cabeçalho","sai","Some. O FCS do enlace e o checksum do transporte (obrigatório no UDP sobre IPv6) cobrem os erros, e os roteadores não precisam mais refazer a conta a cada salto."],
+["Origem / destino","fica","Continuam, com 128 bits cada: 32 dos 40 B do cabeçalho."],
+["Opções","extensao","Saem do cabeçalho fixo e viram <b>cabeçalhos de extensão</b> encadeados. A maioria só é lida no destino, o que poupa os roteadores do caminho."]];
+const NOVO=["Rótulo de fluxo","novo","Não existe no IPv4. Com 20 bits, marca os pacotes de um mesmo fluxo para que os roteadores os tratem igual e distribuam carga sem olhar portas TCP ou UDP (RFC 6437)."];
+
+function initAnim(){const $=id=>document.getElementById(id);
+ /* --- Monte o cabeçalho --- */
+ const F=["hTc","hFl","hPl","hNh","hHl","hS","hD"];
+ const monta=()=>{const o=$("hOut"),e=[];const num=(id,max,hex)=>{const v=$(id).value.trim();const ok=hex?/^[0-9a-f]{1,5}$/i.test(v):/^\d+$/.test(v);if(!ok)return null;const n=hex?parseInt(v,16):+v;return n<=max?n:null};
+  const tc=num("hTc",255),fl=num("hFl",0xFFFFF,1),pl=num("hPl",65535),nh=num("hNh",255),hl=num("hHl",255),s=v6($("hS").value),d=v6($("hD").value);
+  if(tc===null)e.push("Classe de tráfego: 0 a 255 (8 bits).");if(fl===null)e.push("Rótulo de fluxo: até 5 dígitos hexadecimais, 00000 a fffff (20 bits).");
+  if(pl===null)e.push("Comprimento da carga: 0 a 65535 (16 bits).");if(nh===null)e.push("Próximo cabeçalho: 0 a 255 (8 bits).");if(hl===null)e.push("Limite de saltos: 0 a 255 (8 bits).");
+  if(!s)e.push("Origem: endereço IPv6 inválido (8 grupos de até 4 dígitos hexadecimais, com no máximo um ::).");if(!d)e.push("Destino: endereço IPv6 inválido.");
+  if(e.length){$("hHex").innerHTML="";$("hWs").textContent="";o.innerHTML=e.map(x=>`<span class="ruim">✖</span> ${esc(x)}`).join("<br>");return}
+  const B=[0x60|(tc>>4),((tc&15)<<4)|(fl>>16),(fl>>8)&255,fl&255,pl>>8,pl&255,nh,hl];s.forEach(g=>B.push(g>>8,g&255));d.forEach(g=>B.push(g>>8,g&255));
+  const cls=i=>i<1?"f-v":i<8?(i===1?"f-tc":i<4?"f-fl":i<6?"f-pl":i===6?"f-nh":"f-hl"):i<24?"f-s":"f-d";
+  const h2=x=>x.toString(16).padStart(2,"0");let html="";for(let r=0;r<10;r++){html+=`<span style="opacity:.6">${String(r*4).padStart(2,"0")}</span>`;for(let c=0;c<4;c++){const i=r*4+c;html+=`<span class="${i===0?"f-v":i===1?"f-tc":cls(i)}" title="byte ${i}">${h2(B[i])}</span>`}}
+  $("hHex").innerHTML=html;
+  const nome=NH[nh]||"outro protocolo";
+  $("hWs").textContent=`Internet Protocol Version 6, Src: ${comprime(s)}, Dst: ${comprime(d)}\n    0110 .... = Version: 6\n    Traffic Class: 0x${h2(tc)}\n    Flow Label: 0x${fl.toString(16).padStart(5,"0")}\n    Payload Length: ${pl}\n    Next Header: ${nome} (${nh})\n    Hop Limit: ${hl}`;
+  const m=[`Pacote inteiro: 40 + ${pl} = <b>${40+pl} B</b>.`];
+  m.push(`O byte 0 é <span class="mono">${h2(B[0])}</span>: o primeiro dígito, 6, é a versão; o segundo já é o começo da classe de tráfego. Os bytes 1 a 3 misturam o fim da classe com o rótulo de fluxo, porque os campos não se alinham a bytes.`);
+  if(40+pl>1500)m.push(`<span class="med">Maior que 1500 B:</span> num Ethernet comum não passa. A origem teria de fragmentar (cabeçalho 44), porque nenhum roteador fragmenta.`);
+  if(pl===0)m.push(`<span class="med">Carga 0:</span> só faz sentido com próximo cabeçalho 59 (nada a seguir) ou em jumbogramas, além deste curso.`);
+  if(hl===0)m.push(`<span class="ruim">Limite de saltos 0:</span> o primeiro roteador descarta e devolve um ICMPv6 "tempo excedido".`);
+  else if(hl===1)m.push(`Limite 1: o pacote não passa de nenhum roteador; só chega a vizinhos do mesmo enlace.`);
+  if(nh===44)m.push(`Próximo cabeçalho 44: logo depois dos 40 B vem o cabeçalho de fragmento (8 B), que carrega a identificação e o deslocamento que no IPv4 ficavam no cabeçalho fixo.`);
+  else if(NH[nh]&&/extensão/.test(NH[nh]))m.push(`Próximo cabeçalho ${nh}: vem um cabeçalho de extensão, e é ele que dirá o transporte.`);
+  else if(!NH[nh])m.push(`<span class="med">Valor ${nh}:</span> fora da lista desta página; consulte o registro de números de protocolo da IANA.`);
+  if(s[0]>>8===0xff)m.push(`<span class="ruim">Origem multicast (ff..):</span> não é permitida; um pacote só pode sair de um endereço de uma interface.`);
+  if(s[0]===0xfe80||d[0]===0xfe80)m.push(`Endereço fe80::: link-local, válido só no enlace (aula 5.2). Pacotes com ele não passam de roteadores.`);
+  if(d[0]>>8===0xff)m.push(`Destino ff..: multicast, no lugar do broadcast do IPv4.`);
+  o.innerHTML=m.join("<br>")};
+ F.forEach(i=>$(i).oninput=monta);
+ document.querySelectorAll("[data-pre]").forEach(b=>b.onclick=()=>{const p=PRE[b.dataset.pre];$("hTc").value=p.tc;$("hFl").value=p.fl;$("hPl").value=p.pl;$("hNh").value=p.nh;$("hHl").value=p.hl;$("hS").value=p.s;$("hD").value=p.d;monta()});
+ monta();
+ /* --- Para onde foi cada campo --- */
+ const ROT={fica:['ok',"Ficou"],renomeia:['med',"Mudou de nome"],sai:['ruim',"Saiu"],extensao:['med',"Foi para um cabeçalho de extensão"],novo:['ok',"Novo no IPv6"]};
+ $("c4").innerHTML=[...C4,NOVO].map((c,i)=>`<button class="btn sec" data-c="${i}">${esc(c[0])}</button>`).join("");
+ $("c4").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const c=[...C4,NOVO][+b.dataset.c],r=ROT[c[1]];$("c4Out").innerHTML=`<b>${esc(c[0])}</b> · <span class="${r[0]}">${r[1]}</span><br>${c[2]}`});
+ const cont=k=>C4.filter(c=>c[1]===k).length;
+ $("c4Res").textContent=`Dos ${C4.length} itens do IPv4: ${cont("fica")} ficaram, ${cont("renomeia")} mudaram de nome, ${cont("sai")} saíram e ${cont("extensao")} foram para extensões. O IPv6 trouxe 1 campo novo.`;
+ /* --- Atravesse o túnel --- */
+ const tun=()=>{const mt=$("tMtu").value.trim(),bl=$("tBl").value,o=$("tOut");
+  if(!/^\d+$/.test(mt)||+mt<576||+mt>9216){o.innerHTML='<span class="ruim">MTU inválido.</span> Use de 576 a 9216 bytes.';$("tPassos").innerHTML="";return}
+  const m=+mt,cabe=m-20;const P=[
+   ["PC-A → R1","só IPv6","—",`2001:db8:acad:1::10 → 2001:db8:acad:2::20, limite de saltos <b>64</b>`,"R1 consulta a rota IPv6 e escolhe a interface tunnel 0."],
+   ["R1 → R2","IPv4 + IPv6 dentro",`192.0.2.1 → 198.51.100.4, protocolo <b>41</b>, TTL <b>t</b>`,"limite de saltos <b>63</b> (o R1 já tirou 1)","O R1 é a entrada do túnel: monta o IPv4 de fora."],
+   ["R2 → R3","IPv4 + IPv6 dentro",`o mesmo, TTL <b>t − 1</b>`,"63 (ninguém mexe)","R2 lê só o IPv4. Não sabe que há IPv6 dentro."],
+   ["R3 → R4","IPv4 + IPv6 dentro",`o mesmo, TTL <b>t − 2</b>`,"63","R3 também."],
+   ["R4 → servidor","só IPv6","—","limite de saltos <b>62</b>","R4 vê o protocolo 41, tira o IPv4 e roteia o IPv6."]];
+  const morre=bl==="R2"?1:bl==="R3"?2:-1;
+  $("tPassos").innerHTML=P.map((p,i)=>{const x=morre>=0&&i>morre;const aqui=morre>=0&&i===morre;
+   return `<li style="${x?"opacity:.35":""}"><b>${p[0]}</b> — ${p[1]}<br><span class="mono" style="font-size:12px">fora: ${p[2]}</span><br><span class="mono" style="font-size:12px">dentro: ${p[3]}</span><br>${aqui?`<span class="ruim">✖ ${bl} descarta: protocolo 41 bloqueado.</span>`:p[4]}</li>`}).join("");
+  let r=`<b>MTU do caminho IPv4: ${m} B</b>. O IPv4 de fora ocupa 20 B, então o maior pacote IPv6 que passa inteiro tem <b>${cabe} B</b>.`;
+  r+=cabe<1280?` <span class="ruim">Abaixo dos 1280 B que o IPv6 exige de todo enlace:</span> o R1 teria de fragmentar o IPv4 de fora para manter o túnel utilizável (RFC 4213).`:` <span class="ok">Acima de 1280 B: o túnel serve como enlace IPv6.</span> Pacotes IPv6 maiores que ${cabe} B voltam com ICMPv6 "pacote muito grande".`;
+  r+=morre>=0?`<br><span class="ruim">O ping IPv6 falha,</span> mas um ping IPv4 entre 192.0.2.1 e 198.51.100.4 (protocolo 1, ICMP) passaria: o bloqueio é só do protocolo 41.`:`<br><b>Traceroute IPv6:</b> R1 → R4 → servidor (o túnel conta 1 salto). <b>Traceroute IPv4</b> de R1 a R4: R2 → R3 → R4.`;
+  o.innerHTML=r};
+ $("tMtu").oninput=tun;$("tBl").onchange=tun;tun()}
+
+if(new URLSearchParams(location.search).has("imprime"))DeckImprime(window.DECK);else Experiencia({
+aula:window.AULA,
+titulo:"Aula 5.1 — Por que IPv6, e o cabeçalho",
+sub:"Experiência multimídia de estudo · Curso de Redes, Módulo 5 · Conteúdo da aula; complemento citado (Silvério)",
+deck:window.DECK,
+mapa:{centro:["IPv6","por que e como"],ramos:[["Motivo",["2³² esgotou","NAT quebra o fim a fim","2¹²⁸"]],["Cabeçalho",["40 B fixo","rótulo de fluxo","limite de saltos"]],["O que saiu",["checksum","fragmentação no caminho","opções → extensões"]],["Funcionamento",["multicast","NDP sobre ICMPv6","SLAAC · DHCPv6"]],["Transição",["pilha dupla","túnel (41)","tradução"]],["Cuidados",["não bloquear ICMPv6","MTU 1280","firewall com estado"]]]},
+anim:{html:`<div class="card"><h2>Monte o cabeçalho</h2>
+<div class="ops"><button class="btn sec" data-pre="ping">Exemplo 5.1.1 (ping)</button><button class="btn sec" data-pre="tcp">Segmento TCP</button><button class="btn sec" data-pre="frag">Com fragmento</button><button class="btn sec" data-pre="ll">Multicast no enlace</button></div>
+<div class="form"><label for="hTc">Classe de tráfego</label><input id="hTc" value="0"><label for="hFl">Rótulo de fluxo (hex)</label><input id="hFl" value="00000"><label for="hPl">Comprimento da carga</label><input id="hPl" value="64"><label for="hNh">Próximo cabeçalho</label><input id="hNh" value="58"><label for="hHl">Limite de saltos</label><input id="hHl" value="63"><label for="hS">Origem</label><input id="hS" value="2001:db8:acad:1::10"><label for="hD">Destino</label><input id="hD" value="2001:db8:acad:2::20"></div>
+<div class="leg"><span class="f-v">versão</span><span class="f-tc">classe</span><span class="f-fl">rótulo de fluxo</span><span class="f-pl">carga</span><span class="f-nh">próx. cab.</span><span class="f-hl">limite</span><span class="f-s">origem</span><span class="f-d">destino</span></div>
+<div class="hex" id="hHex" aria-label="Os 40 bytes do cabeçalho, 4 por linha"></div>
+<div class="cmd" id="hWs"></div><div class="reco" id="hOut" aria-live="polite"></div></div>
+<div class="card"><h2>Para onde foi cada campo?</h2><p>Clique num campo do cabeçalho IPv4.</p>
+<div class="campos4" id="c4"></div><div class="reco" id="c4Out" aria-live="polite">Escolha um campo.</div><p class="muted" id="c4Res" style="margin:6px 0 0"></p></div>
+<div class="card"><h2>Atravesse o túnel</h2><p class="mono" style="font-size:12px">PC-A ── R1 ═══ R2 ═══ R3 ═══ R4 ── Servidor<br>&nbsp;IPv6&nbsp;&nbsp;&nbsp;192.0.2.1&nbsp;(só IPv4)&nbsp;198.51.100.4&nbsp;IPv6</p>
+<div class="form"><label for="tMtu">MTU do caminho IPv4</label><input id="tMtu" value="1500"><label for="tBl">Protocolo 41 bloqueado em</label><select id="tBl"><option value="">nenhum lugar</option><option value="R2">R2</option><option value="R3">R3</option></select></div>
+<ol class="passos" id="tPassos"></ol><div class="reco" id="tOut" aria-live="polite"></div></div>`,init:initAnim},
+info:`<div class="card"><h2>Próximo cabeçalho: os valores mais vistos</h2><table><tr><th>Valor</th><th>O que vem</th></tr><tr><td>0</td><td>salto a salto</td></tr><tr><td>6</td><td>TCP</td></tr><tr><td>17</td><td>UDP</td></tr><tr><td>41</td><td>IPv6 encapsulado (túnel)</td></tr><tr><td>43</td><td>roteamento</td></tr><tr><td>44</td><td>fragmento</td></tr><tr><td>50 / 51</td><td>IPsec ESP / AH</td></tr><tr><td>58</td><td>ICMPv6</td></tr><tr><td>59</td><td>nada a seguir</td></tr><tr><td>60</td><td>opções de destino</td></tr></table></div>
+<div class="card"><h2>Números que caem na prova</h2><table><tr><th>Item</th><th>Valor</th></tr><tr><td>Endereço</td><td>128 bits</td></tr><tr><td>Cabeçalho fixo</td><td>40 B, 8 campos</td></tr><tr><td>Rótulo de fluxo</td><td>20 bits</td></tr><tr><td>MTU mínimo do enlace</td><td>1280 B</td></tr><tr><td>Túnel 6in4</td><td>protocolo IP 41; 20 B a mais</td></tr><tr><td>Espaço</td><td>2¹²⁸ ≈ 3,4 × 10³⁸</td></tr></table></div>
+<div class="card"><h2>ICMPv6 que o firewall deve deixar passar</h2><ul><li><b>Pacote muito grande</b>: sem ele, a descoberta do MTU do caminho quebra.</li><li><b>Descoberta de vizinhos e de roteadores</b> (aula 5.5): sem elas, nem a rede local funciona.</li><li><b>Tempo excedido</b> e <b>destino inalcançável</b>: diagnóstico e traceroute.</li></ul><p class="muted">Recomendação completa: RFC 4890.</p></div>`,
+sim:{titulo:"Simulação: IPv6 na operação",intro:"Escolha a melhor resposta.",fim:"Em cada caso, o IPv6 trabalha de um jeito diferente do IPv4.",casos:[
+{p:"🔥 O firewall novo bloqueou todo o ICMPv6. Os sites abrem, mas downloads grandes travam no meio.",o:["Os avisos \"pacote muito grande\" não chegam","O DNS parou"],c:0,e:"Sem eles, a origem não reduz os pacotes."},
+{p:"🧱 Um gerente quer manter NAT no IPv6 \"para ficar seguro\".",o:["Quem protege é o firewall com estado","O NAT é a proteção certa"],c:0,e:"Módulo 12."},
+{p:"🛰️ O túnel entre duas filiais está up, o ping IPv4 entre as pontas funciona, mas nada IPv6 passa.",o:["Protocolo 41 bloqueado no caminho","Falta IPv4"],c:0,e:"O ICMP passa; o 41, não."},
+{p:"📏 Num túnel 6in4 sobre caminho de 1500 B, qual o maior pacote IPv6 sem aviso?",o:["1480 B","1500 B"],c:0,e:"20 B do IPv4 de fora."},
+{p:"🐢 Depois de ligar o IPv6 na rede, usuários dizem que alguns sites \"demoram para abrir\".",o:["O host tenta IPv6 primeiro, e ele está mal configurado","O IPv4 ficou mais lento"],c:0,e:"Na pilha dupla, o IPv6 costuma ser preferido."},
+{p:"🔎 Na captura, Next Header = 44.",o:["Vem um cabeçalho de fragmento","É TCP"],c:0,e:"44 = fragmento; o transporte vem depois."},
+{p:"🧮 Um aluno diz que o roteador recalcula o checksum do IPv6 a cada salto.",o:["Não há checksum no cabeçalho IPv6","Sim, como no IPv4"],c:0,e:"O checksum saiu."},
+{p:"📦 Um roteador IPv6 recebe um pacote de 1500 B para um enlace de 1400 B.",o:["Descarta e avisa a origem","Fragmenta"],c:0,e:"Roteador IPv6 não fragmenta."}]},
+quiz:[
+{p:"Tamanho do cabeçalho fixo IPv6:",o:["40 B","20 B","60 B"],c:0,e:"8 bytes de controle e 32 de endereços. No IPv4, o tamanho varia de 20 a 60."},
+{p:"O equivalente ao TTL no IPv6:",o:["Limite de saltos","Rótulo de fluxo","Classe de tráfego"],c:0,e:"Cada roteador tira 1; ao chegar a 0, o pacote é descartado."},
+{p:"Quem fragmenta no IPv6?",o:["Só a origem","Qualquer roteador","Só o destino"],c:0,e:"O roteador descarta e avisa com o ICMPv6 \"pacote muito grande\"."},
+{p:"Próximo cabeçalho 58 é:",o:["ICMPv6","UDP","TCP"],c:0,e:"6 é TCP e 17 é UDP."},
+{p:"MTU mínimo de um enlace IPv6:",o:["1280 B","68 B","1500 B"],c:0,e:"68 bytes é o valor do IPv4; 1500 é o MTU comum do Ethernet."},
+{p:"O IPv6 substitui o broadcast por:",o:["Multicast","Unicast","Anycast obrigatório"],c:0,e:"Só quem entrou no grupo processa a mensagem."},
+{p:"O protocolo IP de um túnel 6in4:",o:["41","47","58"],c:0,e:"47 é o GRE, outro tipo de túnel; 58 é o ICMPv6."},
+{p:"No IPv6, o checksum do UDP é:",o:["Obrigatório","Opcional","Inexistente"],c:0,e:"O cabeçalho IPv6 não tem checksum. A exceção são alguns túneis (RFC 6936)."},
+{p:"Campo sem equivalente no IPv4:",o:["Rótulo de fluxo","Limite de saltos","Comprimento da carga"],c:0,e:"Os outros dois existem no IPv4, como TTL e comprimento total."},
+{p:"Estratégia de transição mais comum em empresas:",o:["Pilha dupla","Túnel","NAT64"],c:0,e:"IPv4 e IPv6 funcionam lado a lado nos mesmos equipamentos."}],
+flash:[["128 bits","Tamanho do endereço IPv6."],["2¹²⁸","≈ 3,4 × 10³⁸ endereços."],["Por que não IPv5?","A versão 5 foi do ST, experimental."],["40 B","Cabeçalho fixo, 8 campos."],["Rótulo de fluxo","20 bits; marca um fluxo (RFC 6437)."],["Comprimento da carga","Bytes depois dos 40 do cabeçalho."],["Próximo cabeçalho","6 TCP · 17 UDP · 58 ICMPv6 · 44 fragmento."],["Limite de saltos","O TTL do IPv6."],["Checksum","Saiu do IP; o UDP passa a ser obrigatório."],["Fragmentação","Só na origem; roteador avisa com \"pacote muito grande\"."],["MTU mínimo","1280 B."],["NDP","Faz o papel do ARP, sobre ICMPv6."],["Pilha dupla","IPv4 e IPv6 juntos."],["6in4","IPv6 dentro de IPv4, protocolo 41."],["IPsec no IPv6","Suporte recomendado (RFC 8504), uso opcional."]],
+pratica:{aba:"Lab 5.1",html:`<div class="card"><h2>Lab 5.1 — IPv6 no seu computador e no Wireshark</h2>
+<p class="aviso"><b>Situação:</b> laboratório do curso, feito num Windows 11 real com Wi-Fi em 09/12/2026 e aprovado com uma adaptação (ficha em <span class="mono">etapa3/fichas/lab-5.1.md</span>). Use o roteiro completo do texto do Módulo 5. Esta aula usa a parte do cabeçalho; o NDP da captura volta na aula 5.5.</p>
+<ol><li>Liste os endereços IPv6 e o gateway IPv6 do computador (<code>ipconfig /all</code> ou <code>ip -6 addr</code> e <code>ip -6 route</code>).</li><li>Capture com o filtro <code>icmpv6</code> e faça um <code>ping -6</code> ao gateway.</li><li>Abra um pacote e leia o cabeçalho IPv6: versão, rótulo de fluxo, comprimento da carga, próximo cabeçalho e limite de saltos. Reproduza-o no "Monte o cabeçalho".</li><li>Compare o limite de saltos de um pacote do gateway (link-local) com o de um destino na Internet, se a sua rede tiver IPv6.</li></ol>
+<h3>Conferido na execução</h3><ul><li>Um link-local <span class="mono">fe80::…</span>, globais e ULA, cada um com o seu temporário.</li><li>Gateway IPv6 = <span class="mono">fe80::1</span>, um link-local.</li><li>Os multicasts saíram com MAC de destino começando com 33:33.</li><li><b>Adaptação:</b> a interface não foi desligada (derrubaria o acesso remoto); a captura ficou aberta 6 minutos, esperando os anúncios periódicos.</li></ul>
+<h3>Critério de aprovação</h3><p>Uma tabela com os campos do cabeçalho de um pacote capturado e o significado de cada valor.</p>
+<p class="muted">O túnel 6in4 (Exemplo 5.1.2) é a parte opcional do Lab 5.2, aprovada no Packet Tracer em 16/12/2026. Os resultados estão na aula 5.7.</p></div>`}
+});
+</script>
+</body>
+</html>
