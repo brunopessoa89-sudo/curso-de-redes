@@ -69,7 +69,7 @@ window.AULA=[
 <p>Hoje boa parte dos sistemas que uma empresa usa não está dentro da empresa. Por isso é preciso saber diferenciar serviços locais e em nuvem.</p>
 <p>No modelo <b>local</b> (em inglês, <i>on-premises</i>), o servidor fica dentro da própria organização. Ela cuida de tudo: do hardware, do software e da rede até o servidor.</p>
 <p>Na <b>nuvem</b>, o serviço roda na infraestrutura de um provedor e é acessado pela rede. A grande pergunta passa a ser: quem cuida de quê? Há três modelos, e uma forma fácil de lembrar é pensar em quanto trabalho fica com você:</p>
-<ul><li><b>IaaS — infraestrutura como serviço.</b> Você recebe máquinas virtuais e redes, e cuida do sistema operacional para cima. É como alugar um terreno com a casa construída, mas você mobília tudo.</li>
+<ul><li><b>IaaS — infraestrutura como serviço.</b> Você recebe máquinas virtuais e redes, e cuida do sistema operacional para cima. É como alugar um terreno com a casa construída, mas você mobilia tudo.</li>
 <li><b>PaaS — plataforma como serviço.</b> Você entrega a sua aplicação, e o provedor cuida da plataforma onde ela roda.</li>
 <li><b>SaaS — software como serviço.</b> Você usa a aplicação pronta. Um webmail é o exemplo típico: você só abre e usa.</li></ul>
 <p>Também há tipos de nuvem: a <b>pública</b>, compartilhada entre clientes; a <b>privada</b>, dedicada a uma organização; a <b>comunitária</b>, dividida entre organizações com interesses em comum; e a <b>híbrida</b>, que combina duas ou mais nuvens.</p>

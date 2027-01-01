@@ -13,8 +13,10 @@
 ["Veja as camadas quando você abre um site.","O nome vira um endereço IP, e o pedido é cifrado.","Ele segue para a porta certa, no endereço certo.","E sai pelo Wi-Fi, como onda de rádio."],
 ["O que muda pelo caminho?","Os endereços MAC mudam em cada trecho.","Os endereços IP continuam os mesmos, se não houver tradução de endereços.","E o TTL cai um em cada roteador."],
 ["Os cabeçalhos ocupam espaço.","Numa mensagem grande, quase tudo o que passa são dados.","Numa pequena, quase metade é cabeçalho."],
+["Três medidas parecidas confundem muita gente.","O MSS conta só os dados.","O MTU conta o pacote inteiro.","O quadro soma o que a Ethernet acrescenta.","Se páginas pequenas abrem e arquivos grandes travam, suspeite do MTU."],
 ["Para achar a camada do problema, faça uma pergunta por vez.","Há sinal? O vizinho responde?","Outra rede responde?","A porta do serviço abre? E o nome funciona?"],
 ["Cada sintoma dá uma pista.","Sem luz na porta, comece pela camada um.","Abre pelo endereço, mas não pelo nome? Olhe o DNS.","Pista não é diagnóstico: confirme com um teste."],
+["Dois alarmes chegam do mesmo roteador, no mesmo minuto.","Um diz que a interface perdeu o sinal.","O outro diz que um vizinho sumiu.","O segundo é consequência do primeiro. Comece pela camada mais baixa."],
 ["Três erros comuns.","O switch de camada dois não olha o IP para decidir.","O roteador não troca o IP de destino a cada salto.","E o OSI não é inútil: ele é a linguagem do diagnóstico."],
 ["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
 ["Vamos recapitular.","Camadas dividem o trabalho e o diagnóstico.","Ao descer, cada uma acrescenta o seu cabeçalho.","A cada salto, o MAC muda, e o IP fica.","Na próxima aula, a camada física: cabos, fibras e conectores. Até lá!"]

@@ -12,9 +12,13 @@
 ["Veja dois casos, num enlace de dez megabits por segundo.","Com seiscentos pacotes por segundo, a intensidade é zero vírgula sete dois. A fila é moderada.","Com novecentos, passa de um. A fila cresce até haver perda."],
 ["Três palavras parecidas, e diferentes.","Banda é a capacidade do enlace.","Vazão é o que passa de fato.","E taxa útil é só a parte dos dados da aplicação."],
 ["A vazão de ponta a ponta é decidida por um trecho só.","Aqui, o servidor tem mil megabits, e o núcleo, quinhentos.","O cliente tem cem. Ele é o gargalo, e aumentar os outros trechos não muda nada."],
+["O TCP envia uma quantidade e espera a confirmação. Essa quantidade é a janela.","Se ela é pequena e o caminho é longo, o cano fica quase vazio.","Com janela maior, o cano enche."],
+["A conta tem duas partes.","Janela dividida pelo tempo de ida e volta.","Com janela de sessenta e cinco mil bytes, passam só cinco megabits por segundo.","Com um vírgula vinte e cinco megabyte, passam cem."],
 ["Para medir, escolha a ferramenta certa.","O teste de velocidade vai até um servidor na Internet.","O iperf três mede entre dois pontos que você escolhe."],
 ["Agora, medidas reais deste curso, numa rede sem fio.","Até o roteador de casa, a média foi de quatro milissegundos.","Até a Internet, vinte e dois.","O mínimo mostra o atraso fixo do caminho. A diferença até o máximo mostra o quanto ele varia."],
 ["E a vazão? Um arquivo de cem megabytes, mais ou menos, levou vinte e quatro segundos e meio.","Multiplicando por oito e dividindo pelo tempo, são trinta e quatro megabits por segundo."],
+["Olhe este enlace, minuto a minuto.","A média dos cinco minutos é quarenta por cento. Parece folgado.","Mas, no primeiro minuto, houve fila e perda."],
+["O gráfico está calmo, e o usuário reclama. Quem está certo?","Pergunte a hora e a duração.","Veja de quanto em quanto tempo o gráfico mede.","E procure descartes na interface. Os dois podem estar certos."],
 ["Com os números, o sintoma aponta a causa.","Tempo alto e estável: distância.","Tempo que sobe e desce: fila ou rede sem fio.","Perda só no pico: fila cheia. Perda a qualquer hora: suspeite do cabo."],
 ["Agora é a sua vez: pause a aula e resolva as três questões.","Depois, clique em mostrar respostas para conferir."],
 ["Vamos recapitular.","O atraso tem quatro partes, e cada uma pede uma solução.","Perto de um, a fila cresce depressa.","O trecho mais lento decide a vazão.","Na próxima aula, os primeiros conceitos de segurança. Até lá!"]

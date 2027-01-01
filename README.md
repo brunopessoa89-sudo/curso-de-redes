@@ -12,11 +12,11 @@ O app tem sete áreas, no menu superior.
 |---|---|
 | **Início** | Ponto de partida, com atalhos para cada área e a "Minha jornada": progresso e insígnias, guardados só no seu navegador. A gamificação pode ser desligada. |
 | **Calculadora** | Faz cálculos de IPv4, IPv6, FLSM, VLSM e sumarização de rotas: rede, broadcast, hosts e máscara, explicando cada etapa. |
-| **Módulos** | O **Curso de Redes de Computadores**, com 13 módulos e 101 aulas: dos fundamentos e da Ethernet até OSPF, BGP, redes sem fio, segurança e automação. Cada aula tem texto, 17 slides, PDF, animações e exercícios. A narração está pronta em 3 aulas (4.1 a 4.3); nas outras, o app mostra que a videoaula está incompleta. Cada módulo traz a carga estimada, e há 5 apêndices de consulta. |
+| **Módulos** | O **Curso de Redes de Computadores**, com 13 módulos e 101 aulas: dos fundamentos e da Ethernet até OSPF, BGP, redes sem fio, segurança e automação. Cada aula tem texto, de 17 a 23 slides, PDF, animações e exercícios. A narração está pronta em 3 aulas (4.1 a 4.3); nas outras, o app mostra que a videoaula está incompleta. Cada módulo traz a carga estimada, e há 5 apêndices de consulta. |
 | **Projetista** | Monta o projeto de uma rede passo a passo: endereçamento, equipamentos, topologia e configuração, com auditoria do resultado. A topologia pode ser exportada em SVG ou PNG, ou aberta no draw.io. |
 | **Exercícios** | Questões de sub-redes com correção comentada. |
 | **Flashcards** | Cartões de frente e verso com máscaras de sub-rede e faixas das classes. |
-| **Biblioteca** | Biblioteca técnica de equipamentos (revisão 31, com 48 registros verificados) e a compatibilidade de cada recurso no Packet Tracer e no EVE-NG. O que você acrescentar fica salvo no seu navegador. |
+| **Biblioteca** | Biblioteca técnica de equipamentos (revisão 32, com 49 registros verificados) e a compatibilidade de cada recurso no Packet Tracer e no EVE-NG. O que você acrescentar fica salvo no seu navegador. |
 
 Também há tema claro e escuro, e o contraste segue o padrão WCAG AA.
 
@@ -37,7 +37,7 @@ Mantenha a pasta `aulas` junto do `index.html`. Sem ela, o app funciona, mas os 
 
 - **Navegador:** um navegador atual.
 - **Sem instalação:** não precisa instalar nada, nem servidor, banco de dados ou dependências.
-- **Internet:** só o painel do draw.io e a sincronização opcional com o Google Drive precisam de conexão.
+- **Internet:** só os vídeos recomendados do Módulo 1 (no YouTube), o painel do draw.io e a sincronização opcional com o Google Drive precisam de conexão.
 
 ## Configuração (opcional): sincronização com o Google Drive
 

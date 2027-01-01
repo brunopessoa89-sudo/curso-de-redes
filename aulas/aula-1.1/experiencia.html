@@ -18,11 +18,10 @@
 .no{position:absolute;top:10px;width:90px;text-align:center;font-weight:600}.no::after{content:"";position:absolute;left:44px;top:28px;width:2px;height:200px;background:var(--bd)}
 .msg{position:absolute;height:26px;line-height:26px;font-size:12px;text-align:center;border-radius:6px;color:#fff;background:var(--c3);transition:opacity .4s}
 .msg.x{background:var(--er)}
-.resp{display:grid;grid-template-columns:minmax(44px,120px) repeat(3,minmax(0,1fr));gap:4px;font-size:13px}.resp div{padding:8px;border-radius:6px;text-align:center}
+.resp:not(.nota){display:grid;grid-template-columns:minmax(44px,120px) repeat(3,minmax(0,1fr));gap:4px;font-size:13px}.resp:not(.nota) div{padding:8px;border-radius:6px;text-align:center}
 .voce{background:var(--c4);color:#fff}.prov{background:var(--c3);color:#fff}.cab{font-weight:600}
 .topo{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.topo .card{margin:0;text-align:center}.topo svg{width:120px;height:80px}
-</style>
-</head>
+</style><!--m1--><link rel="stylesheet" href="../_m1/m1.css"><!--/m1--></head>
 <body>
 <script src="../_motor/motor.js"></script>
 <script src="../_motor/deck.js"></script>
@@ -118,5 +117,6 @@ pratica:{aba:"Atividade prática",html:`<div class="card"><h2>Atividade: mapeie 
 <h3>Critérios de validação</h3><ul><li>Cada aparelho foi classificado como sistema final ou comutador.</li><li>A topologia desenhada bate com a ligação real.</li><li>Nenhum serviço SaaS foi classificado como “local”.</li><li>O enlace de saída aparece como responsabilidade da organização (ou sua, em casa) junto com o provedor que vende o acesso.</li></ul></div>`}
 });
 </script>
+<!--m1--><script src="../_m1/icones.js"></script><script src="questoes.js"></script><script src="casos.js"></script><script src="simulador.js"></script><script src="videos.js"></script><script src="lab.js"></script><script src="../_m1/m1.js"></script><!--/m1-->
 </body>
 </html>

@@ -1,0 +1,20 @@
+/* Módulo 1: exercícios, casos, vídeos e simuladores. Usa só as cores do motor. */
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}.chip[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
+:root[data-tema=escuro] .chip[aria-pressed=true]{color:#0b1220}@media (prefers-color-scheme:dark){:root:not([data-tema=claro]) .chip[aria-pressed=true]{color:#0b1220}}
+[hidden]{display:none!important}
+.m1q{border-top:1px solid var(--bd);padding:14px 0}.m1q:first-child{border-top:0}.m1q>p:first-child{margin-top:0;font-size:16.5px}.m1q ul{margin:6px 0;padding-left:20px}
+.m1q .op small{display:none}.m1q .op.lida small{display:block;margin-top:4px;font-size:14px;color:var(--tx)}.m1q .op:disabled{opacity:1;cursor:default}
+.m1q input[type=text],.m1q select,.m1q textarea,.m1c{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--tx2);background:var(--card);color:var(--tx);max-width:100%}.m1q textarea{width:100%;min-height:110px}
+.m1q label.lin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px;align-items:center;margin:6px 0}.m1q label.lin select{width:100%}
+.m1q ol.ord{list-style:none;padding:0;margin:8px 0}.m1q ol.ord li{display:flex;gap:8px;align-items:center;border:1px solid var(--bd);border-radius:8px;padding:6px 10px;margin:5px 0}.m1q ol.ord span{flex:1}.m1q ol.ord button{min-width:40px;min-height:36px}
+.m1q ol.ord li.bom{border-color:var(--ok);background:var(--okb)}.m1q ol.ord li.mau{border-color:var(--er);background:var(--erb)}
+.m1tag{display:inline-block;font-size:12px;border:1px solid var(--bd);border-radius:999px;padding:1px 9px;color:var(--tx2);margin-right:6px}
+.m1q .opc{display:block;border:1px solid var(--bd);border-radius:8px;padding:9px 12px;margin:6px 0;cursor:pointer}.m1q fieldset{border:0;padding:0;margin:0}
+.m1v{border:1px solid var(--bd);border-radius:10px;padding:14px;margin:10px 0}.m1v h3{margin:0 0 4px}.m1v p{margin:6px 0}
+.m1med{display:grid;grid-template-columns:130px 1fr 60px;gap:8px;align-items:center;margin:6px 0}.m1med progress{width:100%;accent-color:var(--pri)}
+.btn,.chip{min-height:38px}.chip:focus-visible,.op:focus-visible,.m1q :focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.m1fig{overflow-x:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:6px}.m1fig svg{display:block;width:100%;min-width:560px;height:auto}.m1fig svg text{fill:#0f172a}
+@media(max-width:560px){.m1q label.lin{grid-template-columns:1fr;gap:2px}.m1med{grid-template-columns:1fr 60px}.m1med span:first-child{grid-column:1/-1}}
+
+/* tabelas largas rolam dentro do cartão, e não na página */
+[id^="m1-"] table{display:block;overflow-x:auto;max-width:100%}
